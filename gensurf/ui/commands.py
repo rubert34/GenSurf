@@ -197,6 +197,7 @@ class _ReloadWorkbench:
         "gensurf.ui.task_panels",
         "gensurf.ui.loft_panel",
         "gensurf.ui.extract_panel",
+        "gensurf.ui.spline_panel",
         "gensurf.ui.selection_manager",
     )
 

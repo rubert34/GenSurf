@@ -206,6 +206,66 @@ def loft_seams_and_directions():
     return "reverse, set seam, auto seam, twist warning, cancel"
 
 
+def spline_points_and_tangents():
+    """Spline panel: points added after / before the selected row, a
+    tangent from a curve (double-click flow), Reverse, tension, Cancel
+    restores the Spline."""
+    import Part
+    from gensurf.features import make_spline
+    from gensurf.ui.view_provider import open_feature_dialog
+    doc = App.ActiveDocument
+    pts = []
+    for i, p in enumerate([(10, 0, 0), (15, 8, 0), (25, 5, 0)]):
+        o = doc.addObject("Part::Feature", f"SmokeSplinePt{i}")
+        o.Shape = Part.Vertex(App.Vector(*p))
+        pts.append(o)
+    arc = doc.addObject("Part::Feature", "SmokeSplineArc")
+    arc.Shape = Part.makeCircle(10, App.Vector(0, 0, 0),
+                                App.Vector(0, 0, 1), -60, 0)
+    sp = make_spline(doc)
+    doc.recompute()
+    open_feature_dialog(sp, created=False)
+    QtWidgets.QApplication.processEvents()
+    panel = _active_panel()
+    if type(panel).__name__ != "SplineTaskPanel":
+        raise RuntimeError(f"wrong panel: {type(panel).__name__}")
+    table = panel.table
+    panel._handle_pick(pts[0], "")
+    panel._handle_pick(pts[2], "")            # after row 1
+    panel._set_placement("before")
+    panel._handle_pick(pts[1], "")            # before the selected row 2
+    names = [table.item(r, 0).text() for r in range(table.rowCount())]
+    if names != ["SmokeSplinePt0", "SmokeSplinePt1", "SmokeSplinePt2"]:
+        raise RuntimeError(f"point order: {names}")
+
+    panel._cell_double_clicked(0, 1)          # arms the tangent of row 1
+    if "point 1" not in panel.hint.text():
+        raise RuntimeError(f"no tangent prompt: {panel.hint.text()!r}")
+    panel._handle_pick(arc, "Edge1")
+    if list(sp.TangentRows) != [1] or table.cellWidget(0, 2) is None:
+        raise RuntimeError("tangent not set on row 1")
+    edge = sp.Shape.Edges[0]
+    t = edge.tangentAt(edge.FirstParameter)
+    if abs(t.x) > 1e-6 or t.y <= 0:
+        raise RuntimeError(f"spline does not leave along the arc: {t}")
+    table.selectRow(0)
+    panel._reverse_tangent()
+    if list(sp.Tensions) != [-1.0] or \
+            "reversed" not in table.item(0, 1).text():
+        raise RuntimeError(f"Reverse: {list(sp.Tensions)}")
+    table.cellWidget(0, 2).setValue(2.0)
+    if list(sp.Tensions) != [-2.0]:
+        raise RuntimeError(f"tension: {list(sp.Tensions)}")
+    if "error" in panel.hint.text().lower():
+        raise RuntimeError(f"error shown: {panel.hint.text()!r}")
+
+    panel.reject()
+    QtWidgets.QApplication.processEvents()
+    if Gui.Control.activeDialog() or sp.Points or sp.TangentRows:
+        raise RuntimeError("Cancel did not restore the Spline")
+    return "after, before, tangent from a curve, reverse, tension, cancel"
+
+
 def construction_sets():
     from gensurf.containers import get_active_set, make_construction_set
     from gensurf.ui import commands
@@ -273,6 +333,7 @@ def run():
         App.newDocument("Smoke")
         check("construction sets", construction_sets)
         check("loft seams and directions", loft_seams_and_directions)
+        check("spline points and tangents", spline_points_and_tangents)
         for name, _type_id, text, _tip in commands._FEATURES:
             check(f"command {text}",
                   lambda n=name: create_with_command(n))

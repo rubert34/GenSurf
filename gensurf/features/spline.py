@@ -4,8 +4,12 @@ optionally lying on a support.
 
 Per-point constraints use row mapping (as the Loft's supports do):
 TangentRows holds 1-based point indices, TangentDirections the matching
-direction references (straight edge / planar face normal), Tensions the
-matching magnitudes (a negative tension reverses the tangent). With a
+direction references, Tensions the matching magnitudes (a negative
+tension reverses the tangent). A reference gives a straight edge's
+direction, a curve's tangent where the curve passes closest to the
+point, or a planar face's normal. The task panel edits all of this as
+one table (gensurf/ui/spline_panel.py, helpers at the end of this
+module). With a
 Support, the points are projected onto it (exact on planar supports; on
 curved supports the spline interpolates the projected points but is not
 constrained to the surface between them). Per-point curvature
@@ -15,13 +19,15 @@ directions are not implemented.
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, resolve_linksub,
-                   resolve_linksublist, direction_from_ref, make_feature)
+from .base import (GSFeature, GSFeatureError, GenSurfError, INFO,
+                   resolve_linksub, resolve_linksublist, direction_from_ref,
+                   make_feature)
 from .registry import register
 
 
 class Spline(GSFeature):
     TYPE_ID = "GenSurf::Spline"
+    CUSTOM_PANEL = "spline"
     REQUIRED_LINKS = ("Points",)
     INPUT_SLOTS = (
         ("Points", "Spline points in order (2+)", ("Vertex",), False, True),
@@ -62,7 +68,12 @@ class Spline(GSFeature):
                     "remove the duplicate pick")
             pts.append(p)
         if len(pts) < 2:
-            raise GSFeatureError("a spline needs at least two points")
+            # still being picked: idle quietly, without a stale curve
+            self.report(obj, GenSurfError(
+                "input-missing", "waiting for a second point",
+                faulty_properties=["Points"], severity=INFO))
+            obj.Shape = Part.Shape()
+            return None
 
         face = None
         if obj.Support:
@@ -96,7 +107,7 @@ class Spline(GSFeature):
                     raise GSFeatureError(
                         f"tangent row {row} is out of range (1 - "
                         f"{len(pts)})")
-                d = App.Vector(direction_from_ref(ref))
+                d = tangent_from_ref(ref, pts[row - 1])
                 d.normalize()
                 t = tens[k] if k < len(tens) else 1.0
                 if abs(t) < 0.05:
@@ -119,8 +130,138 @@ class Spline(GSFeature):
         return bs.toShape()
 
 
+def tangent_from_ref(ref, point):
+    """Tangent direction at a spline point from its reference shape: a
+    straight edge's direction, a curve's tangent where it passes closest
+    to the point, or a planar face's normal."""
+    if ref.ShapeType not in ("Edge", "Face"):
+        if len(ref.Faces) == 1:
+            ref = ref.Faces[0]
+        elif not ref.Faces and len(ref.Edges) == 1:
+            ref = ref.Edges[0]
+    if ref.ShapeType == "Edge" and not isinstance(ref.Curve, Part.Line):
+        u = ref.Curve.parameter(point)
+        lo, hi = ref.FirstParameter, ref.LastParameter
+        if ref.Curve.isPeriodic():
+            # a closed curve's parameter wraps: take the turn that lies
+            # on this edge (an arc from 300 to 360 degrees, a point at 0)
+            period = ref.Curve.period()
+            while u < lo - 1e-9:
+                u += period
+            while u > hi + 1e-9 and u - period >= lo - 1e-9:
+                u -= period
+        u = min(max(u, lo), hi)
+        d = App.Vector(ref.tangentAt(u))
+    else:
+        try:
+            d = App.Vector(direction_from_ref(ref))
+        except GSFeatureError:
+            raise GSFeatureError(
+                "a tangent reference must be a line, a curve or a planar "
+                f"face (got a {ref.ShapeType})")
+    if d.Length < 1e-12:
+        raise GSFeatureError("the tangent reference has no direction here")
+    return d
+
+
 def make_spline(doc, name="Spline"):
     return make_feature(doc, Spline, name)
 
 
 register(Spline, make_spline)
+
+
+# -- row helpers for the task panel (no Qt, tested headless) ---------------
+
+
+def _flat(links):
+    out = []
+    for linked, subs in (links or []):
+        for sub in (list(subs) if subs else [""]):
+            out.append((linked, sub))
+    return out
+
+
+def point_entries(obj):
+    """The spline's points in order, as (object, sub-element) pairs."""
+    return _flat(obj.Points)
+
+
+def tangent_entries(obj):
+    """{point index (0-based): ((object, sub-element), tension)}."""
+    refs = _flat(obj.TangentDirections)
+    rows = list(obj.TangentRows or [])
+    tens = list(obj.Tensions or [])
+    return {row - 1: (ref, tens[k] if k < len(tens) else 1.0)
+            for k, (ref, row) in enumerate(zip(refs, rows))}
+
+
+def write_rows(obj, points, tangents):
+    """Write the points and the tangents (keyed by 0-based point index)
+    back to the row-mapped properties, dropping tangents of rows that no
+    longer exist."""
+    def link(pick):
+        linked, sub = pick
+        return (linked, [sub] if sub else [""])
+    keys = sorted(k for k in tangents if 0 <= k < len(points))
+    obj.Points = [link(p) for p in points]
+    obj.TangentDirections = [link(tangents[k][0]) for k in keys]
+    obj.TangentRows = [k + 1 for k in keys]
+    obj.Tensions = [float(tangents[k][1]) for k in keys]
+
+
+def insert_point(obj, index, pick):
+    """Insert a point before position `index`; tangents move with their
+    points."""
+    points, tangents = point_entries(obj), tangent_entries(obj)
+    points.insert(index, pick)
+    write_rows(obj, points, {k if k < index else k + 1: v
+                             for k, v in tangents.items()})
+
+
+def remove_point(obj, index):
+    """Remove the point at `index` and its tangent."""
+    points, tangents = point_entries(obj), tangent_entries(obj)
+    del points[index]
+    write_rows(obj, points, {k if k < index else k - 1: v
+                             for k, v in tangents.items() if k != index})
+
+
+def replace_point(obj, index, pick):
+    """Put another point at `index`; its tangent stays."""
+    points = point_entries(obj)
+    points[index] = pick
+    write_rows(obj, points, tangent_entries(obj))
+
+
+def set_tangent(obj, index, ref, tension=None):
+    """Give the point at `index` a tangent reference (keeping its tension
+    unless one is given)."""
+    tangents = tangent_entries(obj)
+    old = tangents.get(index, (None, 1.0))[1]
+    tangents[index] = (ref, old if tension is None else float(tension))
+    write_rows(obj, point_entries(obj), tangents)
+
+
+def clear_tangent(obj, index):
+    tangents = tangent_entries(obj)
+    tangents.pop(index, None)
+    write_rows(obj, point_entries(obj), tangents)
+
+
+def set_tension(obj, index, magnitude):
+    """Set the tension's size, keeping its direction."""
+    tangents = tangent_entries(obj)
+    if index in tangents:
+        ref, old = tangents[index]
+        sign = -1.0 if old < 0 else 1.0
+        tangents[index] = (ref, sign * abs(float(magnitude)))
+        write_rows(obj, point_entries(obj), tangents)
+
+
+def reverse_tangent(obj, index):
+    tangents = tangent_entries(obj)
+    if index in tangents:
+        ref, old = tangents[index]
+        tangents[index] = (ref, -old)
+        write_rows(obj, point_entries(obj), tangents)

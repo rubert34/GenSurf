@@ -143,6 +143,10 @@ def open_feature_dialog(obj, created=False):
         from gensurf.ui.loft_panel import LoftTaskPanel
         Gui.Control.showDialog(LoftTaskPanel(obj, created=created))
         return
+    if custom == "spline":
+        from gensurf.ui.spline_panel import SplineTaskPanel
+        Gui.Control.showDialog(SplineTaskPanel(obj, created=created))
+        return
     if custom == "extract":
         from gensurf.ui.extract_panel import ExtractTaskPanel
         Gui.Control.showDialog(ExtractTaskPanel(obj, created=created))

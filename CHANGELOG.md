@@ -44,6 +44,17 @@ option values and expressions), and the objects recompute identically.
   mentioned was never linked).
 
 ### Added
+- Spline: a **point table** in the task panel (issue #4). Each row is a
+  point with its tangent and tension. Picked points go after the
+  selected row, before it, or in its place. "Set tangent" (or a
+  double-click on the Tangent cell) takes a picked line, curve or
+  planar face; "Reverse" flips the tangent; tension is set in the row.
+  Tangents stay with their points when points are added or removed.
+  Before, the tangent's point and tension could only be typed into the
+  Property editor, and a tangent without them made the Spline fail.
+- Spline: a **curve** can give a tangent: the spline follows the curve's
+  own tangent where the curve passes the point (lines and planar faces
+  work as before).
 - Loft: a **seam point** for every closed section and a **direction**
   for every section, in every build path. Seams are picked (a vertex or
   a point: "Set seam") or matched to the previous section ("Auto
@@ -91,6 +102,8 @@ option values and expressions), and the objects recompute identically.
   mode matches the support's curvature across the edge (0.18 %).
 
 ### Fixed
+- Spline: while only one point is picked it now waits quietly instead
+  of reporting an error.
 - The Edit toolbar (Cut & combine, Edges & fillets, Extend, Transform,
   Heal) did not appear when FreeCAD's own Edit toolbar (Undo / Redo) was
   hidden: FreeCAD merges toolbars of the same title, so GenSurf's

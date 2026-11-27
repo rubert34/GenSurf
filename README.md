@@ -25,7 +25,8 @@ groups that bring related operators together:
   they go to the top level of the document.
 - **Curves** — Point, Line and Plane, plus four groups:
   - *Curve shapes:* Circle (five definitions, arc limits), Spline
-    (per-point tangents and tensions), Helix (pitch / revolutions /
+    (point table, per-point tangents from a line, curve or plane, and
+    tensions), Helix (pitch / revolutions /
     height, taper, winding sense), Spine.
   - *Curve fillet & bridge:* Curve Fillet (trimming, choice among the
     possible fillets), Bridge Curve (G0 / G1 / G2 at each end, with

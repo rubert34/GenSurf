@@ -2867,6 +2867,96 @@ def test_spline_on_support(doc):
     assert abs(sp.Shape.BoundBox.ZMax) < 1e-9
 
 
+def _vertex_objs(doc, pts, prefix):
+    objs = []
+    for i, p in enumerate(pts):
+        o = doc.addObject("Part::Feature", f"{prefix}{i}")
+        o.Shape = Part.Vertex(App.Vector(*p))
+        objs.append(o)
+    return objs
+
+
+def test_spline_tangent_from_curve(doc):
+    """A curve as tangent reference: the spline leaves the point along
+    the curve's own tangent there (a circle through (10,0,0) runs +Y)."""
+    from gensurf.features import make_spline
+    objs = _vertex_objs(doc, [(10, 0, 0), (15, 8, 0), (25, 5, 0)], "SC")
+    arc = doc.addObject("Part::Feature", "SCarc")
+    arc.Shape = Part.makeCircle(10, App.Vector(0, 0, 0),
+                                App.Vector(0, 0, 1), -60, 0)
+    sp = make_spline(doc)
+    sp.Points = [(o, "") for o in objs]
+    sp.TangentDirections = [(arc, ["Edge1"])]
+    sp.TangentRows = [1]
+    sp.Tensions = [1.0]
+    assert_recomputes(doc)
+    edge = sp.Shape.Edges[0]
+    t = edge.tangentAt(edge.FirstParameter)
+    t.normalize()
+    assert abs(t.x) < 1e-6 and t.y == pytest.approx(1.0)
+
+
+def test_spline_tangent_reference_errors(doc):
+    from gensurf.features import make_spline
+    from gensurf.features.base import GSFeatureError
+    from gensurf.features.spline import tangent_from_ref
+    box = Part.makeBox(5, 5, 5)
+    with pytest.raises(GSFeatureError):
+        tangent_from_ref(box, App.Vector(0, 0, 0))
+    sphere = Part.makeSphere(5).Faces[0]
+    with pytest.raises(GSFeatureError):
+        tangent_from_ref(sphere, App.Vector(5, 0, 0))
+    assert make_spline  # the feature module imports cleanly
+
+
+def test_spline_row_helpers_keep_tangents_on_their_points(doc):
+    """The panel's helpers: inserting, removing and replacing points
+    moves each tangent with its point; tension and reverse act on one
+    row; the result recomputes."""
+    from gensurf.features import make_spline
+    from gensurf.features import spline as m
+    a, b, c, d = _vertex_objs(
+        doc, [(0, 0, 0), (10, 6, 0), (20, 0, 0), (30, 4, 0)], "SR")
+    up = _line_edge(doc, (0, 0, 0), (0, 5, 0), name="SRup")
+    sp = make_spline(doc)
+    for k, o in enumerate((a, b, c)):
+        m.insert_point(sp, k, (o, ""))
+    m.set_tangent(sp, 2, (up, ""))
+    assert list(sp.TangentRows) == [3] and list(sp.Tensions) == [1.0]
+    assert_recomputes(doc)
+
+    m.insert_point(sp, 0, (d, ""))        # before everything
+    assert [o.Name for o, _ in m.point_entries(sp)] == \
+        ["SR3", "SR0", "SR1", "SR2"]
+    assert list(sp.TangentRows) == [4]    # still on SR2
+
+    m.set_tension(sp, 3, 2.5)
+    m.reverse_tangent(sp, 3)
+    assert list(sp.Tensions) == [-2.5]
+    m.set_tension(sp, 3, 1.5)             # size changes, direction kept
+    assert list(sp.Tensions) == [-1.5]
+
+    m.remove_point(sp, 0)
+    assert list(sp.TangentRows) == [3]
+    m.replace_point(sp, 2, (d, ""))       # tangent stays on the row
+    assert list(sp.TangentRows) == [3]
+    assert [o.Name for o, _ in m.point_entries(sp)] == \
+        ["SR0", "SR1", "SR3"]
+    assert_recomputes(doc)
+
+    m.remove_point(sp, 2)                 # its tangent goes with it
+    assert list(sp.TangentRows) == [] and not sp.TangentDirections
+    m.remove_point(sp, 1)                 # one point: waits, no error
+    assert_recomputes(doc)
+    assert sp.Shape.isNull()
+    assert [i.key for i in sp.Proxy.issues()] == ["input-missing"]
+    m.insert_point(sp, 1, (b, ""))
+    m.set_tangent(sp, 0, (up, ""))
+    m.clear_tangent(sp, 0)
+    assert list(sp.TangentRows) == []
+    assert_recomputes(doc)
+
+
 # -- Helix ----------------------------------------------------------------
 
 
