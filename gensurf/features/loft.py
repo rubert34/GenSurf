@@ -13,10 +13,10 @@ station by station:
     rail fraction;
   * the dense station family is lofted.
 
-Rails must touch every section (within tolerance). Coupling chooses
-how section points correspond: ArcLength (equal length fractions) or
-Ratio (equal parameter fractions). The first and last sections, and each
-rail, may carry a support surface with G1/G2 continuity.
+Rails must touch every section (within tolerance). Matching chooses
+how section points correspond (see loft_sections.MATCHING). The first and
+last sections, and each rail, may carry a support surface with G1/G2
+continuity.
 
 Algorithm version 2 (new objects) prepares the sections first, in every
 build path (see loft_sections): each closed section gets a seam point
@@ -26,6 +26,12 @@ sections run in opposite directions or turn more than TwistLimit. Without
 rails or end supports the surface is skinned exactly through the
 prepared sections. Version 1 (objects made before) keeps the plain
 ThruSections loft, which places seams itself.
+
+Algorithm version 3 (new objects) honours Matching in every build path:
+by length, by parameter, or segment by segment at vertices, tangent
+breaks, or tangent & curvature breaks (loft_sections.match). Version 2
+keeps its own rule (edge to edge when the sections have as many edges,
+otherwise by length, in the exact skin) and only knows the first two.
 """
 
 import FreeCAD as App
@@ -41,7 +47,7 @@ _TOUCH_TOL = 1e-4
 
 class Loft(GSFeature):
     TYPE_ID = "GenSurf::Loft"
-    ALGO_VERSION = 2  # 2: seam points, directions, exact skin
+    ALGO_VERSION = 3  # 2: seam points, directions, exact skin; 3: Matching
     CUSTOM_PANEL = "loft"
     REQUIRED_LINKS = ("Sections",)
     INPUT_SLOTS = (
@@ -51,7 +57,7 @@ class Loft(GSFeature):
          ("Edge", "Wire"), True, True),
     )
     ENUMS = {
-        "Coupling": ("ArcLength", "Ratio"),
+        "Matching": loft_sections.MATCHING,
     }
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Sections", "Loft",
@@ -85,8 +91,11 @@ class Loft(GSFeature):
         ("App::PropertyAngle", "TwistLimit", "Loft",
          "Warn when consecutive sections turn by more than this angle "
          "around the loft (0 = no warning)", 45.0),
-        ("App::PropertyEnumeration", "Coupling", "Loft",
-         "Point correspondence between sections", None),
+        ("App::PropertyEnumeration", "Matching", "Loft",
+         "How points on consecutive sections pair up: by length, by "
+         "parameter, or segment by segment between vertices, tangent "
+         "breaks, or tangent & curvature breaks (those need the same "
+         "number of segments on every section)", None),
         ("App::PropertyBool", "Ruled", "Loft",
          "Straight (ruled) transitions between sections", False),
         ("App::PropertyBool", "AutoOrient", "Loft",
@@ -121,8 +130,8 @@ class Loft(GSFeature):
         return wires
 
     @staticmethod
-    def _sample(wire, n, coupling):
-        if coupling == "Ratio" and len(wire.Edges) == 1:
+    def _sample(wire, n, matching):
+        if matching == loft_sections.BY_PARAMETER and len(wire.Edges) == 1:
             edge = wire.Edges[0]
             f, l = edge.FirstParameter, edge.LastParameter
             return [edge.valueAt(f + (l - f) * i / (n - 1))
@@ -555,6 +564,15 @@ class Loft(GSFeature):
                 "support continuity combined with rails is not "
                 "supported yet — use one or the other")
 
+        if obj.Matching not in (loft_sections.BY_LENGTH,
+                                loft_sections.BY_PARAMETER) and \
+                self.algo_version(obj) < 3:
+            self.report(obj, GenSurfError(
+                "loft-upgrade-for-matching",
+                f"Matching \"{obj.Matching}\" needs the current Loft "
+                "algorithm (until then the sections are matched by "
+                "length); right-click the Loft and choose Upgrade to "
+                "current algorithm", ["Matching"], severity=WARNING))
         if self.algo_version(obj) >= 2:
             return self._build_prepared(obj, wires, rail_wires, constrained,
                                         sup_first, c_first, sup_last, c_last)
@@ -568,7 +586,7 @@ class Loft(GSFeature):
 
         if constrained:
             n = min(max(int(obj.Samples), 8), 200)
-            sampled = [self._sample(w, n, obj.Coupling) for w in wires]
+            sampled = [self._sample(w, n, obj.Matching) for w in wires]
             if obj.AutoOrient:
                 sampled = self._orient(sampled)
             try:
@@ -582,7 +600,7 @@ class Loft(GSFeature):
             if obj.AutoOrient:
                 n = min(max(int(obj.Samples), 8), 200)
                 sampled = self._orient(
-                    [self._sample(w, n, obj.Coupling) for w in wires])
+                    [self._sample(w, n, obj.Matching) for w in wires])
                 # rebuild only the wires that need flipping
                 loft_wires = []
                 for w, pts in zip(wires, sampled):
@@ -599,7 +617,7 @@ class Loft(GSFeature):
                 raise GSFeatureError(f"loft failed: {err}")
 
         n = min(max(int(obj.Samples), 8), 200)
-        sampled = [self._sample(w, n, obj.Coupling) for w in wires]
+        sampled = [self._sample(w, n, obj.Matching) for w in wires]
         if obj.AutoOrient:
             sampled = self._orient(sampled)
         try:
@@ -635,7 +653,23 @@ class Loft(GSFeature):
             self.report(obj, issue)
 
         n = min(max(int(obj.Samples), 8), 200)
-        by_parameter = obj.Coupling == "Ratio"
+        if self.algo_version(obj) >= 3:
+            matched = loft_sections.match(sections, obj.Matching)
+            try:
+                if not constrained and not rail_wires:
+                    return loft_sections.skin_matched(matched, obj.Ruled)
+                sampled = [loft_sections.sample_matched(matched, i, n)
+                           for i in range(len(matched.sections))]
+                if constrained:
+                    return self._constrained_loft(
+                        obj, sampled, sup_first, c_first, sup_last, c_last)
+                return self._guided_loft(
+                    obj, sampled, [s.wire() for s in matched.sections],
+                    rail_wires)
+            except Part.OCCError as err:
+                raise GSFeatureError(f"loft failed: {err}")
+
+        by_parameter = obj.Matching == loft_sections.BY_PARAMETER
         try:
             if constrained:
                 sampled = [s.samples(n, by_parameter) for s in sections]

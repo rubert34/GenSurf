@@ -43,7 +43,7 @@ so.
 | **G2 Curvature** | G1, and the curvatures agree: no sudden change in reflections. |
 | **G3** | G2, and the rate of change of curvature agrees as well. |
 | **Tension** | A factor scaling the end derivatives of a bridge or blend: higher tension holds the end direction longer. 1 is proportional to the chord length. |
-| **Coupling** | How points on two curves are paired: by equal arc-length fractions, or by equal parameter (ratio) fractions. |
+| **Matching** | How points on two curves or sections pair up. *By length*: equal fractions of their length. *By parameter*: equal fractions of their parameter range. A Loft can also match segment by segment: *At vertices* (vertices pair up in order, so every section needs as many edges), *At tangent breaks* (only corners pair up; smooth joints are ignored), *At tangent & curvature breaks* (corners and points where the curvature jumps). Between paired points the sections follow their length. |
 
 ## Propagation
 

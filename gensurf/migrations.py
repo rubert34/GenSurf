@@ -82,7 +82,9 @@ PROPERTY_RENAMES = {
         "GuideSupports": "RailSupports",
         "GuideSupportRows": "RailSupportRows",
         "GuideContinuities": "RailContinuities",
+        "Coupling": "Matching",
     },
+    "GenSurf::BlendSurface": {"Coupling": "Matching"},
     "GenSurf::SweepExplicit": dict(_RAILS, Subtype="Mode"),
     "GenSurf::SweepLine": dict(_RAILS, Subtype="Mode"),
     "GenSurf::SweepCircle": dict(_RAILS, Subtype="Mode"),
@@ -99,7 +101,11 @@ _G = {"Position": "G0 Position", "Tangency": "G1 Tangent",
       "Tangent": "G1 Tangent", "Curvature": "G2 Curvature"}
 
 ENUM_RENAMES = {
-    "GenSurf::BlendSurface": {"Continuity1": _G, "Continuity2": _G},
+    "GenSurf::Loft": {"Matching": {"ArcLength": "By length",
+                                   "Ratio": "By parameter"}},
+    "GenSurf::BlendSurface": {"Continuity1": _G, "Continuity2": _G,
+                              "Matching": {"ArcLength": "By length",
+                                           "Parameter": "By parameter"}},
     "GenSurf::BridgeCurve": {"Continuity1": _G, "Continuity2": _G},
     "GenSurf::CurveFillet": {"FilletPlane": {
         "Corner On Support": "Support plane",

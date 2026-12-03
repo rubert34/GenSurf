@@ -9,7 +9,7 @@ continuity to their support surfaces on each side:
                    support).
 
 Method (no single OCC API builds such blends): both curves are
-discretized (arc-length or parameter coupling, auto-oriented), a quintic
+discretized (matched by length or by parameter, auto-oriented), a quintic
 Hermite curve is built per sample pair from the end conditions, and the
 family is lofted via BRepOffsetAPI_ThruSections (Part.makeLoft). Tension
 scales the end derivative magnitudes (1 = chord-proportional speed).
@@ -34,7 +34,7 @@ class BlendSurface(GSFeature):
     ENUMS = {
         "Continuity1": CONTINUITY,
         "Continuity2": CONTINUITY,
-        "Coupling": ("ArcLength", "Parameter"),
+        "Matching": ("By length", "By parameter"),
         "Borders": ("Align to supports", "Natural"),
     }
     PROPERTIES = (
@@ -58,8 +58,9 @@ class BlendSurface(GSFeature):
          "Flip the departure side on the first support", False),
         ("App::PropertyBool", "ReverseTangent2", "Blend",
          "Flip the departure side on the second support", False),
-        ("App::PropertyEnumeration", "Coupling", "Blend",
-         "How sample points on both curves are matched", None),
+        ("App::PropertyEnumeration", "Matching", "Blend",
+         "How points on the two curves pair up: by length or by "
+         "parameter", None),
         ("App::PropertyBool", "AutoOrient", "Blend",
          "Automatically align the direction of the second curve", True),
         ("App::PropertyInteger", "Samples", "Blend",
@@ -72,8 +73,8 @@ class BlendSurface(GSFeature):
     # -- geometry helpers --------------------------------------------------
 
     @staticmethod
-    def _sample(wire, n, coupling):
-        if coupling == "Parameter" and len(wire.Edges) == 1:
+    def _sample(wire, n, matching):
+        if matching == "By parameter" and len(wire.Edges) == 1:
             edge = wire.Edges[0]
             f, l = edge.FirstParameter, edge.LastParameter
             return [edge.valueAt(f + (l - f) * i / (n - 1)) for i in range(n)]
@@ -200,8 +201,8 @@ class BlendSurface(GSFeature):
                 f"Continuity2 = {obj.Continuity2} needs Support2")
 
         n = min(max(int(obj.Samples), 5), 200)
-        pts1 = self._sample(w1, n, obj.Coupling)
-        pts2 = self._sample(w2, n, obj.Coupling)
+        pts1 = self._sample(w1, n, obj.Matching)
+        pts2 = self._sample(w2, n, obj.Matching)
 
         if obj.AutoOrient:
             straight = (pts1[0] - pts2[0]).Length + (pts1[-1] - pts2[-1]).Length

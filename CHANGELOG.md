@@ -27,6 +27,7 @@ option values and expressions), and the objects recompute identically.
 | Parallel Curve (`Constant`, `ParallelMode`) | Offset Curve on Surface (`Distance`, `DistanceMode`) |
 | 3D Curve Offset (`PullingDirection`) | Offset Curve 3D (`DirectionRef`) |
 | Shape Fillet | Surface Fillet |
+| Loft and Blend `Coupling` (ArcLength / Ratio / Parameter) | `Matching` (By length / By parameter) |
 | Extract + Multiple Extract | **Extract**: one operator, several rows, per-row propagation (None / Connected / Tangent) and threshold, Complementary |
 | Boundary (Point continuity / Complete boundary / Tangent continuity / No propagation) | Boundary Curves (Connected / Whole boundary / Tangent / None) |
 | Healing | Heal |
@@ -67,6 +68,17 @@ option values and expressions), and the objects recompute identically.
   or rails no longer twist when their seams are far apart. Loft
   algorithm version 2: existing Lofts keep their geometry, and warn if
   given seam points or reversed sections before being upgraded.
+- Loft: **Matching** decides how points on consecutive sections pair up:
+  By length, By parameter, or segment by segment At vertices, At
+  tangent breaks (smooth joints ignored) or At tangent & curvature
+  breaks. A rectangle lofted to a square At vertices keeps its corners
+  on straight lines; By length lets them slide. When the sections have
+  different numbers of segments the Loft names the counts and suggests
+  another Matching. Matching applies to every build path (exact skin,
+  end supports, rails). Loft algorithm version 3: new Lofts match By
+  length (version 2 paired whole edges when every section had as many,
+  and still does until upgraded; a version 2 Loft set to a break mode
+  warns that it needs the upgrade).
 - Set Active / Set Inactive on the right-click menu of every construction
   set (and as a toggle on the Sets toolbar). The active set's tree icon
   carries a check mark. With no active set, new features go to the top

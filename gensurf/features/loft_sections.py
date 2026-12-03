@@ -17,7 +17,26 @@ prepare() gives every section its seam and direction:
 skin() builds the surface exactly through the prepared sections, as they
 are: one B-spline surface, cut into one face per edge column (sections
 with the same number of edges are matched edge to edge, others by
-length) and sewn into a shell.
+length) and sewn into a shell. This is Loft algorithm version 2.
+
+Algorithm version 3 lets the user choose the Matching (how points on
+consecutive sections pair up), honoured in every build path. match()
+turns the prepared sections into a Matched set: for each section, the
+common parameter t (0 to 1) of every piece joint. Points with the same t
+pair up.
+  * By length: t is the length fraction along the section.
+  * By parameter: t is the fraction of curve parameter.
+  * At vertices / At tangent breaks / At tangent & curvature breaks:
+    every section is split at its breaks (vertices; joints and B-spline
+    knots where the tangent turns; those plus where the curvature
+    jumps) and the segments pair up one to one, so every section needs
+    the same number of segments. Within a segment, joints pair up too
+    when every section has the same number of them; otherwise they
+    follow the length.
+skin_matched() builds the exact surface from a Matched set;
+sample_matched() gives the sampled build paths (rails, end supports)
+their points. Within one piece of a section the exact surface follows
+the curve parameter.
 """
 
 import math
@@ -480,6 +499,300 @@ def skin(sections, ruled=False):
             faces += _surface_faces([a, b])
     else:
         faces = _surface_faces(sections)
+    if len(faces) == 1:
+        return Part.Shell(faces)
+    comp = Part.Compound(faces)
+    comp.sewShape()
+    shells = comp.Shells
+    return shells[0] if len(shells) == 1 else comp
+
+
+# -- matching (Loft algorithm version 3) -----------------------------------
+
+BY_LENGTH, BY_PARAMETER = "By length", "By parameter"
+AT_VERTICES, AT_TANGENT, AT_CURVATURE = (
+    "At vertices", "At tangent breaks", "At tangent & curvature breaks")
+MATCHING = (BY_LENGTH, BY_PARAMETER, AT_VERTICES, AT_TANGENT, AT_CURVATURE)
+_BREAK_WORDS = {AT_VERTICES: "vertices", AT_TANGENT: "tangent breaks",
+                AT_CURVATURE: "tangent or curvature breaks"}
+_ANGLE_TOL = math.radians(0.5)  # a tangent turning less is smooth
+_CURVATURE_TOL = 0.01           # relative curvature jump that counts
+
+
+class Matched:
+    """Sections with the common parameter t of each piece joint.
+
+    bounds[i] holds len(pieces) + 1 increasing values from 0 to 1 for
+    section i; cuts are the t values where the surface is cut into
+    faces; within: "length" or "parameter", how points spread inside one
+    piece when sampling; common: the cuts lie on joints of every
+    section (break modes), not on one section's joints only."""
+
+    def __init__(self, sections, bounds, cuts, within, common=False):
+        self.sections = sections
+        self.bounds = bounds
+        self.cuts = cuts
+        self.within = within
+        self.common = common
+
+
+def _walk_d1(curve, u, sign):
+    return curve.getD1(u)[1] * sign
+
+
+def _curvature_vector(curve, u):
+    _p, d1, d2 = curve.getD2(u)
+    speed = d1.Length
+    if speed < 1e-12:
+        return App.Vector()
+    return d1.cross(d2).cross(d1) * (1.0 / speed ** 4)
+
+
+def _turns(t1, t2):
+    if t1.Length < 1e-12 or t2.Length < 1e-12:
+        return False
+    return t1.getAngle(t2) > _ANGLE_TOL
+
+
+def _curvature_jumps(k1, k2):
+    scale = max(k1.Length, k2.Length)
+    return (k1 - k2).Length > 1e-9 + _CURVATURE_TOL * scale
+
+
+def _is_break(mode, left, right):
+    """Break between the end of piece `left` and the start of `right`,
+    each (curve, a, b)."""
+    if mode == AT_VERTICES:
+        return True
+    lc, la, lb = left
+    rc, ra, rb = right
+    ls = 1.0 if lb >= la else -1.0
+    rs = 1.0 if rb >= ra else -1.0
+    if _turns(_walk_d1(lc, lb, ls), _walk_d1(rc, ra, rs)):
+        return True
+    if mode == AT_CURVATURE:
+        return _curvature_jumps(_curvature_vector(lc, lb),
+                                _curvature_vector(rc, ra))
+    return False
+
+
+def _inner_breaks(mode, piece):
+    """Curve parameters inside a B-spline piece where it breaks (knots
+    of full multiplicity: the tangent may turn; one less: the curvature
+    may jump)."""
+    curve, a, b = piece
+    if mode == AT_VERTICES or not isinstance(curve, Part.BSplineCurve):
+        return []
+    lo, hi = min(a, b), max(a, b)
+    eps = 1e-7 * max(hi - lo, 1e-9)
+    need = curve.Degree if mode == AT_TANGENT else curve.Degree - 1
+    out = []
+    for u, mult in zip(curve.getKnots(), curve.getMultiplicities()):
+        if mult < max(need, 1) or not lo + 2 * eps < u < hi - 2 * eps:
+            continue
+        before, after = u - eps, u + eps
+        if _turns(curve.getD1(before)[1], curve.getD1(after)[1]) or (
+                mode == AT_CURVATURE and _curvature_jumps(
+                    _curvature_vector(curve, before),
+                    _curvature_vector(curve, after))):
+            out.append(u)
+    return sorted(out, reverse=b < a)  # in walking order
+
+
+def _split_at_breaks(sec, mode):
+    """sec with its pieces cut at inner breaks, and the indices of the
+    piece joints (1 .. len - 1) that are breaks."""
+    pieces = []
+    joints = []
+    for piece in sec.pieces:
+        if pieces and _is_break(mode, pieces[-1], piece):
+            joints.append(len(pieces))
+        curve, a, b = piece
+        start = a
+        for u in _inner_breaks(mode, piece):
+            pieces.append((curve, start, u))
+            joints.append(len(pieces))
+            start = u
+        pieces.append((curve, start, b))
+    split = Section(pieces, sec.closed, sec.wire_edges)
+    if len(split.pieces) != len(pieces):  # a zero-length piece dropped
+        return _split_at_breaks(split, mode)
+    return split, joints
+
+
+def _fractions(values):
+    total = sum(values) or 1.0
+    out, acc = [0.0], 0.0
+    for v in values:
+        acc += v
+        out.append(acc / total)
+    out[-1] = 1.0
+    return out
+
+
+def _lerp_map(xs, ys, x):
+    """Piecewise-linear map through the increasing points (xs, ys)."""
+    for k in range(len(xs) - 1):
+        if x <= xs[k + 1] or k == len(xs) - 2:
+            span = xs[k + 1] - xs[k]
+            f = (x - xs[k]) / span if span > 1e-15 else 0.0
+            return ys[k] + (ys[k + 1] - ys[k]) * f
+    return ys[-1]
+
+
+def _mismatch_error(mode, counts, sections):
+    rows = ", ".join(f"section {i + 1} has {m}" for i, m in
+                     enumerate(counts))
+    hint = ""
+    for i, sec in enumerate(sections):
+        if sec.closed and counts[i] == max(counts) and \
+                counts.count(max(counts)) < len(counts) and \
+                max(counts) - min(counts) == 1:
+            hint = (f" Section {i + 1}'s seam point may lie between two "
+                    "breaks: place it on one.")
+            break
+    return GenSurfError(
+        "matching-count",
+        f"{mode} pairs the sections segment by segment between their "
+        f"{_BREAK_WORDS[mode]}, so every section needs the same number "
+        f"of segments ({rows}).{hint} Choose another Matching, or add "
+        "or remove vertices.",
+        ["Sections", "Matching"])
+
+
+def match(sections, mode):
+    """The Matched set of the prepared sections for a Matching mode."""
+    if mode not in MATCHING:
+        mode = BY_LENGTH
+    if mode in (BY_LENGTH, BY_PARAMETER):
+        if mode == BY_LENGTH:
+            bounds = [_fractions(s.lengths) for s in sections]
+        else:
+            bounds = [_fractions([abs(b - a) for _c, a, b in s.pieces])
+                      for s in sections]
+        cuts = _merge([t for b in bounds for t in b[1:-1]])
+        within = "length" if mode == BY_LENGTH else "parameter"
+        return Matched(list(sections), bounds, cuts, within)
+
+    split = [_split_at_breaks(s, mode) for s in sections]
+    counts = [len(joints) + 1 for _s, joints in split]
+    if len(set(counts)) > 1:
+        raise _mismatch_error(mode, counts, [s for s, _j in split])
+    segments = counts[0]
+    # each section's segments: lists of piece indices
+    groups = []
+    for sec, joints in split:
+        edges = [0] + joints + [len(sec.pieces)]
+        groups.append([list(range(edges[j], edges[j + 1]))
+                       for j in range(segments)])
+    # length fraction of every piece joint
+    length_fr = [_fractions(sec.lengths) for sec, _j in split]
+
+    # common t of every break: the mean length fraction
+    breaks_t = [0.0]
+    for j in range(1, segments):
+        breaks_t.append(sum(length_fr[i][groups[i][j][0]]
+                            for i in range(len(split))) / len(split))
+    breaks_t.append(1.0)
+
+    bounds = [[0.0] * (len(sec.pieces) + 1) for sec, _j in split]
+    cuts = list(breaks_t[1:-1])
+    for j in range(segments):
+        t0, t1 = breaks_t[j], breaks_t[j + 1]
+        sizes = {len(g[j]) for g in groups}
+        aligned = len(sizes) == 1
+        if aligned:
+            # same number of pieces in this segment everywhere: pair
+            # the joints too, at their mean position
+            n = sizes.pop()
+            inner = []
+            for q in range(1, n):
+                within_seg = []
+                for i in range(len(split)):
+                    s0 = length_fr[i][groups[i][j][0]]
+                    s1 = length_fr[i][groups[i][j][-1] + 1]
+                    sq = length_fr[i][groups[i][j][q]]
+                    within_seg.append((sq - s0) / (s1 - s0)
+                                      if s1 - s0 > 1e-15 else 0.0)
+                inner.append(t0 + (t1 - t0) * sum(within_seg)
+                             / len(within_seg))
+            cuts += inner
+        for i in range(len(split)):
+            first = groups[i][j][0]
+            last = groups[i][j][-1] + 1
+            s0, s1 = length_fr[i][first], length_fr[i][last]
+            bounds[i][first] = t0
+            bounds[i][last] = t1
+            for q, k in enumerate(range(first + 1, last), start=1):
+                if aligned:
+                    bounds[i][k] = inner[q - 1]
+                else:
+                    bounds[i][k] = _lerp_map([s0, s1], [t0, t1],
+                                             length_fr[i][k])
+    return Matched([s for s, _j in split], bounds, _merge(cuts), "length",
+                   common=True)
+
+
+def sample_matched(matched, i, n):
+    """n points of section i at t = 0 .. 1, paired across sections."""
+    sec, bounds = matched.sections[i], matched.bounds[i]
+    n = max(n, 2)
+    out = []
+    for step in range(n):
+        t = step / (n - 1)
+        k = len(sec.pieces) - 1
+        for q in range(len(sec.pieces)):
+            if t <= bounds[q + 1] + 1e-12:
+                k = q
+                break
+        span = bounds[k + 1] - bounds[k]
+        local = (t - bounds[k]) / span if span > 1e-15 else 0.0
+        local = min(max(local, 0.0), 1.0)
+        c, a, b = sec.pieces[k]
+        if matched.within == "parameter":
+            out.append(c.value(a + (b - a) * local))
+        else:
+            sign = 1.0 if b >= a else -1.0
+            u = c.parameterAtDistance(sign * local * sec.lengths[k], a)
+            out.append(c.value(u))
+    return out
+
+
+def _matched_faces(curves, cuts):
+    surf = Part.BSplineSurface()
+    surf.buildFromNSections(curves, False)
+    u0, u1, v0, v1 = surf.bounds()
+    us = [u0] + [u0 + (u1 - u0) * c for c in cuts] + [u1]
+    faces = []
+    for ua, ub in zip(us, us[1:]):
+        if ub - ua < 1e-9:
+            continue
+        piece = surf.copy()
+        piece.segment(ua, ub, v0, v1)
+        faces.append(piece.toShape())
+    return faces
+
+
+def skin_matched(matched, ruled=False):
+    """Shell through the sections, exactly, with the given matching."""
+    sections = matched.sections
+    if len({s.closed for s in sections}) > 1:
+        raise GenSurfError(
+            "sections-mixed",
+            "some sections are closed and others open; a loft needs "
+            "all closed or all open sections", ["Sections"])
+    curves = [s.bspline(b) for s, b in zip(sections, matched.bounds)]
+    if ruled:
+        faces = []
+        for i in range(len(curves) - 1):
+            if matched.common:  # the same cuts on every section
+                cuts = matched.cuts
+            else:               # each pair cut at its own joints
+                cuts = _merge([t for b in matched.bounds[i:i + 2]
+                               for t in b[1:-1]])
+            faces += _matched_faces(curves[i:i + 2], cuts)
+    else:
+        faces = _matched_faces(curves, matched.cuts)
     if len(faces) == 1:
         return Part.Shell(faces)
     comp = Part.Compound(faces)
