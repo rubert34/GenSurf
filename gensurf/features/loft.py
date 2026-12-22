@@ -13,7 +13,8 @@ station by station:
     rail fraction;
   * the dense station family is lofted.
 
-Rails must touch every section (within tolerance). Matching chooses
+Rails must touch every section (within tolerance), which may be picked
+in either direction along them. Matching chooses
 how section points correspond (see loft_sections.MATCHING). The first and
 last sections, and each rail, may carry a support surface with G1/G2
 continuity.
@@ -32,22 +33,33 @@ by length, by parameter, or segment by segment at vertices, tangent
 breaks, or tangent & curvature breaks (loft_sections.match). Version 2
 keeps its own rule (edge to edge when the sections have as many edges,
 otherwise by length, in the exact skin) and only knows the first two.
+
+Algorithm version 4 (new objects) follows the rail curves themselves
+instead of points sampled along them (see loft_rails), adds stations
+where the surface would leave a rail, and skins the stations as one
+light B-spline surface (see skinning). Earlier versions use the rail
+curve only where sampling used to refuse the rail.
 """
 
 import FreeCAD as App
 import Part
 
-from . import loft_sections
+from . import loft_rails, loft_sections, skinning
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    resolve_linksublist, make_feature, curve_wires)
 from .registry import register
 
-_TOUCH_TOL = 1e-4
+_MAX_STATIONS = 64
+_MAX_SAMPLES = 200
+_RAIL_TOL = 1e-3   # stations and samples are added until the surface is
+#                    this close to the rails and sections
+_RAIL_WARN = 1e-2  # a larger gap left at _MAX_STATIONS is reported
 
 
 class Loft(GSFeature):
     TYPE_ID = "GenSurf::Loft"
-    ALGO_VERSION = 3  # 2: seam points, directions, exact skin; 3: Matching
+    ALGO_VERSION = 4  # 2: seam points, directions, exact skin;
+    #                   3: Matching; 4: rails followed on the curve itself
     CUSTOM_PANEL = "loft"
     REQUIRED_LINKS = ("Sections",)
     INPUT_SLOTS = (
@@ -102,9 +114,11 @@ class Loft(GSFeature):
          "Match each section's seam point and direction to the previous "
          "section automatically", True),
         ("App::PropertyInteger", "Samples", "Loft",
-         "Section sampling density (with rails or end supports)", 24),
+         "Points per section (with rails or end supports); with rails "
+         "more are taken where a section needs them", 24),
         ("App::PropertyInteger", "Stations", "Loft",
-         "Intermediate stations per span (with rails or end supports)", 8),
+         "Intermediate stations per span (with rails or end supports); "
+         "more are added where the surface would leave a rail", 8),
     )
 
     # -- shared sampling helpers ------------------------------------------
@@ -150,51 +164,6 @@ class Loft(GSFeature):
         return out
 
     # -- guided skinning ---------------------------------------------------
-
-    @staticmethod
-    def _rail_polyline(wire, n=400):
-        pts = wire.discretize(Number=n)
-        acc = [0.0]
-        for a, b in zip(pts, pts[1:]):
-            acc.append(acc[-1] + (b - a).Length)
-        total = acc[-1] or 1.0
-        return pts, [a / total for a in acc]
-
-    @classmethod
-    def _rail_hits(cls, rail_wire, section_wires):
-        """Arc-length fraction and point where the rail meets each
-        section (monotonic along the rail)."""
-        pts, fracs = cls._rail_polyline(rail_wire)
-        hits = []
-        for sw in section_wires:
-            best_i, best_d = 0, 1e18
-            for i, p in enumerate(pts):
-                d = sw.distToShape(Part.Vertex(p))[0]
-                if d < best_d:
-                    best_i, best_d = i, d
-            if best_d > _TOUCH_TOL:
-                raise GSFeatureError(
-                    f"a rail does not touch every section "
-                    f"(gap {best_d:.4f} mm)")
-            hits.append((fracs[best_i], pts[best_i]))
-        f = [h[0] for h in hits]
-        if any(b <= a for a, b in zip(f, f[1:])):
-            raise GSFeatureError(
-                "rail meets the sections out of order — check the "
-                "section picking order")
-        return hits
-
-    @staticmethod
-    def _rail_point(pts, fracs, f):
-        """Point at arc-length fraction f along the rail polyline."""
-        if f <= fracs[0]:
-            return pts[0]
-        for i in range(1, len(fracs)):
-            if fracs[i] >= f:
-                span = fracs[i] - fracs[i - 1] or 1.0
-                w = (f - fracs[i - 1]) / span
-                return pts[i - 1] * (1 - w) + pts[i] * w
-        return pts[-1]
 
     @staticmethod
     def _similarity(a1, a2, b1, b2):
@@ -271,64 +240,105 @@ class Loft(GSFeature):
             cross = cross.negative()
         return cross
 
-    def _guided_loft(self, obj, section_pts, section_wires, rail_wires):
-        from .extend import _osculating_continue
-        n_sec = len(section_pts)
-        rails = [self._rail_polyline(g) for g in rail_wires]
-        hit_sets = [self._rail_hits(g, section_wires)
-                    for g in rail_wires]
+    def _guided_loft(self, obj, section_pts, section_wires, rail_wires,
+                     fine_pts=None):
+        """fine_pts: denser points of the sections. The stations are
+        chosen with the few points of section_pts, which is much faster,
+        and the surface is then built with these."""
+        current = self.algo_version(obj) >= 4
+        rails = loft_rails.place(rail_wires, section_wires,
+                                 sampled_first=not current)
         g_supports = [self._rail_support_of(obj, k)
                       for k in range(len(rail_wires))]
+        least = min(max(int(obj.Stations), 1), _MAX_STATIONS)
+        counts = [least] * (len(section_pts) - 1)
 
-        stations = []
-        k = min(max(int(obj.Stations), 1), 64)
-        for i in range(n_sec - 1):
+        if not current or obj.Ruled or any(c for _face, c in g_supports):
+            wires = [self._station_wire(base, anchors, g_supports)
+                     for base, anchors in
+                     self._stations(section_pts, rails, counts)]
+            return Part.makeLoft(wires, False, obj.Ruled)
+
+        gaps = [None] * len(counts)
+        while True:
+            rows = [base for base, _anchors in
+                    self._stations(section_pts, rails, counts)]
+            surface, along = skinning.skin(rows)
+            first = 0
+            for i, k in enumerate(counts):
+                if gaps[i] is None:
+                    gaps[i] = self._rail_gap(
+                        surface, along[first], along[first + k + 1],
+                        rails, i, k)
+                first += k + 1
+            loose = [i for i, (gap, _row) in enumerate(gaps)
+                     if gap > _RAIL_TOL and counts[i] < _MAX_STATIONS]
+            if not loose:
+                break
+            for i in loose:
+                counts[i] = min(counts[i] * 2, _MAX_STATIONS)
+                gaps[i] = None
+        gap, row = max(gaps)
+        if gap > _RAIL_WARN:
+            i = gaps.index((gap, row))
+            self.report(obj, GenSurfError(
+                "rail-deviation",
+                f"the surface leaves rail {row} by up to {gap:.3f} mm "
+                f"between sections {i + 1} and {i + 2} (it rounds a "
+                "corner in a rail); a section added there would hold it "
+                "closer", ["Rails", "Sections"], severity=WARNING))
+        if fine_pts:
+            surface, _along = skinning.skin(
+                [base for base, _anchors in
+                 self._stations(fine_pts, rails, counts)])
+        return surface.toShape()
+
+    @staticmethod
+    def _rail_gap(surface, v0, v1, rails, i, k):
+        """(largest gap, rail number) between the surface and the rails
+        on span i (V from v0 to v1), midway between its k stations."""
+        u0, u1, _v0, _v1 = surface.bounds()
+        part = surface.copy()
+        part.segment(u0, u1, v0, v1)
+        face = part.toShape()
+        worst = (0.0, 1)
+        for r, (rail, hits) in enumerate(rails):
+            f0, f1 = hits[i][0], hits[i + 1][0]
+            for j in range(k + 1):
+                f = f0 + (f1 - f0) * (j + 0.5) / (k + 1)
+                gap = face.distToShape(Part.Vertex(rail.point(f)))[0]
+                worst = max(worst, (gap, r + 1))
+        return worst
+
+    def _stations(self, section_pts, rails, counts):
+        """[(points, anchors)] of every station: the sections and, on
+        span i, counts[i] stations between them; anchors are (rail
+        index, point on the rail, rail direction)."""
+        out = []
+        for i, k in enumerate(counts):
             p_a, p_b = section_pts[i], section_pts[i + 1]
             # w = 0 .. 1 across the span; skip w=0 after the first span
             # so shared sections appear exactly once
             for j in range(0 if i == 0 else 1, k + 2):
                 w = j / (k + 1)
                 base = [pa * (1 - w) + pb * w for pa, pb in zip(p_a, p_b)]
-                anchors = []  # (rail_index, point_on_rail, rail_dir)
-
-                if len(rail_wires) == 1:
-                    (pts, fracs), hits = rails[0], hit_sets[0]
-                    a = hits[i][1] * (1 - w) + hits[i + 1][1] * w
-                    f = hits[i][0] * (1 - w) + hits[i + 1][0] * w
-                    gp = self._rail_point(pts, fracs, f)
-                    base = [p + (gp - a) for p in base]
-                    anchors.append((0, gp, self._rail_dir(pts, fracs, f)))
+                anchors = []
+                on_blend = []  # where the straight blend has that point
+                for r, (rail, hits) in enumerate(rails):
+                    (f0, p0), (f1, p1) = hits[i], hits[i + 1]
+                    f = f0 * (1 - w) + f1 * w
+                    on_blend.append(p0 * (1 - w) + p1 * w)
+                    anchors.append((r, rail.point(f), rail.direction(f)))
+                if len(rails) == 1:
+                    shift = anchors[0][1] - on_blend[0]
+                    base = [p + shift for p in base]
                 else:
-                    (p1s, f1s), h1 = rails[0], hit_sets[0]
-                    (p2s, f2s), h2 = rails[1], hit_sets[1]
-                    a1 = h1[i][1] * (1 - w) + h1[i + 1][1] * w
-                    a2 = h2[i][1] * (1 - w) + h2[i + 1][1] * w
-                    fr1 = h1[i][0] * (1 - w) + h1[i + 1][0] * w
-                    fr2 = h2[i][0] * (1 - w) + h2[i + 1][0] * w
-                    g1 = self._rail_point(p1s, f1s, fr1)
-                    g2 = self._rail_point(p2s, f2s, fr2)
-                    mapper = self._similarity(a1, a2, g1, g2)
+                    mapper = self._similarity(
+                        on_blend[0], on_blend[1],
+                        anchors[0][1], anchors[1][1])
                     base = [mapper(p) for p in base]
-                    anchors.append((0, g1, self._rail_dir(p1s, f1s, fr1)))
-                    anchors.append((1, g2, self._rail_dir(p2s, f2s, fr2)))
-
-                stations.append(self._station_wire(
-                    base, anchors, g_supports))
-
-        return Part.makeLoft(stations, False, obj.Ruled)
-
-    @staticmethod
-    def _rail_dir(pts, fracs, f):
-        """Rail polyline direction at arc-length fraction f."""
-        for i in range(1, len(fracs)):
-            if fracs[i] >= f:
-                d = pts[i] - pts[i - 1]
-                if d.Length > 1e-12:
-                    d.normalize()
-                    return d
-        d = pts[-1] - pts[-2]
-        d.normalize()
-        return d
+                out.append((base, anchors))
+        return out
 
     def _station_wire(self, base, anchors, g_supports):
         """Station curve; ends gain support tangency/curvature when the
@@ -585,7 +595,7 @@ class Loft(GSFeature):
                 severity=WARNING))
 
         if constrained:
-            n = min(max(int(obj.Samples), 8), 200)
+            n = min(max(int(obj.Samples), 8), _MAX_SAMPLES)
             sampled = [self._sample(w, n, obj.Matching) for w in wires]
             if obj.AutoOrient:
                 sampled = self._orient(sampled)
@@ -598,7 +608,7 @@ class Loft(GSFeature):
         if not rail_wires:
             loft_wires = wires
             if obj.AutoOrient:
-                n = min(max(int(obj.Samples), 8), 200)
+                n = min(max(int(obj.Samples), 8), _MAX_SAMPLES)
                 sampled = self._orient(
                     [self._sample(w, n, obj.Matching) for w in wires])
                 # rebuild only the wires that need flipping
@@ -616,7 +626,7 @@ class Loft(GSFeature):
             except Part.OCCError as err:
                 raise GSFeatureError(f"loft failed: {err}")
 
-        n = min(max(int(obj.Samples), 8), 200)
+        n = min(max(int(obj.Samples), 8), _MAX_SAMPLES)
         sampled = [self._sample(w, n, obj.Matching) for w in wires]
         if obj.AutoOrient:
             sampled = self._orient(sampled)
@@ -652,7 +662,7 @@ class Loft(GSFeature):
         for issue in loft_sections.check(sections, limit):
             self.report(obj, issue)
 
-        n = min(max(int(obj.Samples), 8), 200)
+        n = min(max(int(obj.Samples), 8), _MAX_SAMPLES)
         if self.algo_version(obj) >= 3:
             matched = loft_sections.match(sections, obj.Matching)
             try:
@@ -663,9 +673,16 @@ class Loft(GSFeature):
                 if constrained:
                     return self._constrained_loft(
                         obj, sampled, sup_first, c_first, sup_last, c_last)
+                fine = None
+                if self.algo_version(obj) >= 4:
+                    m = loft_sections.enough_samples(
+                        matched, n, _RAIL_TOL, _MAX_SAMPLES)
+                    if m > n:
+                        fine = [loft_sections.sample_matched(matched, i, m)
+                                for i in range(len(matched.sections))]
                 return self._guided_loft(
                     obj, sampled, [s.wire() for s in matched.sections],
-                    rail_wires)
+                    rail_wires, fine)
             except Part.OCCError as err:
                 raise GSFeatureError(f"loft failed: {err}")
 

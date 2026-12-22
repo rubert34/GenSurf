@@ -140,6 +140,13 @@ class Section:
         k, u = self._locate(frac)
         return self.pieces[k][0].value(u)
 
+    def tangent_at(self, frac):
+        """Unit tangent in walking direction at length fraction frac."""
+        k, u = self._locate(frac)
+        c, a, b = self.pieces[k]
+        d = c.tangent(u)[0]
+        return d if b >= a else d.negative()
+
     def samples(self, n, by_parameter=False):
         """n points from the seam to the end (a closed section repeats
         its seam at the end). by_parameter: equal steps of curve
@@ -756,6 +763,29 @@ def sample_matched(matched, i, n):
             u = c.parameterAtDistance(sign * local * sec.lengths[k], a)
             out.append(c.value(u))
     return out
+
+
+def enough_samples(matched, n, tol, most):
+    """How many sample points per section, n or more, let a smooth curve
+    through them follow every section within tol. Sections with corners
+    keep n: a smooth curve rounds a corner however many points it has."""
+    def error(count):
+        worst = 0.0
+        for i in range(len(matched.sections)):
+            pts = sample_matched(matched, i, 2 * count - 1)
+            curve = Part.BSplineCurve()
+            curve.interpolate(pts[::2])
+            edge = curve.toShape()
+            worst = max([worst] + [edge.distToShape(Part.Vertex(p))[0]
+                                   for p in pts[1::2]])
+        return worst
+
+    if any(_split_at_breaks(sec, AT_TANGENT)[1]
+           for sec in matched.sections):
+        return n
+    while n < most and error(n) > tol:
+        n = min(2 * n - 1, most)
+    return n
 
 
 def _matched_faces(curves, cuts):

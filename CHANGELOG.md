@@ -114,6 +114,23 @@ option values and expressions), and the objects recompute identically.
   mode matches the support's curvature across the edge (0.18 %).
 
 ### Fixed
+- Loft: a rail that touches every section was refused with "a rail does
+  not touch every section" and a gap that was not there, unless a
+  section happened to start at one of the points sampled along the rail
+  (typically only at its ends). The gap is now measured on the rail
+  curve itself, for existing Lofts too. Reported on the forum with a
+  boat hull.
+- Loft: sections may be picked in either direction along a rail, and the
+  messages name the rail and the section at fault.
+- Loft with rails: the surface is much lighter and faster, and closer to
+  its inputs. For the seven frames and two rails of that hull, the
+  earlier method needs 90 seconds and 3326 x 153 control points to
+  follow the rails to 0.003 mm; the new one takes about 3 seconds and
+  187 x 185, and stays within 0.0005 mm of rails and frames. Stations and section points are added where the
+  surface needs them (`Stations` and `Samples` are the least used), and
+  a Loft that still leaves a rail by more than 0.01 mm says where. Loft
+  algorithm version 4: existing Lofts keep their geometry until
+  upgraded.
 - Spline: while only one point is picked it now waits quietly instead
   of reporting an error.
 - The Edit toolbar (Cut & combine, Edges & fillets, Extend, Transform,

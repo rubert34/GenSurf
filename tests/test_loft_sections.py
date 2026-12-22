@@ -49,9 +49,9 @@ def _through(shape, *objs):
                for o in objs for p in o.Shape.discretize(40))
 
 
-def test_new_lofts_use_version_3(doc):
+def test_new_lofts_use_version_4(doc):
     loft = _loft(doc, _square(doc, 0), _square(doc, 10))
-    assert loft.GenSurfAlgo == 3
+    assert loft.GenSurfAlgo == 4
     assert loft.Matching == "By length"
 
 
@@ -195,7 +195,7 @@ def test_version_1_keeps_plain_loft_and_flags_seam_settings(doc):
                                            WARNING)
 
     loft.Proxy.upgrade_algorithm(loft)
-    assert loft.GenSurfAlgo == 3
+    assert loft.GenSurfAlgo == 4
     assert_recomputes(doc)
     assert _keys(loft) == ["sections-opposite"]
 
