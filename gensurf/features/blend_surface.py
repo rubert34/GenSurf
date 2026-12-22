@@ -291,9 +291,8 @@ class BlendSurface(GSFeature):
 
         if any((a - b).Length < 1e-7 for a, b in zip(pts1, pts2)):
             # the curves meet: a section is a point, which makeLoft refuses
-            return skinning.skin_poles(
-                [bez.getPoles() for bez in sections],
-                sections[0].toBSpline()).toShape()
+            return skinning.skin_curves(
+                [bez.toBSpline() for bez in sections])[0].toShape()
         sections = [Part.Wire([bez.toShape()]) for bez in sections]
         try:
             surface = Part.makeLoft(sections, False, False)

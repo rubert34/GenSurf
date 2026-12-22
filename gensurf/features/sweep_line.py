@@ -1,5 +1,5 @@
 """Sweep Ruled — a ruled surface whose straight section is built at every
-station along the rail(s).
+station along the rail(s) and skinned smoothly (see sweep_engine).
 
 Modes:
   * Between rails — the line spans rail 1 to rail 2; Length 1/2 extend
@@ -13,8 +13,8 @@ Modes:
     direction, measured in the plane normal to the rail.
 
 Not implemented: lines tangent to one or two surfaces, lines ruled from
-a reference curve, a conical draft, length laws, end limits and
-smoothing.
+a reference curve, a conical draft, length laws and end
+limits.
 """
 
 
@@ -26,13 +26,14 @@ import Part
 from .base import (GSFeature, GSFeatureError, resolve_linksub,
                    direction_from_ref, make_feature)
 from .registry import register
+from .sweep_engine import Rails, line, rail_corner, sweep
 from .sweep_common import (paired_stations, rail_wire, stations, tangents,
                            support_face, face_normal_at, ruled_between)
 
 
 class SweepLine(GSFeature):
     TYPE_ID = "GenSurf::SweepLine"
-    ALGO_VERSION = 2  # 2: rails may be drawn in either direction
+    ALGO_VERSION = 2  # 2: smooth, exact sections (see sweep_engine)
     REQUIRED_LINKS = ("Rail1",)
     INPUT_SLOTS = (
         ("Rail1", "Rail curve 1", ("Edge", "Wire"), False),
@@ -80,6 +81,74 @@ class SweepLine(GSFeature):
         return d
 
     def build(self, obj):
+        """Version 2: the rule at any position along the rails."""
+        if self.algo_version(obj) < 2:
+            return self._build_v1(obj)
+        mode = obj.Mode
+        l1 = obj.Length1.getValueAs("mm").Value
+        l2 = obj.Length2.getValueAs("mm").Value
+        wires = [rail_wire(obj.Rail1, "rail curve 1")]
+
+        if mode in ("Between rails", "Rail 2 as middle"):
+            if not obj.Rail2:
+                raise GSFeatureError(
+                    f"'{mode}' needs a second rail curve")
+            rails = Rails(wires + [rail_wire(obj.Rail2, "rail curve 2")])
+            extend = mode == "Between rails" and (l1 or l2)
+
+            def rule(f):
+                p, q = rails.points(f)
+                u = q - p
+                if mode == "Rail 2 as middle":
+                    return line(p, q + u)  # mirror of p through the middle
+                if not extend:
+                    return line(p, q)
+                if u.Length < 1e-9:
+                    raise GSFeatureError(
+                        "the rails meet, so the rule has no direction to "
+                        "be extended in; set both lengths to zero")
+                u.normalize()
+                return line(p - u * l1, q + u * l2)
+            return sweep(self, obj, rails, lambda fs: [rule(f) for f in fs])
+
+        # angle-driven modes need a length
+        if l1 < 1e-9 and l2 < 1e-9:
+            raise GSFeatureError("set Length 1 (and/or Length 2)")
+        rails = Rails(wires)
+        if rails.breaks:
+            rail_corner(self, obj)
+            return self._build_v1(obj)
+        ang = math.radians(obj.Angle.getValueAs("deg").Value)
+        if mode == "Angle to surface":
+            if not obj.ReferenceSurface:
+                raise GSFeatureError(
+                    "pick the reference surface the angle is measured "
+                    "from")
+            face = support_face(obj.ReferenceSurface, "reference surface")
+        else:
+            draft = self._direction(obj)
+
+        def rule(f):
+            p, t = rails.points(f)[0], rails.tangent(f)
+            if mode == "Angle to surface":
+                up = face_normal_at(face, p)
+                flat = t.cross(up)
+                if flat.Length < 1e-9:
+                    raise GSFeatureError(
+                        "rail tangent is parallel to the surface normal")
+                flat.normalize()
+            else:  # Draft from direction: from draft towards the side
+                flat = draft - t * draft.dot(t)
+                if flat.Length < 1e-9:
+                    raise GSFeatureError(
+                        "rail tangent is parallel to the draft direction")
+                flat.normalize()
+                up = t.cross(flat)
+            d = flat * math.cos(ang) + up * math.sin(ang)
+            return line(p - d * l2, p + d * l1)
+        return sweep(self, obj, rails, lambda fs: [rule(f) for f in fs])
+
+    def _build_v1(self, obj):
         mode = obj.Mode
         g1 = rail_wire(obj.Rail1, "rail curve 1")
         p_pts = stations(g1)

@@ -1,9 +1,11 @@
-"""Shared machinery for the four sweep operators.
+"""Shared helpers of the four sweep operators, and the sampled-station
+engine of sweep algorithm 1 (newer sweeps use sweep_engine).
 
-Sampled-station engine: the driving rail(s) are discretized into
-synchronized stations (index-matched, arc-length spaced); each operator
-constructs its section geometry per station (line / circle arc / conic);
-the stations are lofted (or ruled) into the sweep.
+Algorithm 1: the driving rail(s) are discretized into 25 synchronized
+stations (index-matched, arc-length spaced); each operator constructs
+its section per station (line / circle arc / conic); the stations are
+joined by flat strips. Kept for sweeps saved with it, and for rails with
+corners where a section needs the rail's direction.
 """
 
 import math

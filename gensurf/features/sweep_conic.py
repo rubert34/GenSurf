@@ -1,5 +1,5 @@
-"""Sweep Conic — a conic arc built at every station and lofted along the
-rails.
+"""Sweep Conic — a conic arc built at every station and skinned smoothly
+along the rails (see sweep_engine).
 
 Modes:
   * Tangent to 2 surfaces — an exact conic (rational quadratic Bezier)
@@ -10,7 +10,7 @@ Modes:
     (an interpolated curve approximating the exact five-point conic).
 
 Not implemented: 3- and 4-rail conics (mixed point and tangent
-constraints), parameter and angle laws, end limits and smoothing.
+constraints), parameter and angle laws, end limits.
 """
 
 
@@ -21,6 +21,8 @@ import Part
 
 from .base import GSFeature, GSFeatureError, make_feature
 from .registry import register
+from .skinning import through_points
+from .sweep_engine import Rails, across, conic, rail_corner, sweep
 from .sweep_common import (paired_stations, rail_wire, stations, tangents,
                            support_face, face_normal_at, project_to_plane,
                            loft_sections, conic_arc)
@@ -65,7 +67,7 @@ def _parallel_tangent_conic(p, q, d1, n, rho):
 
 class SweepConic(GSFeature):
     TYPE_ID = "GenSurf::SweepConic"
-    ALGO_VERSION = 2  # 2: rails may be drawn in either direction
+    ALGO_VERSION = 2  # 2: smooth, exact sections (see sweep_engine)
     REQUIRED_LINKS = ("Rail1",)
     INPUT_SLOTS = (
         ("Rail1", "Rail curve 1", ("Edge", "Wire"), False),
@@ -123,6 +125,59 @@ class SweepConic(GSFeature):
         return t
 
     def build(self, obj):
+        """Version 2: exact conics at any position along the rails."""
+        if self.algo_version(obj) < 2:
+            return self._build_v1(obj)
+        if obj.Mode == "Through 5 rails":
+            names = [f"Rail{k}" for k in range(1, 6)]
+            if not all(getattr(obj, name) for name in names):
+                raise GSFeatureError("'Through 5 rails' needs all five")
+            rails = Rails([rail_wire(getattr(obj, name), "rail curve "
+                                     + name[-1]) for name in names])
+            return sweep(self, obj, rails, lambda fs: through_points(
+                [rails.points(f) for f in fs]), rails.points)
+
+        if not obj.Rail2:
+            raise GSFeatureError("pick rail curve 2")
+        if not (obj.TangentSurface1 and obj.TangentSurface2):
+            raise GSFeatureError(
+                "the tangent conic needs both tangent surfaces")
+        rails = Rails([rail_wire(obj.Rail1, "rail curve 1"),
+                       rail_wire(obj.Rail2, "rail curve 2")])
+        if rails.breaks:
+            rail_corner(self, obj)
+            return self._build_v1(obj)
+        faces = (support_face(obj.TangentSurface1, "tangent surface 1"),
+                 support_face(obj.TangentSurface2, "tangent surface 2"))
+        angles = [math.radians(a.getValueAs("deg").Value)
+                  for a in (obj.Angle1, obj.Angle2)]
+        rho = min(max(obj.Parameter, 0.01), 0.99)
+        weight = rho / (1.0 - rho)
+        kinds = set()  # does the section have an apex?
+
+        def section(f):
+            p, q = rails.points(f)
+            chord = q - p
+            n = across(rails.heading(f), chord)
+            if n is None:
+                return conic(p, p * weight, weight, q)
+            d1 = self._tangent_dir(faces[0], p, n, chord, angles[0])
+            d2 = self._tangent_dir(faces[1], q, n, chord.negative(),
+                                   angles[1])
+            apex = _intersect_lines(p, d1, q, d2, n)
+            kinds.add(apex is not None)
+            if len(kinds) > 1:
+                raise GSFeatureError(
+                    "the two tangent directions become parallel at "
+                    f"{f * 100:.0f} % of the rails, where the conic has "
+                    "no apex; change Angle 1 or Angle 2")
+            if apex is None:  # half an ellipse
+                return conic(p, d1 * (chord.Length * 0.5 * weight), 0.0, q)
+            return conic(p, apex * weight, weight, q)
+        return sweep(self, obj, rails,
+                     lambda fs: [section(f) for f in fs])
+
+    def _build_v1(self, obj):
         mode = obj.Mode
         g1 = rail_wire(obj.Rail1, "rail curve 1")
         p_pts = stations(g1)

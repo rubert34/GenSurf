@@ -165,6 +165,7 @@ class _ReloadWorkbench:
         "gensurf.features.skinning",
         "gensurf.features.loft_sections",
         "gensurf.features.loft_rails",
+        "gensurf.features.sweep_engine",
         "gensurf.features.loft",
         "gensurf.features.fill",
         "gensurf.features.bridge_curve",

@@ -8,7 +8,8 @@ Modes:
     pre-rotates the profile about the rail tangent;
   * 2 rails — the profile follows rail 1 while rail 2 drives its
     stretch and orientation: at every station a similarity transform
-    pins the profile's two ends onto the rails;
+    pins the profile's two ends onto the rails, and the sections are
+    skinned smoothly (see sweep_engine);
   * Rail + direction — the profile keeps a fixed orientation relative
     to the picked direction; Angle pre-rotates likewise.
 
@@ -26,14 +27,16 @@ from .base import (GSFeature, GSFeatureError, GenSurfError, ERROR,
                    WARNING, resolve_linksub, direction_from_ref,
                    make_feature)
 from .registry import register
-from .sweep_common import (paired_stations, rail_wire, stations,
-                           tangents, support_face)
+from .loft_sections import Section
+from .sweep_common import (paired_stations, rail_wire, rotation_between,
+                           stations, tangents, support_face)
+from .sweep_engine import Rails, sweep
 
 _ON_SURFACE = 1e-2  # largest gap between a spine and its surface
 
 class SweepExplicit(GSFeature):
     TYPE_ID = "GenSurf::SweepExplicit"
-    ALGO_VERSION = 2  # 2: rails may be drawn in either direction
+    ALGO_VERSION = 2  # 2: smooth, exact sections (see sweep_engine)
     REQUIRED_LINKS = ("Profile", "Rail1")
     INPUT_SLOTS = (
         ("Profile", "Profile to sweep", ("Edge", "Wire"), False),
@@ -72,8 +75,45 @@ class SweepExplicit(GSFeature):
          "Rotation of the profile about the rail tangent", "0 deg"),
     )
 
+    def _between_rails(self, obj, profile, wires):
+        """Version 2: the profile itself, moved, turned and scaled so its
+        ends stay on the two rails."""
+        rails = Rails(wires)
+        path = Section.from_wire(profile)
+        if path.closed:
+            raise GSFeatureError("the profile is closed — the "
+                                 "2 rails mode needs an open one")
+        p0 = rails.points(0.0)[0]
+        if (path.end() - p0).Length < (path.start() - p0).Length:
+            path = path.reversed()  # its start goes on rail 1
+        joints = path.breaks()
+        curve = path.bspline([0.0] + joints + [1.0])
+        start, base = path.start(), path.end() - path.start()
+        poles = [p - start for p in curve.getPoles()]
+
+        def section(f):
+            p, q = rails.points(f)
+            target = q - p
+            size = target.Length
+            if size < 1e-7:
+                if 1e-6 < f < 1.0 - 1e-6:
+                    raise GSFeatureError(
+                        f"the rails touch at {f * 100:.0f} % of their "
+                        "length")
+                moved = [p] * len(poles)
+            else:
+                rot = rotation_between(base, target)
+                scale = size / base.Length
+                moved = [p + rot.multVec(v) * scale for v in poles]
+            out = curve.copy()
+            for i, pole in enumerate(moved):
+                out.setPole(i + 1, pole)
+            return out
+        return sweep(self, obj, rails, lambda fs: [section(f) for f in fs],
+                     cuts=joints)
+
     def _two_rails_morph(self, obj, profile, g1):
-        from .sweep_common import loft_sections, rotation_between, STATIONS
+        from .sweep_common import loft_sections, STATIONS
         p_pts = stations(g1)
         q_pts = paired_stations(self, obj, p_pts, "Rail2", "rail curve 2")
         prof_pts = [App.Vector(v) for v in profile.discretize(STATIONS)]
@@ -127,6 +167,8 @@ class SweepExplicit(GSFeature):
         if abs(angle) > 1e-9:
             pts = stations(rail, 9)
             tg = tangents(pts)[0]
+            if self.algo_version(obj) >= 2:  # not the mean of a stretch
+                tg = Section.from_wire(rail).tangent_at(0.0)
             profile = profile.copy()
             profile.rotate(pts[0], tg, angle)
 
@@ -150,6 +192,10 @@ class SweepExplicit(GSFeature):
             if not obj.Rail2:
                 raise GSFeatureError(
                     "the 2 rails mode needs rail curve 2")
+            if self.algo_version(obj) >= 2:
+                return self._between_rails(
+                    obj, profile,
+                    [rail, rail_wire(obj.Rail2, "rail curve 2")])
             return self._two_rails_morph(obj, profile, rail)
         else:  # 1 rail
             if obj.ReferenceSurface:

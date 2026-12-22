@@ -64,30 +64,54 @@ def _reach(rows):
 def skin(rows):
     """A smooth surface through rows of points (at least three rows, all
     with the same number of points), and the V parameter of each row."""
-    across = _fractions(rows)
     along = _fractions(list(zip(*rows)))
+    return skin_curves(through_points(rows), along)[0], along
+
+
+def through_points(rows):
+    """One cubic curve per row of points, all sharing their parameters."""
+    across = _fractions(rows)
     reach = _reach(rows)
-    grid = []
+    curves = []
     for row in rows:
-        poles, curve = _interpolate(row, across, reach)
-        grid.append(poles)
-    return skin_poles(grid, curve, along), along
+        poles, like = _interpolate(row, across, reach)
+        curve = Part.BSplineCurve()
+        curve.buildFromPolesMultsKnots(
+            poles, like.getMultiplicities(), like.getKnots(), False,
+            like.Degree)
+        curves.append(curve)
+    return curves
 
 
-def skin_poles(grid, curve, along=None):
-    """The surface through curves that share everything but their control
-    points: grid holds the control points of each, curve is any of them.
-    along: the V parameter of each curve (default: by distance)."""
+def skin_curves(curves, along=None):
+    """The surface through B-spline curves that differ only in their
+    control points and weights, and the V parameter of each curve
+    (default: by distance). Rational curves (arcs, conics) stay exact."""
+    grid = [c.getPoles() for c in curves]
     if along is None:
         along = _fractions(list(zip(*grid)))
+    weights = [c.getWeights() for c in curves]
+    rational = any(abs(w - 1.0) > 1e-12 for row in weights for w in row)
+    if rational:
+        grid = [[p * w for p, w in zip(*pair)]
+                for pair in zip(grid, weights)]
     reach = _reach(grid)
-    columns = []
-    for column in zip(*grid):
+    columns, column_weights = [], []
+    for column, ws in zip(zip(*grid), zip(*weights)):
         poles, v_curve = _interpolate(column, along, reach)
+        if rational:
+            ws, _curve = _interpolate(
+                [App.Vector(w, 0, 0) for w in ws], along, 10.0)
+            ws = [w.x for w in ws]
+            poles = [p * (1.0 / w) for p, w in zip(poles, ws)]
+            column_weights.append(ws)
         columns.append(poles)
+    like = curves[0]
     surface = Part.BSplineSurface()
-    surface.buildFromPolesMultsKnots(
-        columns, curve.getMultiplicities(), v_curve.getMultiplicities(),
-        curve.getKnots(), v_curve.getKnots(), False, False,
-        curve.Degree, v_curve.Degree)
-    return surface
+    data = [columns, like.getMultiplicities(), v_curve.getMultiplicities(),
+            like.getKnots(), v_curve.getKnots(), False, False,
+            like.Degree, v_curve.Degree]
+    if rational:
+        data.append(column_weights)
+    surface.buildFromPolesMultsKnots(*data)
+    return surface, along

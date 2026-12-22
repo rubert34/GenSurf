@@ -187,6 +187,29 @@ option values and expressions), and the objects recompute identically.
   parallel to the chord between the rails (some FreeCAD builds return a
   NaN rotation for parallel vectors).
 
+- **Sweeps are smooth and accurate** (Sweep Ruled, Sweep Arc, Sweep
+  Conic, and Sweep Curve with 2 rails). They were flat strips between 25
+  positions, whatever the rail's length: on a rail of 1.5 m an arc could
+  miss its second rail by millimetres. A sweep is now one smooth surface
+  with exact lines, arcs and conics as sections, and follows its rails
+  within about 0.001 mm; stations are added where the rail bends.
+  - Closed rails give closed rings without a crease or twist, ready for
+    Make Solid.
+  - A corner in the rails or in the profile gives a sharp edge between
+    two faces. Tubes, arcs from 2 rails and other sections that need the
+    rail's direction cannot be built through a corner: they keep the
+    former stepped surface there, with a warning.
+  - Rails may meet at an end.
+  - The section of an arc from 2 rails, or of a conic tangent to 2
+    surfaces, lies in the plane through both rail points, so it touches
+    rail 2 wherever it runs.
+  - A tube warns when its rail bends tighter than its radius.
+  - Sweep Curve's Angle turns the profile about the rail's own direction
+    at its start, instead of an estimate a few degrees off.
+
+  This is part of Sweep algorithm version 2: existing sweeps keep their
+  geometry until upgraded.
+
 ## [0.28.0] — 2026-07-25
 
 ### Added

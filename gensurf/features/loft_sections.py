@@ -136,13 +136,25 @@ class Section:
         c, a, b = self.pieces[-1]
         return len(self.pieces) - 1, b
 
+    def locate(self, frac):
+        """Like _locate, with fraction 1 at the very end: walking the
+        measured length can stop a hair short of it on a closed spline."""
+        if frac >= 1.0:
+            return len(self.pieces) - 1, self.pieces[-1][2]
+        return self._locate(frac)
+
     def point_at(self, frac):
+        k, u = self.locate(frac)
+        return self.pieces[k][0].value(u)
+
+    def _walked_to(self, frac):
+        """point_at as saved Lofts (algorithms 1 and 2) computed it."""
         k, u = self._locate(frac)
         return self.pieces[k][0].value(u)
 
     def tangent_at(self, frac):
         """Unit tangent in walking direction at length fraction frac."""
-        k, u = self._locate(frac)
+        k, u = self.locate(frac)
         c, a, b = self.pieces[k]
         d = c.tangent(u)[0]
         return d if b >= a else d.negative()
@@ -167,12 +179,12 @@ class Section:
                         break
                     t -= span
             return out
-        return [self.point_at(i / (n - 1)) for i in range(n)]
+        return [self._walked_to(i / (n - 1)) for i in range(n)]
 
     def loop_samples(self, n):
         """n points without repeating the seam (for comparisons)."""
         if self.closed:
-            return [self.point_at(i / n) for i in range(n)]
+            return [self._walked_to(i / n) for i in range(n)]
         return self.samples(n)
 
     def start(self):
@@ -606,7 +618,7 @@ def _inner_breaks(mode, piece):
     return sorted(out, reverse=b < a)  # in walking order
 
 
-def _split_at_breaks(sec, mode):
+def split_at_breaks(sec, mode):
     """sec with its pieces cut at inner breaks, and the indices of the
     piece joints (1 .. len - 1) that are breaks."""
     pieces = []
@@ -623,7 +635,7 @@ def _split_at_breaks(sec, mode):
         pieces.append((curve, start, b))
     split = Section(pieces, sec.closed, sec.wire_edges)
     if len(split.pieces) != len(pieces):  # a zero-length piece dropped
-        return _split_at_breaks(split, mode)
+        return split_at_breaks(split, mode)
     return split, joints
 
 
@@ -681,7 +693,7 @@ def match(sections, mode):
         within = "length" if mode == BY_LENGTH else "parameter"
         return Matched(list(sections), bounds, cuts, within)
 
-    split = [_split_at_breaks(s, mode) for s in sections]
+    split = [split_at_breaks(s, mode) for s in sections]
     counts = [len(joints) + 1 for _s, joints in split]
     if len(set(counts)) > 1:
         raise _mismatch_error(mode, counts, [s for s, _j in split])
@@ -758,6 +770,8 @@ def sample_matched(matched, i, n):
         c, a, b = sec.pieces[k]
         if matched.within == "parameter":
             out.append(c.value(a + (b - a) * local))
+        elif local >= 1.0:  # the end itself, see Section.locate
+            out.append(c.value(b))
         else:
             sign = 1.0 if b >= a else -1.0
             u = c.parameterAtDistance(sign * local * sec.lengths[k], a)
@@ -780,7 +794,7 @@ def enough_samples(matched, n, tol, most):
                                    for p in pts[1::2]])
         return worst
 
-    if any(_split_at_breaks(sec, AT_TANGENT)[1]
+    if any(split_at_breaks(sec, AT_TANGENT)[1]
            for sec in matched.sections):
         return n
     while n < most and error(n) > tol:

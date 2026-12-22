@@ -1,17 +1,18 @@
-"""Sweep Arc — a circle or circular arc built at every station and lofted
-along the rails.
+"""Sweep Arc — an exact circle or circular arc built at every station and
+skinned smoothly along the rails (see sweep_engine).
 
 Modes:
   * Through 3 rails — the arc through rails 1, 2 and 3 at each station;
-  * 2 rails + radius — an arc of given radius through rails 1 and 2;
-    Solution selects the center side and the arc or its complement;
+  * 2 rails + radius — an arc of given radius through rails 1 and 2, in
+    the plane that holds both rail points and is otherwise square to the
+    rails; Solution selects the center side and the arc or its complement;
   * Center rail + radius — full circles centered on rail 1, in the
     plane normal to it (a tube);
   * Center rail + angles — arcs around rail 1; rail 2 gives the radius
     and the zero direction, and the arc spans Angle 1 to Angle 2.
 
 Not implemented: arcs tangent to surfaces, radius and angle laws, end
-limits and smoothing.
+limits.
 """
 
 
@@ -20,8 +21,11 @@ import math
 import FreeCAD as App
 import Part
 
-from .base import GSFeature, GSFeatureError, make_feature
+from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
+                   make_feature)
 from .registry import register
+from .sweep_engine import (Rails, across, arcs, rail_corner, sweep,
+                           turning_frame)
 from .sweep_common import (paired_stations, rail_wire, stations, tangents,
                            project_to_plane, loft_sections)
 
@@ -54,7 +58,7 @@ def _arc_through(c, n, r, pa, pm, pb):
 
 class SweepCircle(GSFeature):
     TYPE_ID = "GenSurf::SweepCircle"
-    ALGO_VERSION = 2  # 2: rails may be drawn in either direction
+    ALGO_VERSION = 2  # 2: smooth, exact sections (see sweep_engine)
     REQUIRED_LINKS = ("Rail1",)
     INPUT_SLOTS = (
         ("Rail1", "Rail curve 1 / center curve", ("Edge", "Wire"),
@@ -88,6 +92,113 @@ class SweepCircle(GSFeature):
     )
 
     def build(self, obj):
+        """Version 2: exact arcs at any position along the rails."""
+        if self.algo_version(obj) < 2:
+            return self._build_v1(obj)
+        mode = obj.Mode
+        wires = [rail_wire(obj.Rail1, "rail curve 1")]
+        if mode == "Through 3 rails":
+            if not (obj.Rail2 and obj.Rail3):
+                raise GSFeatureError("'Through 3 rails' needs rails 2 and 3")
+            wires += [rail_wire(obj.Rail2, "rail curve 2"),
+                      rail_wire(obj.Rail3, "rail curve 3")]
+        elif mode == "2 rails + radius":
+            if not obj.Rail2:
+                raise GSFeatureError(
+                    "'2 rails + radius' needs rail curve 2")
+            wires.append(rail_wire(obj.Rail2, "rail curve 2"))
+        elif mode == "Center rail + angles":
+            if not obj.Rail2:
+                raise GSFeatureError(
+                    "'Center rail + angles' needs the reference curve "
+                    "(rail curve 2)")
+            wires.append(rail_wire(obj.Rail2, "reference curve"))
+        radius = obj.Radius.getValueAs("mm").Value
+        if "radius" in mode and radius < 1e-9:
+            raise GSFeatureError("radius is zero")
+
+        rails = Rails(wires)
+        if mode == "Through 3 rails":
+            return sweep(self, obj, rails, lambda fs: arcs(
+                [self._through(rails, f) for f in fs]))
+        if rails.breaks:
+            rail_corner(self, obj)
+            return self._build_v1(obj)
+        if mode == "2 rails + radius":
+            sol = obj.Solution % 4
+            return sweep(self, obj, rails, lambda fs: arcs(
+                [self._between(rails, f, radius, sol) for f in fs]))
+        if mode == "Center rail + radius":
+            bend = rails.tightest_bend()
+            if bend * radius > 1.0:
+                self.report(obj, GenSurfError(
+                    "tube-folds",
+                    f"the rail bends to a radius of {1.0 / bend:.3g} mm, "
+                    f"tighter than the tube's {radius:.6g} mm, so the "
+                    "tube folds into itself there", ["Radius", "Rail1"],
+                    severity=WARNING))
+            return sweep(self, obj, rails, lambda fs: arcs(
+                [(rails.points(f)[0], side * radius, rails.tangent(f),
+                  _TWO_PI)
+                 for f, side in zip(fs, turning_frame(rails, fs))]))
+
+        a1 = math.radians(obj.Angle1.getValueAs("deg").Value)
+        a2 = math.radians(obj.Angle2.getValueAs("deg").Value)
+        span = (a2 - a1) % _TWO_PI
+        if span < 1e-9:
+            span = _TWO_PI
+        return sweep(self, obj, rails, lambda fs: arcs(
+            [self._around(rails, f, a1, span) for f in fs]))
+
+    @staticmethod
+    def _through(rails, f):
+        """The arc from rail 1 through rail 2 to rail 3."""
+        p, q, r = rails.points(f)
+        if max((q - p).Length, (r - p).Length) < 1e-7:
+            return p, App.Vector(), App.Vector(0, 0, 1), 0.0
+        c, n, _radius = _circumcircle(p, q, r)
+        start, end = p - c, r - c
+        span = math.atan2(start.cross(end).dot(n), start.dot(end))
+        return c, start, n, span % _TWO_PI
+
+    @staticmethod
+    def _between(rails, f, radius, solution):
+        """The arc of the radius from rail 1 to rail 2. solution: bit 0
+        puts the centre on the other side, bit 1 takes the longer arc."""
+        p, q = rails.points(f)
+        chord = q - p
+        n = across(rails.heading(f), chord)
+        if n is None:
+            return p, App.Vector(), App.Vector(0, 0, 1), 0.0
+        half = chord.Length / 2.0
+        if radius < half - 1e-9:
+            raise GSFeatureError(
+                f"radius {radius:.6g} mm is smaller than half the "
+                f"distance between the rails ({half:.3f} mm at "
+                f"{f * 100:.0f} % of their length)")
+        side = n.cross(chord)
+        side.normalize()
+        if solution & 1:
+            side, n = side.negative(), n.negative()
+        c = p + chord * 0.5 + side * math.sqrt(
+            max(radius * radius - half * half, 0.0))
+        span = 2.0 * math.asin(min(half / radius, 1.0))
+        if solution & 2:
+            n, span = n.negative(), _TWO_PI - span
+        return c, p - c, n, span
+
+    @staticmethod
+    def _around(rails, f, a1, span):
+        """The arc around rail 1, measured from the way to rail 2."""
+        p, q = rails.points(f)
+        way = q - p
+        n = across(rails.tangent(f), way)
+        if n is None:
+            return p, App.Vector(), App.Vector(0, 0, 1), span
+        start = way * math.cos(a1) + n.cross(way) * math.sin(a1)
+        return p, start, n, span
+
+    def _build_v1(self, obj):
         mode = obj.Mode
         g1 = rail_wire(obj.Rail1, "rail curve 1")
         p_pts = stations(g1)

@@ -3467,7 +3467,7 @@ def test_sweep_arc_three_rails(doc):
     assert_recomputes(doc)
     # arc radius 5 centered (y=5, z=0): half-circumference x length
     assert math.isclose(sw.Shape.Area, math.pi * 5 * 10, rel_tol=1e-3)
-    assert math.isclose(sw.Shape.BoundBox.ZMax, 5.0, rel_tol=1e-3)
+    assert math.isclose(sw.Shape.optimalBoundingBox().ZMax, 5.0, rel_tol=1e-3)
 
 
 def test_sweep_arc_two_rails_radius(doc):
@@ -3483,7 +3483,7 @@ def test_sweep_arc_two_rails_radius(doc):
     arc_len = 2 * math.asin(3.0 / 5.0) * 5.0  # minor arc, chord 6
     assert math.isclose(sw.Shape.Area, arc_len * 10, rel_tol=1e-3)
     sag = 5.0 - 4.0
-    zext = max(abs(sw.Shape.BoundBox.ZMin), abs(sw.Shape.BoundBox.ZMax))
+    zext = max(abs(sw.Shape.optimalBoundingBox().ZMin), abs(sw.Shape.optimalBoundingBox().ZMax))
     assert math.isclose(zext, sag, rel_tol=1e-3)
 
 
@@ -3526,7 +3526,7 @@ def test_sweep_conic_two_rails(doc):
     assert_recomputes(doc)
     # vertical (parallel) end tangents, parameter 0.5: the section is
     # the exact semicircle of radius 5
-    bb = sw.Shape.BoundBox
+    bb = sw.Shape.optimalBoundingBox()
     zext = max(abs(bb.ZMin), abs(bb.ZMax))
     assert math.isclose(zext, 5.0, rel_tol=1e-6)
     assert math.isclose(sw.Shape.Area, math.pi * 5 * 10, rel_tol=1e-3)
