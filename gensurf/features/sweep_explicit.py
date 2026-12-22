@@ -22,14 +22,18 @@ smoothing, twist repair and profile positioning.
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, resolve_linksub,
-                   direction_from_ref, make_feature)
+from .base import (GSFeature, GSFeatureError, GenSurfError, ERROR,
+                   WARNING, resolve_linksub, direction_from_ref,
+                   make_feature)
 from .registry import register
-from .sweep_common import rail_wire, stations, tangents, support_face
+from .sweep_common import (paired_stations, rail_wire, stations,
+                           tangents, support_face)
 
+_ON_SURFACE = 1e-2  # largest gap between a spine and its surface
 
 class SweepExplicit(GSFeature):
     TYPE_ID = "GenSurf::SweepExplicit"
+    ALGO_VERSION = 2  # 2: rails may be drawn in either direction
     REQUIRED_LINKS = ("Profile", "Rail1")
     INPUT_SLOTS = (
         ("Profile", "Profile to sweep", ("Edge", "Wire"), False),
@@ -68,11 +72,10 @@ class SweepExplicit(GSFeature):
          "Rotation of the profile about the rail tangent", "0 deg"),
     )
 
-    @staticmethod
-    def _two_rails_morph(profile, g1, g2):
+    def _two_rails_morph(self, obj, profile, g1):
         from .sweep_common import loft_sections, rotation_between, STATIONS
         p_pts = stations(g1)
-        q_pts = stations(g2)
+        q_pts = paired_stations(self, obj, p_pts, "Rail2", "rail curve 2")
         prof_pts = [App.Vector(v) for v in profile.discretize(STATIONS)]
         e1, e2 = prof_pts[0], prof_pts[-1]
         # anchor the profile end nearest to rail 1
@@ -98,6 +101,18 @@ class SweepExplicit(GSFeature):
                 raise GSFeatureError(f"section morph failed ({err})")
             sections.append(Part.Wire([bs.toShape()]))
         return loft_sections(sections)
+
+    def _spine_leaves_surface(self, obj, away):
+        old = self.algo_version(obj) < 2
+        err = GenSurfError(
+            "spine-off-surface",
+            "the spine curve must lie on the reference surface all along "
+            f"(it leaves it by up to {away:.3f} mm)",
+            ["Spine" if obj.Spine else "Rail1", "ReferenceSurface"],
+            severity=WARNING if old else ERROR)
+        if not old:
+            raise err
+        self.report(obj, err)
 
     def build(self, obj):
         profile = rail_wire(obj.Profile, "profile")
@@ -135,9 +150,7 @@ class SweepExplicit(GSFeature):
             if not obj.Rail2:
                 raise GSFeatureError(
                     "the 2 rails mode needs rail curve 2")
-            return self._two_rails_morph(profile, rail,
-                                          rail_wire(obj.Rail2,
-                                                     "rail curve 2"))
+            return self._two_rails_morph(obj, profile, rail)
         else:  # 1 rail
             if obj.ReferenceSurface:
                 face = support_face(obj.ReferenceSurface,
@@ -147,6 +160,11 @@ class SweepExplicit(GSFeature):
                     raise GSFeatureError(
                         "the spine curve must lie on the reference "
                         "surface")
+                # the distance above is the smallest: check all along
+                away = max(face.distToShape(Part.Vertex(p))[0]
+                           for p in stations(spine))
+                if away > _ON_SURFACE:
+                    self._spine_leaves_surface(obj, away)
                 ps.setSpineSupport(face)
 
         ps.add(profile, with_contact, False)

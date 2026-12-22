@@ -22,7 +22,7 @@ import Part
 
 from .base import GSFeature, GSFeatureError, make_feature
 from .registry import register
-from .sweep_common import (rail_wire, stations, tangents,
+from .sweep_common import (paired_stations, rail_wire, stations, tangents,
                            project_to_plane, loft_sections)
 
 _TWO_PI = 2.0 * math.pi
@@ -54,6 +54,7 @@ def _arc_through(c, n, r, pa, pm, pb):
 
 class SweepCircle(GSFeature):
     TYPE_ID = "GenSurf::SweepCircle"
+    ALGO_VERSION = 2  # 2: rails may be drawn in either direction
     REQUIRED_LINKS = ("Rail1",)
     INPUT_SLOTS = (
         ("Rail1", "Rail curve 1 / center curve", ("Edge", "Wire"),
@@ -95,8 +96,10 @@ class SweepCircle(GSFeature):
         if mode == "Through 3 rails":
             if not (obj.Rail2 and obj.Rail3):
                 raise GSFeatureError("'Through 3 rails' needs rails 2 and 3")
-            q_pts = stations(rail_wire(obj.Rail2, "rail curve 2"))
-            r_pts = stations(rail_wire(obj.Rail3, "rail curve 3"))
+            q_pts = paired_stations(self, obj, p_pts, "Rail2",
+                                    "rail curve 2")
+            r_pts = paired_stations(self, obj, p_pts, "Rail3",
+                                    "rail curve 3")
             for p, q, r in zip(p_pts, q_pts, r_pts):
                 c, n, rad = _circumcircle(p, q, r)
                 sections.append(Part.Wire([_arc_through(c, n, rad,
@@ -110,7 +113,8 @@ class SweepCircle(GSFeature):
             radius = obj.Radius.getValueAs("mm").Value
             if radius < 1e-9:
                 raise GSFeatureError("radius is zero")
-            q_pts = stations(rail_wire(obj.Rail2, "rail curve 2"))
+            q_pts = paired_stations(self, obj, p_pts, "Rail2",
+                                    "rail curve 2")
             tg = tangents(p_pts)
             sol = obj.Solution % 4
             for p, q, n in zip(p_pts, q_pts, tg):
@@ -156,7 +160,8 @@ class SweepCircle(GSFeature):
             raise GSFeatureError(
                 "'Center rail + angles' needs the reference curve "
                 "(rail curve 2)")
-        q_pts = stations(rail_wire(obj.Rail2, "reference curve"))
+        q_pts = paired_stations(self, obj, p_pts, "Rail2",
+                                "reference curve")
         tg = tangents(p_pts)
         a1 = math.radians(obj.Angle1.getValueAs("deg").Value)
         a2 = math.radians(obj.Angle2.getValueAs("deg").Value)

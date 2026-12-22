@@ -21,8 +21,8 @@ import Part
 
 from .base import GSFeature, GSFeatureError, make_feature
 from .registry import register
-from .sweep_common import (rail_wire, stations, tangents, support_face,
-                           face_normal_at, project_to_plane,
+from .sweep_common import (paired_stations, rail_wire, stations, tangents,
+                           support_face, face_normal_at, project_to_plane,
                            loft_sections, conic_arc)
 
 
@@ -65,6 +65,7 @@ def _parallel_tangent_conic(p, q, d1, n, rho):
 
 class SweepConic(GSFeature):
     TYPE_ID = "GenSurf::SweepConic"
+    ALGO_VERSION = 2  # 2: rails may be drawn in either direction
     REQUIRED_LINKS = ("Rail1",)
     INPUT_SLOTS = (
         ("Rail1", "Rail curve 1", ("Edge", "Wire"), False),
@@ -133,7 +134,8 @@ class SweepConic(GSFeature):
             if not (obj.TangentSurface1 and obj.TangentSurface2):
                 raise GSFeatureError(
                     "the tangent conic needs both tangent surfaces")
-            q_pts = stations(rail_wire(obj.Rail2, "rail curve 2"))
+            q_pts = paired_stations(self, obj, p_pts, "Rail2",
+                                    "rail curve 2")
             tg = tangents(p_pts)
             f1 = support_face(obj.TangentSurface1, "tangent surface 1")
             f2 = support_face(obj.TangentSurface2, "tangent surface 2")
@@ -161,8 +163,8 @@ class SweepConic(GSFeature):
         if not all(others):
             raise GSFeatureError("'Through 5 rails' needs all five")
         rails = [p_pts] + [
-            stations(rail_wire(g, f"rail curve {i + 2}"))
-            for i, g in enumerate(others)]
+            paired_stations(self, obj, p_pts, f"Rail{k}",
+                            f"rail curve {k}") for k in range(2, 6)]
         for k in range(len(p_pts)):
             pts = [rails[j][k] for j in range(5)]
             bs = Part.BSplineCurve()

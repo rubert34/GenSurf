@@ -52,27 +52,42 @@ def _interpolate(points, params, reach):
     return poles, curve
 
 
+def _reach(rows):
+    """A distance larger than any step between the points."""
+    box = App.BoundBox()
+    for row in rows:
+        for p in row:
+            box.add(p)
+    return 2.0 * box.DiagonalLength + 1.0
+
+
 def skin(rows):
     """A smooth surface through rows of points (at least three rows, all
     with the same number of points), and the V parameter of each row."""
     across = _fractions(rows)
     along = _fractions(list(zip(*rows)))
-    box = App.BoundBox()
-    for row in rows:
-        for p in row:
-            box.add(p)
-    reach = 2.0 * box.DiagonalLength + 1.0  # beats any step backwards
-    row_poles = []
-    for row in rows:
-        poles, u_curve = _interpolate(row, across, reach)
-        row_poles.append(poles)
+    reach = _reach(rows)
     grid = []
-    for column in zip(*row_poles):
-        poles, v_curve = _interpolate(column, along, reach)
+    for row in rows:
+        poles, curve = _interpolate(row, across, reach)
         grid.append(poles)
+    return skin_poles(grid, curve, along), along
+
+
+def skin_poles(grid, curve, along=None):
+    """The surface through curves that share everything but their control
+    points: grid holds the control points of each, curve is any of them.
+    along: the V parameter of each curve (default: by distance)."""
+    if along is None:
+        along = _fractions(list(zip(*grid)))
+    reach = _reach(grid)
+    columns = []
+    for column in zip(*grid):
+        poles, v_curve = _interpolate(column, along, reach)
+        columns.append(poles)
     surface = Part.BSplineSurface()
     surface.buildFromPolesMultsKnots(
-        grid, u_curve.getMultiplicities(), v_curve.getMultiplicities(),
-        u_curve.getKnots(), v_curve.getKnots(), False, False,
-        u_curve.Degree, v_curve.Degree)
-    return surface, along
+        columns, curve.getMultiplicities(), v_curve.getMultiplicities(),
+        curve.getKnots(), v_curve.getKnots(), False, False,
+        curve.Degree, v_curve.Degree)
+    return surface

@@ -11,7 +11,8 @@ import math
 import FreeCAD as App
 import Part
 
-from .base import GSFeatureError, resolve_linksub, curve_wires
+from .base import (GSFeatureError, GenSurfError, WARNING,
+                   resolve_linksub, curve_wires)
 
 STATIONS = 25
 
@@ -32,6 +33,26 @@ def stations(wire, n=STATIONS):
     except Part.OCCError as err:
         raise GSFeatureError(f"degenerate rail curve ({err})")
     return [App.Vector(p) for p in pts]
+
+
+def paired_stations(feature, obj, p_pts, name, what):
+    """Stations of the rail in property name, paired with p_pts (those
+    of rail 1). A rail drawn the other way is turned to run with rail 1;
+    before algorithm version 2 it was not, and the sweep crossed itself."""
+    q_pts = stations(rail_wire(getattr(obj, name), what))
+    ahead = sum((p - q).Length for p, q in zip(p_pts, q_pts))
+    turned = q_pts[::-1]
+    if sum((p - q).Length for p, q in zip(p_pts, turned)) \
+            >= ahead * (1.0 - 1e-6):
+        return q_pts
+    if feature.algo_version(obj) >= 2:
+        return turned
+    feature.report(obj, GenSurfError(
+        "rail-runs-backwards",
+        f"{what} runs against rail 1, so the sweep crosses itself; "
+        "right-click the feature and choose Upgrade to current algorithm",
+        [name], severity=WARNING))
+    return q_pts
 
 
 def tangents(pts):

@@ -318,6 +318,9 @@ def profile_plane_normal(wires):
     return plane.Axis if plane is not None else None
 
 
+_STRAY = 1e-5
+
+
 def curve_wires(shape):
     """Normalize any curve-bearing input to a list of wires.
 
@@ -335,7 +338,10 @@ def curve_wires(shape):
         raise GSFeatureError(
             f"input of type {shape.ShapeType} contains no curves")
     sorter = getattr(Part, "sortEdges", None) or Part.__sortEdges__
-    return [Part.Wire(group) for group in sorter(edges)]
+    groups = sorter(edges)
+    # a sketch can hold a stray line too short to see: not a curve
+    real = [g for g in groups if sum(e.Length for e in g) > _STRAY]
+    return [Part.Wire(group) for group in real or groups]
 
 
 def oriented_edge_walk(wire, per_edge):

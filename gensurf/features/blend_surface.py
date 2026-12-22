@@ -18,12 +18,16 @@ scales the end derivative magnitudes (1 = chord-proportional speed).
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, CONTINUITY, resolve_linksub,
-                   make_feature, curve_wires)
+from . import skinning
+from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
+                   CONTINUITY, resolve_linksub, make_feature, curve_wires)
 from .registry import register
+
 
 class BlendSurface(GSFeature):
     TYPE_ID = "GenSurf::BlendSurface"
+    ALGO_VERSION = 2  # 2: side edges continue the supports' borders
+    #                   whichever way those edges run
     REQUIRED_LINKS = ("Curve1", "Curve2")
     INPUT_SLOTS = (
         ("Curve1", "First curve", ("Edge", "Wire"), False),
@@ -99,17 +103,26 @@ class BlendSurface(GSFeature):
         return surface.value(u, v)
 
     @staticmethod
-    def _border_continuation(support, corner, curve_tangent):
+    def _border_continuation(support, corner, curve_tangent, version=2):
         """Direction continuing the support's side border past a corner
-        of the blend curve, or None if no border edge meets it."""
+        of the blend curve, or None if no border edge meets it.
+
+        Version 1 took an edge's first vertex for its start, which is
+        its end when the face uses the edge backwards: the blend then
+        turned back into the support at that corner."""
         ct = App.Vector(curve_tangent)
         ct.normalize()
         for e in support.Edges:
-            for vtx, at_start in ((e.Vertexes[0], True),
-                                  (e.Vertexes[-1], False)):
-                if (vtx.Point - corner).Length > 1e-6:
+            first, last = e.FirstParameter, e.LastParameter
+            if version < 2:
+                ends = ((e.Vertexes[0].Point, first, True),
+                        (e.Vertexes[-1].Point, last, False))
+            else:
+                ends = ((e.valueAt(first), first, True),
+                        (e.valueAt(last), last, False))
+            for end, param, at_start in ends:
+                if (end - corner).Length > 1e-6:
                     continue
-                param = e.FirstParameter if at_start else e.LastParameter
                 t = App.Vector(e.tangentAt(param))
                 t.normalize()
                 if not at_start:
@@ -218,15 +231,28 @@ class BlendSurface(GSFeature):
         align = getattr(obj, "Borders", "Align to supports") == \
             "Align to supports"
         corners = {}
+        version = self.algo_version(obj)
+        turned = False
         if align:
             for side, sup, pts, tan in ((1, sup1, pts1, tan1),
                                         (2, sup2, pts2, tan2)):
                 if sup is None:
                     continue
                 for endkey, idx in (("start", 0), ("end", n - 1)):
-                    d = self._border_continuation(sup, pts[idx], tan[idx])
+                    d = self._border_continuation(
+                        sup, pts[idx], tan[idx], version)
+                    if version < 2 and d is not None:
+                        now = self._border_continuation(
+                            sup, pts[idx], tan[idx])
+                        turned |= now is not None and now.dot(d) < 0
                     if d is not None:
                         corners[(side, endkey)] = d
+        if turned:
+            self.report(obj, GenSurfError(
+                "blend-corner-turned",
+                "a side edge of the blend turns back into its support; "
+                "right-click the Blend and choose Upgrade to current "
+                "algorithm", ["Borders"], severity=WARNING))
         zone = max(2, n // 5)
 
         def border_for(side, i):
@@ -261,8 +287,14 @@ class BlendSurface(GSFeature):
             ]
             bez = Part.BezierCurve()
             bez.setPoles(poles)
-            sections.append(Part.Wire([bez.toShape()]))
+            sections.append(bez)
 
+        if any((a - b).Length < 1e-7 for a, b in zip(pts1, pts2)):
+            # the curves meet: a section is a point, which makeLoft refuses
+            return skinning.skin_poles(
+                [bez.getPoles() for bez in sections],
+                sections[0].toBSpline()).toShape()
+        sections = [Part.Wire([bez.toShape()]) for bez in sections]
         try:
             surface = Part.makeLoft(sections, False, False)
         except Part.OCCError as err:

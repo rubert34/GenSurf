@@ -26,12 +26,13 @@ import Part
 from .base import (GSFeature, GSFeatureError, resolve_linksub,
                    direction_from_ref, make_feature)
 from .registry import register
-from .sweep_common import (rail_wire, stations, tangents, support_face,
-                           face_normal_at, ruled_between)
+from .sweep_common import (paired_stations, rail_wire, stations, tangents,
+                           support_face, face_normal_at, ruled_between)
 
 
 class SweepLine(GSFeature):
     TYPE_ID = "GenSurf::SweepLine"
+    ALGO_VERSION = 2  # 2: rails may be drawn in either direction
     REQUIRED_LINKS = ("Rail1",)
     INPUT_SLOTS = (
         ("Rail1", "Rail curve 1", ("Edge", "Wire"), False),
@@ -89,10 +90,15 @@ class SweepLine(GSFeature):
             if not obj.Rail2:
                 raise GSFeatureError(
                     f"'{mode}' needs a second rail curve")
-            q_pts = stations(rail_wire(obj.Rail2, "rail curve 2"))
+            q_pts = paired_stations(self, obj, p_pts, "Rail2",
+                                    "rail curve 2")
             a_pts, b_pts = [], []
             for p, q in zip(p_pts, q_pts):
                 u = q - p
+                if u.Length < 1e-9 and not (l1 or l2):
+                    a_pts.append(p)  # the rails meet: the rule is a point
+                    b_pts.append(q)
+                    continue
                 if u.Length < 1e-9:
                     raise GSFeatureError(
                         "the rails touch — the rule line vanishes")

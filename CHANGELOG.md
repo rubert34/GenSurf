@@ -131,6 +131,27 @@ option values and expressions), and the objects recompute identically.
   a Loft that still leaves a rail by more than 0.01 mm says where. Loft
   algorithm version 4: existing Lofts keep their geometry until
   upgraded.
+- Blend: with `Borders = Align to supports` (the default), a side edge
+  could turn back into its support, folding the corner and leaving the
+  blend far from tangent there (up to 66° in a test). It happened where
+  the support's face uses its border edge backwards.
+- Blend, and Sweep Ruled between rails: the two curves may meet at an
+  end (a hull's keel and sheer at the bow); both used to fail.
+- Sweeps with several rails: a rail drawn in the opposite direction to
+  rail 1 made the sweep cross itself. Rails are now turned to run
+  together.
+- Sweep Curve on a reference surface: a spine that only crossed the
+  surface was accepted; it must now lie on it all along.
+- Point on a curve was up to a few hundredths of a millimetre off long or
+  round curves (enough for a Loft rail to miss a section drawn from
+  it); it now lies on the curve.
+- Line tangent to a curve with several edges was always tangent to the
+  first one; it now takes the edge its point lies on.
+- A line too short to see (under 0.00001 mm) in a sketch no longer
+  counts as a second curve.
+- These fixes to Blend, Sweep, Point and Line are algorithm version 2:
+  existing objects keep their geometry, and those with a fault warn that
+  "Upgrade to current algorithm" repairs it.
 - Spline: while only one point is picked it now waits quietly instead
   of reporting an error.
 - The Edit toolbar (Cut & combine, Edges & fillets, Extend, Transform,

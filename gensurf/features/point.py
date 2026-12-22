@@ -15,6 +15,7 @@ import Part
 
 from .base import (GSFeature, GSFeatureError, make_feature, curve_wires,
                    resolve_linksub)
+from .loft_sections import Section
 from .registry import register
 
 _TYPES = ("Coordinates", "On curve", "On plane", "On surface",
@@ -37,6 +38,7 @@ def _vertex_point(link, what):
 
 class Point(GSFeature):
     TYPE_ID = "GenSurf::Point"
+    ALGO_VERSION = 2  # 2: On curve gives a point of the curve itself
     REQUIRED_LINKS = ()
     INPUT_SLOTS = (
         ("Curve", "Curve (On curve / Center)", ("Edge", "Wire"), True),
@@ -83,6 +85,10 @@ class Point(GSFeature):
                 raise GSFeatureError("On curve: pick a curve")
             wire = curve_wires(resolve_linksub(obj.Curve))[0]
             ratio = min(max(obj.Ratio, 0.0), 1.0)
+            if self.algo_version(obj) >= 2:
+                return Part.Vertex(Section.from_wire(wire).point_at(ratio))
+            # version 1: a point on the chord between two samples, up to
+            # a few hundredths of a millimetre off a long curve
             pts = wire.discretize(Number=200)
             acc = [0.0]
             for a, b in zip(pts, pts[1:]):

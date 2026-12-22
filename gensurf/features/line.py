@@ -15,7 +15,8 @@ infinite lines are not representable as bounded B-rep and are skipped.
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, make_feature,
+from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
+                   make_feature,
                    resolve_linksub, direction_from_ref)
 from .registry import register
 
@@ -39,6 +40,7 @@ def _vertex_point(link, what):
 
 class Line(GSFeature):
     TYPE_ID = "GenSurf::Line"
+    ALGO_VERSION = 2  # 2: tangent to the edge the point lies on
     REQUIRED_LINKS = ("Point1",)  # every line type starts there
     INPUT_SLOTS = (
         ("Point1", "Start point", ("Vertex",), True),
@@ -105,8 +107,17 @@ class Line(GSFeature):
         if kind == "Tangent to curve":
             if not obj.DirectionRef:
                 raise GSFeatureError("Tangent: pick the curve")
-            shape = resolve_linksub(obj.DirectionRef)
-            edge = shape if shape.ShapeType == "Edge" else shape.Edges[0]
+            edges = resolve_linksub(obj.DirectionRef).Edges
+            edge = min(edges, key=lambda e: e.distToShape(
+                Part.Vertex(p1))[0])
+            if self.algo_version(obj) < 2 and not edge.isSame(edges[0]):
+                edge = edges[0]
+                self.report(obj, GenSurfError(
+                    "line-tangent-to-first-edge",
+                    "the line is tangent to the curve's first edge, not "
+                    "to the edge its point lies on; right-click the Line "
+                    "and choose Upgrade to current algorithm",
+                    ["DirectionRef"], severity=WARNING))
             try:
                 param = edge.Curve.parameter(p1)
             except Part.OCCError:
