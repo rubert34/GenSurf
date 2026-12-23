@@ -196,9 +196,16 @@ option values and expressions), and the objects recompute identically.
   - Closed rails give closed rings without a crease or twist, ready for
     Make Solid.
   - A corner in the rails or in the profile gives a sharp edge between
-    two faces. Tubes, arcs from 2 rails and other sections that need the
-    rail's direction cannot be built through a corner: they keep the
-    former stepped surface there, with a warning.
+    two faces. Tubes, arcs, conics and drafted strips are **mitred**
+    there, like a picture frame; tubes and Sweep Curve can be **rounded**
+    instead (new option `Corners`). A corner that cannot be joined (almost
+    a U-turn, or next to a stretch of rail shorter than the mitre) is
+    left open, with a warning that says where.
+  - Sweep Curve with 1 rail, or a rail and a direction, did not turn the
+    profile at a corner; it does now.
+  - Rails with the same number of corners run from corner to corner
+    together, so the corners of an inner and an outer frame line up.
+  - Straight stretches of a tube are true cylinders.
   - Rails may meet at an end.
   - The section of an arc from 2 rails, or of a conic tangent to 2
     surfaces, lies in the plane through both rail points, so it touches

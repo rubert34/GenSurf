@@ -22,7 +22,8 @@ import Part
 from .base import GSFeature, GSFeatureError, make_feature
 from .registry import register
 from .skinning import through_points
-from .sweep_engine import Rails, across, conic, rail_corner, sweep
+from .sweep_circle import section_normal
+from .sweep_engine import Rails, across, conic, sweep
 from .sweep_common import (paired_stations, rail_wire, stations, tangents,
                            support_face, face_normal_at, project_to_plane,
                            loft_sections, conic_arc)
@@ -134,8 +135,8 @@ class SweepConic(GSFeature):
                 raise GSFeatureError("'Through 5 rails' needs all five")
             rails = Rails([rail_wire(getattr(obj, name), "rail curve "
                                      + name[-1]) for name in names])
-            return sweep(self, obj, rails, lambda fs: through_points(
-                [rails.points(f) for f in fs]), rails.points)
+            return sweep(self, obj, rails, lambda leg, fs: through_points(
+                [leg.points(f) for f in fs]), lambda leg, f: leg.points(f))
 
         if not obj.Rail2:
             raise GSFeatureError("pick rail curve 2")
@@ -144,9 +145,6 @@ class SweepConic(GSFeature):
                 "the tangent conic needs both tangent surfaces")
         rails = Rails([rail_wire(obj.Rail1, "rail curve 1"),
                        rail_wire(obj.Rail2, "rail curve 2")])
-        if rails.breaks:
-            rail_corner(self, obj)
-            return self._build_v1(obj)
         faces = (support_face(obj.TangentSurface1, "tangent surface 1"),
                  support_face(obj.TangentSurface2, "tangent surface 2"))
         angles = [math.radians(a.getValueAs("deg").Value)
@@ -155,10 +153,10 @@ class SweepConic(GSFeature):
         weight = rho / (1.0 - rho)
         kinds = set()  # does the section have an apex?
 
-        def section(f):
-            p, q = rails.points(f)
+        def section(leg, f):
+            p, q = leg.points(f)
             chord = q - p
-            n = across(rails.heading(f), chord)
+            n = across(leg.heading(f), chord)
             if n is None:
                 return conic(p, p * weight, weight, q)
             d1 = self._tangent_dir(faces[0], p, n, chord, angles[0])
@@ -175,7 +173,8 @@ class SweepConic(GSFeature):
                 return conic(p, d1 * (chord.Length * 0.5 * weight), 0.0, q)
             return conic(p, apex * weight, weight, q)
         return sweep(self, obj, rails,
-                     lambda fs: [section(f) for f in fs])
+                     lambda leg, fs: [section(leg, f) for f in fs],
+                     normal=section_normal)
 
     def _build_v1(self, obj):
         mode = obj.Mode

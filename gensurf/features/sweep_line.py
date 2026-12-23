@@ -21,12 +21,11 @@ limits.
 import math
 
 import FreeCAD as App
-import Part
 
 from .base import (GSFeature, GSFeatureError, resolve_linksub,
                    direction_from_ref, make_feature)
 from .registry import register
-from .sweep_engine import Rails, line, rail_corner, sweep
+from .sweep_engine import Rails, line, sweep
 from .sweep_common import (paired_stations, rail_wire, stations, tangents,
                            support_face, face_normal_at, ruled_between)
 
@@ -96,8 +95,8 @@ class SweepLine(GSFeature):
             rails = Rails(wires + [rail_wire(obj.Rail2, "rail curve 2")])
             extend = mode == "Between rails" and (l1 or l2)
 
-            def rule(f):
-                p, q = rails.points(f)
+            def rule(leg, f):
+                p, q = leg.points(f)
                 u = q - p
                 if mode == "Rail 2 as middle":
                     return line(p, q + u)  # mirror of p through the middle
@@ -109,15 +108,13 @@ class SweepLine(GSFeature):
                         "be extended in; set both lengths to zero")
                 u.normalize()
                 return line(p - u * l1, q + u * l2)
-            return sweep(self, obj, rails, lambda fs: [rule(f) for f in fs])
+            return sweep(self, obj, rails,
+                         lambda leg, fs: [rule(leg, f) for f in fs])
 
         # angle-driven modes need a length
         if l1 < 1e-9 and l2 < 1e-9:
             raise GSFeatureError("set Length 1 (and/or Length 2)")
         rails = Rails(wires)
-        if rails.breaks:
-            rail_corner(self, obj)
-            return self._build_v1(obj)
         ang = math.radians(obj.Angle.getValueAs("deg").Value)
         if mode == "Angle to surface":
             if not obj.ReferenceSurface:
@@ -128,8 +125,8 @@ class SweepLine(GSFeature):
         else:
             draft = self._direction(obj)
 
-        def rule(f):
-            p, t = rails.points(f)[0], rails.tangent(f)
+        def rule(leg, f):
+            p, t = leg.points(f)[0], leg.tangent(f)
             if mode == "Angle to surface":
                 up = face_normal_at(face, p)
                 flat = t.cross(up)
@@ -146,7 +143,9 @@ class SweepLine(GSFeature):
                 up = t.cross(flat)
             d = flat * math.cos(ang) + up * math.sin(ang)
             return line(p - d * l2, p + d * l1)
-        return sweep(self, obj, rails, lambda fs: [rule(f) for f in fs])
+        return sweep(self, obj, rails,
+                     lambda leg, fs: [rule(leg, f) for f in fs],
+                     normal=lambda leg, f: leg.tangent(f))
 
     def _build_v1(self, obj):
         mode = obj.Mode

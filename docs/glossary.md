@@ -82,4 +82,5 @@ so.
 | **Heal** | Repair surfaces: fix invalid geometry, remove tiny edges, merge faces lying on the same surface. |
 | **Curvature Comb** | A display of curvature along a curve as spikes normal to it, whose lengths are proportional to the curvature. |
 | **Solution** | When a construction has several valid results (e.g. fillets on either side), the one to keep. |
+| **Mitred / rounded corner** | How a sweep turns a corner of its rail: both sides run on until they meet in a sharp edge, like a picture frame, or a rounded piece closes the outside of the bend. |
 | **Station** | One of the positions along a rail where a sweep or loft builds its section before the sections are joined. |

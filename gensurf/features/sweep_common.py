@@ -4,8 +4,7 @@ engine of sweep algorithm 1 (newer sweeps use sweep_engine).
 Algorithm 1: the driving rail(s) are discretized into 25 synchronized
 stations (index-matched, arc-length spaced); each operator constructs
 its section per station (line / circle arc / conic); the stations are
-joined by flat strips. Kept for sweeps saved with it, and for rails with
-corners where a section needs the rail's direction.
+joined by flat strips. Kept for sweeps saved with it.
 """
 
 import math
@@ -39,16 +38,14 @@ def stations(wire, n=STATIONS):
 
 def paired_stations(feature, obj, p_pts, name, what):
     """Stations of the rail in property name, paired with p_pts (those
-    of rail 1). A rail drawn the other way is turned to run with rail 1;
-    before algorithm version 2 it was not, and the sweep crossed itself."""
+    of rail 1). Algorithm 1 does not turn a rail that was drawn the other
+    way, so the sweep crosses itself; say so."""
     q_pts = stations(rail_wire(getattr(obj, name), what))
     ahead = sum((p - q).Length for p, q in zip(p_pts, q_pts))
     turned = q_pts[::-1]
     if sum((p - q).Length for p, q in zip(p_pts, turned)) \
             >= ahead * (1.0 - 1e-6):
         return q_pts
-    if feature.algo_version(obj) >= 2:
-        return turned
     feature.report(obj, GenSurfError(
         "rail-runs-backwards",
         f"{what} runs against rail 1, so the sweep crosses itself; "

@@ -52,6 +52,7 @@ class SweepExplicit(GSFeature):
     ENUMS = {
         "Mode": ("1 rail", "2 rails",
                  "Rail + direction"),
+        "Corners": ("Mitred", "Rounded"),
     }
     PROPERTIES = (
         ("App::PropertyEnumeration", "Mode", "Sweep",
@@ -73,6 +74,9 @@ class SweepExplicit(GSFeature):
          "Optional spine (defaults to rail 1)", None),
         ("App::PropertyAngle", "Angle", "Sweep",
          "Rotation of the profile about the rail tangent", "0 deg"),
+        ("App::PropertyEnumeration", "Corners", "Sweep",
+         "How the outside of a corner in the rail is closed (1 rail, "
+         "Rail + direction): in a sharp edge, or rounded", None),
     )
 
     def _between_rails(self, obj, profile, wires):
@@ -83,7 +87,7 @@ class SweepExplicit(GSFeature):
         if path.closed:
             raise GSFeatureError("the profile is closed — the "
                                  "2 rails mode needs an open one")
-        p0 = rails.points(0.0)[0]
+        p0 = rails.paths[0].start()
         if (path.end() - p0).Length < (path.start() - p0).Length:
             path = path.reversed()  # its start goes on rail 1
         joints = path.breaks()
@@ -91,8 +95,8 @@ class SweepExplicit(GSFeature):
         start, base = path.start(), path.end() - path.start()
         poles = [p - start for p in curve.getPoles()]
 
-        def section(f):
-            p, q = rails.points(f)
+        def section(leg, f):
+            p, q = leg.points(f)
             target = q - p
             size = target.Length
             if size < 1e-7:
@@ -109,7 +113,8 @@ class SweepExplicit(GSFeature):
             for i, pole in enumerate(moved):
                 out.setPole(i + 1, pole)
             return out
-        return sweep(self, obj, rails, lambda fs: [section(f) for f in fs],
+        return sweep(self, obj, rails,
+                     lambda leg, fs: [section(leg, f) for f in fs],
                      cuts=joints)
 
     def _two_rails_morph(self, obj, profile, g1):
@@ -173,6 +178,8 @@ class SweepExplicit(GSFeature):
             profile.rotate(pts[0], tg, angle)
 
         ps = Part.BRepOffsetAPI.MakePipeShell(spine)
+        if self.algo_version(obj) >= 2:  # it did not turn at a corner
+            ps.setTransitionMode(2 if obj.Corners == "Rounded" else 1)
         with_contact = False
         if mode == "Rail + direction":
             if obj.Direction:

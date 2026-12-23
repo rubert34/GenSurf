@@ -278,13 +278,205 @@ def test_corner_in_the_rails_makes_two_faces(doc):
     assert not _keys(band)
 
 
-def test_corner_where_the_section_needs_a_direction_is_reported(doc):
-    rail = _obj(doc, Part.makePolygon([V(0, 0, 0), V(40, 0, 0),
-                                       V(40, 30, 0)]))
-    tube = _sweep("circle", doc, "Center rail + radius", [rail], Radius=3)
+def _elbow(z=0, inset=0):
+    """An L of 40 by 30 mm; inset moves it into the bend."""
+    return Part.makePolygon([V(0, inset, z), V(40 - inset, inset, z),
+                             V(40 - inset, 30, z)])
+
+
+def _curved_elbow():
+    return Part.Wire([
+        Part.makeLine(V(0, 0, 0), V(40, 0, 0)),
+        Part.Arc(V(40, 0, 0), V(46, 16, 0), V(40, 30, 0)).toShape()])
+
+
+def _tube(doc, rail, radius, **settings):
+    tube = _sweep("circle", doc, "Center rail + radius", [_obj(doc, rail)],
+                  Radius=radius, **settings)
     assert_recomputes(doc)
+    return tube
+
+
+def test_tube_turns_a_corner_with_a_mitre(doc):
+    tube = _tube(doc, _elbow(), 5)
+    assert not _keys(tube)
+    assert tube.Shape.isValid()
+    assert len(tube.Shape.Shells) == 1
+    assert [type(f.Surface).__name__ for f in tube.Shape.Faces] == \
+        ["Cylinder"] * 2
+    # what the mitre removes inside the bend it adds outside
+    assert tube.Shape.Area == pytest.approx(2 * math.pi * 5 * 70, rel=1e-6)
+
+
+def test_tube_turns_a_corner_rounded(doc):
+    tube = _tube(doc, _elbow(), 5, Corners="Rounded")
+    assert not _keys(tube)
+    assert len(tube.Shape.Shells) == 1
+    assert len(tube.Shape.Faces) == 3
+    # both legs lose 2 r^2 inside; a quarter of a sphere closes the rest
+    assert tube.Shape.Area == pytest.approx(
+        2 * math.pi * 5 * 70 - 4 * 25 + math.pi * 25, rel=1e-6)
+
+
+@pytest.mark.parametrize("corners", ["Mitred", "Rounded"])
+@pytest.mark.parametrize("lift", [0, 12])
+def test_ring_with_corners_closes_into_a_solid(doc, corners, lift):
+    ring = _tube(doc, Part.makePolygon([
+        V(0, 0, 0), V(40, 0, 0), V(40, 30, lift), V(0, 30, -lift),
+        V(0, 0, 0)]), 3, Corners=corners)
+    assert not _keys(ring)
+    shell, = ring.Shape.Shells
+    assert shell.isClosed()
+    assert Part.Solid(shell).isValid()
+
+
+def test_ring_with_one_corner_closes_into_a_solid(doc):
+    c = 10 * math.sqrt(3)
+    ring = _tube(doc, Part.Wire([
+        Part.makeLine(V(c, 10, 0), V(0, 40, 0)),
+        Part.makeLine(V(0, 40, 0), V(-c, 10, 0)),
+        Part.Arc(V(-c, 10, 0), V(0, -20, 0), V(c, 10, 0)).toShape()]), 2)
+    assert not _keys(ring)
+    shell, = ring.Shape.Shells
+    assert shell.isClosed()
+    assert Part.Solid(shell).isValid()
+
+
+@pytest.mark.parametrize("corners", ["Mitred", "Rounded"])
+def test_tube_corner_next_to_a_curved_leg(doc, corners):
+    """The halves differ inside the bend: a flat cut leaves a gap."""
+    tube = _tube(doc, _curved_elbow(), 4, Corners=corners)
+    assert not _keys(tube)
+    assert tube.Shape.isValid()
+    assert len(tube.Shape.Shells) == 1
+    for p in tube.Rail1[0].Shape.discretize(60)[4:-4]:
+        away = tube.Shape.distToShape(Part.Vertex(p))[0]
+        assert away == pytest.approx(4, abs=3e-3)
+
+
+def test_corner_after_a_spline_is_exact(doc):
+    """The spline's measured length put the corner 4 microns off, and the
+    next leg started with a side step."""
+    from gensurf.features.sweep_engine import Rails
+    bs = Part.BSplineCurve()
+    bs.interpolate([V(0, 0, 0), V(20, 14, 0), V(40, 0, 0)])
+    rail = Part.Wire([bs.toShape(),
+                      Part.makeLine(V(40, 0, 0), V(70, 20, 10))])
+    before, after = Rails([rail]).legs
+    assert (before.points(before.end)[0] - V(40, 0, 0)).Length < 1e-9
+    assert (after.points(after.start)[0] - V(40, 0, 0)).Length < 1e-9
+    tube = _tube(doc, rail, 3)
+    assert not _keys(tube)
+    assert len(tube.Shape.Shells) == 1
+
+
+def test_many_corners(doc):
+    """On short legs the direction after a corner was read from the leg
+    before it, so the corner was not seen."""
+    from gensurf.features import sweep_corners
+    from gensurf.features.sweep_engine import Rails
+    rail = Part.makePolygon(
+        [V(50 * math.cos(i / 20), 50 * math.sin(i / 20), 0)
+         for i in range(101)])
+    assert len(sweep_corners.find(
+        Rails([rail]), lambda leg, f: leg.points(f),
+        lambda leg, f: leg.tangent(f))) == 99
+    tube = _tube(doc, rail, 5)
+    assert not _keys(tube)
+    assert tube.Shape.isValid()
+    assert len(tube.Shape.Shells) == 1
+    assert len(tube.Shape.Faces) == 100
+
+
+def test_corner_too_sharp_is_left_open_and_reported(doc):
+    tube = _tube(doc, Part.makePolygon([V(0, 0, 0), V(40, 0, 0),
+                                        V(0, 7, 0)]), 2)
     assert _keys(tube) == ["rail-corner"]
-    assert len(tube.Shape.Faces) > 2  # the former, stepped surface
+    assert len(tube.Shape.Faces) == 2
+
+
+def test_leg_shorter_than_its_mitres_is_reported(doc):
+    tube = _tube(doc, Part.makePolygon([V(0, 0, 0), V(40, 0, 0),
+                                        V(40, 3, 0), V(80, 3, 0)]), 5)
+    assert _keys(tube) == ["rail-corner"]
+
+
+@pytest.mark.parametrize("rails, settings, area", [
+    # a quarter arc of radius 5 around the elbow
+    ([_elbow(0), _elbow(5)], {"Mode": "Center rail + angles",
+                              "Angle1": -45, "Angle2": 45},
+     math.pi / 2 * 5 * 70),
+    ([_elbow(0), _elbow(12)], {"Mode": "2 rails + radius", "Radius": 9},
+     None),
+    ([_elbow(0), _elbow(0, 8)], {"Mode": "2 rails + radius", "Radius": 9},
+     None),
+], ids=["angles", "stacked", "frame"])
+def test_arcs_turn_a_corner(doc, rails, settings, area):
+    rails = [_obj(doc, r) for r in rails]
+    mode = settings["Mode"]
+    sweep = _sweep("circle", doc, mode, rails,
+                   **{k: v for k, v in settings.items() if k != "Mode"})
+    assert_recomputes(doc)
+    assert not _keys(sweep)
+    assert len(sweep.Shape.Faces) == 2
+    assert len(sweep.Shape.Shells) == 1
+    if area:
+        assert sweep.Shape.Area == pytest.approx(area, rel=1e-5)
+    else:
+        assert max(_off(sweep.Shape, r) for r in rails) < 3e-3
+
+
+@pytest.mark.parametrize("angle, slope", [(0, 0), (30, 0), (-30, 0),
+                                          (20, 9)])
+def test_drafted_strips_turn_a_corner(doc, angle, slope):
+    rail = _obj(doc, Part.makePolygon([V(0, 0, 0), V(40, 0, slope),
+                                       V(40, 30, 0)]))
+    sweep = _sweep("line", doc, "Draft from direction", [rail], Length1=6,
+                   Angle=angle)
+    assert_recomputes(doc)
+    assert not _keys(sweep)
+    assert len(sweep.Shape.Faces) == 2
+    assert len(sweep.Shape.Shells) == 1
+    if not slope:  # leaning out by 6 sin(angle) makes both strips longer
+        lean = 6 * math.sin(math.radians(angle))
+        assert sweep.Shape.Area == pytest.approx(6 * (70 + lean), rel=1e-6)
+
+
+def test_conic_turns_a_corner(doc):
+    from gensurf.features import make_sweep_conic
+    sheet = Part.Face(Part.makePolygon([
+        V(-9, -9, 0), V(90, -9, 0), V(90, 90, 0), V(-9, 90, 0),
+        V(-9, -9, 0)]))
+    sweep = make_sweep_conic(doc)
+    rails = [_obj(doc, _elbow(0)), _obj(doc, _elbow(12))]
+    sweep.Rail1, sweep.Rail2 = ((r, "") for r in rails)
+    sweep.TangentSurface1 = (_obj(doc, sheet), "Face1")
+    sweep.TangentSurface2 = (_obj(doc, sheet.translated(V(0, 0, 12))),
+                             "Face1")
+    assert_recomputes(doc)
+    assert not _keys(sweep)
+    assert len(sweep.Shape.Shells) == 1
+    assert max(_off(sweep.Shape, r) for r in rails) < 3e-3
+
+
+def test_corners_are_paired_with_corners(doc):
+    """By length, the corners of an outer and an inner frame drift
+    apart."""
+    rails = [_obj(doc, _elbow(0)), _obj(doc, _elbow(0, 8))]
+    band = _sweep("line", doc, "Between rails", rails, Length1=0, Length2=0)
+    assert_recomputes(doc)
+    assert len(band.Shape.Faces) == 2
+    assert band.Shape.Area == pytest.approx(40 * 30 - 32 * 22, rel=1e-9)
+
+
+@pytest.mark.parametrize("mode", ["1 rail", "Rail + direction"])
+def test_curve_profile_turns_with_the_rail_at_a_corner(doc, mode):
+    """It kept its orientation, so the second leg came out flat."""
+    sweep = _sweep("explicit", doc, mode, [_obj(doc, _elbow())])
+    sweep.Profile = (_obj(doc, Part.makeLine(V(0, 0, 0), V(0, 3, 3))),
+                     "Edge1")
+    assert_recomputes(doc)
+    assert sweep.Shape.Area == pytest.approx(3 * math.sqrt(2) * 67, rel=1e-6)
 
 
 def test_profile_corner_stays_sharp(doc):

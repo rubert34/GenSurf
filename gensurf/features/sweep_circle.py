@@ -11,6 +11,9 @@ Modes:
   * Center rail + angles — arcs around rail 1; rail 2 gives the radius
     and the zero direction, and the arc spans Angle 1 to Angle 2.
 
+At a corner of the rails the arcs are mitred; a tube can be rounded
+instead (Corners; see sweep_corners).
+
 Not implemented: arcs tangent to surfaces, radius and angle laws, end
 limits.
 """
@@ -24,8 +27,7 @@ import Part
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    make_feature)
 from .registry import register
-from .sweep_engine import (Rails, across, arcs, rail_corner, sweep,
-                           turning_frame)
+from .sweep_engine import Rails, TurningFrame, across, arcs, sweep
 from .sweep_common import (paired_stations, rail_wire, stations, tangents,
                            project_to_plane, loft_sections)
 
@@ -56,6 +58,17 @@ def _arc_through(c, n, r, pa, pm, pb):
     return Part.ArcOfCircle(circ, ta, ta + span).toShape()
 
 
+def way(leg, f):
+    """From rail 1 to rail 2."""
+    p, q = leg.points(f)
+    return q - p
+
+
+def section_normal(leg, f):
+    """Normal of the plane of an arc or conic between two rails."""
+    return across(leg.heading(f), way(leg, f))
+
+
 class SweepCircle(GSFeature):
     TYPE_ID = "GenSurf::SweepCircle"
     ALGO_VERSION = 2  # 2: smooth, exact sections (see sweep_engine)
@@ -71,6 +84,7 @@ class SweepCircle(GSFeature):
     ENUMS = {
         "Mode": ("Through 3 rails", "2 rails + radius",
                  "Center rail + radius", "Center rail + angles"),
+        "Corners": ("Mitred", "Rounded"),
     }
     PROPERTIES = (
         ("App::PropertyEnumeration", "Mode", "Sweep",
@@ -89,6 +103,9 @@ class SweepCircle(GSFeature):
          "Arc end angle (Center rail + angles mode)", "180 deg"),
         ("App::PropertyInteger", "Solution", "Sweep",
          "Cycles the possible arcs (two rails and radius)", 0),
+        ("App::PropertyEnumeration", "Corners", "Sweep",
+         "How a tube (Center rail + radius) turns a corner of its rail: "
+         "in a sharp edge, or around a piece of a sphere", None),
     )
 
     def build(self, obj):
@@ -119,15 +136,13 @@ class SweepCircle(GSFeature):
 
         rails = Rails(wires)
         if mode == "Through 3 rails":
-            return sweep(self, obj, rails, lambda fs: arcs(
-                [self._through(rails, f) for f in fs]))
-        if rails.breaks:
-            rail_corner(self, obj)
-            return self._build_v1(obj)
+            return sweep(self, obj, rails, lambda leg, fs: arcs(
+                [self._through(leg, f) for f in fs]))
         if mode == "2 rails + radius":
             sol = obj.Solution % 4
-            return sweep(self, obj, rails, lambda fs: arcs(
-                [self._between(rails, f, radius, sol) for f in fs]))
+            return sweep(self, obj, rails, lambda leg, fs: arcs(
+                [self._between(leg, f, radius, sol) for f in fs]),
+                normal=section_normal)
         if mode == "Center rail + radius":
             bend = rails.tightest_bend()
             if bend * radius > 1.0:
@@ -137,23 +152,26 @@ class SweepCircle(GSFeature):
                     f"tighter than the tube's {radius:.6g} mm, so the "
                     "tube folds into itself there", ["Radius", "Rail1"],
                     severity=WARNING))
-            return sweep(self, obj, rails, lambda fs: arcs(
-                [(rails.points(f)[0], side * radius, rails.tangent(f),
-                  _TWO_PI)
-                 for f, side in zip(fs, turning_frame(rails, fs))]))
+            frame = TurningFrame(rails)
+            return sweep(self, obj, rails, lambda leg, fs: arcs(
+                [(leg.points(f)[0], side * radius, leg.tangent(f), _TWO_PI)
+                 for f, side in zip(fs, frame(leg, fs))]),
+                normal=lambda leg, f: leg.tangent(f), tube=radius,
+                rounded=obj.Corners == "Rounded")
 
         a1 = math.radians(obj.Angle1.getValueAs("deg").Value)
         a2 = math.radians(obj.Angle2.getValueAs("deg").Value)
         span = (a2 - a1) % _TWO_PI
         if span < 1e-9:
             span = _TWO_PI
-        return sweep(self, obj, rails, lambda fs: arcs(
-            [self._around(rails, f, a1, span) for f in fs]))
+        return sweep(self, obj, rails, lambda leg, fs: arcs(
+            [self._around(leg, f, a1, span) for f in fs]),
+            normal=lambda leg, f: across(leg.tangent(f), way(leg, f)))
 
     @staticmethod
-    def _through(rails, f):
+    def _through(leg, f):
         """The arc from rail 1 through rail 2 to rail 3."""
-        p, q, r = rails.points(f)
+        p, q, r = leg.points(f)
         if max((q - p).Length, (r - p).Length) < 1e-7:
             return p, App.Vector(), App.Vector(0, 0, 1), 0.0
         c, n, _radius = _circumcircle(p, q, r)
@@ -162,12 +180,12 @@ class SweepCircle(GSFeature):
         return c, start, n, span % _TWO_PI
 
     @staticmethod
-    def _between(rails, f, radius, solution):
+    def _between(leg, f, radius, solution):
         """The arc of the radius from rail 1 to rail 2. solution: bit 0
         puts the centre on the other side, bit 1 takes the longer arc."""
-        p, q = rails.points(f)
+        p, q = leg.points(f)
         chord = q - p
-        n = across(rails.heading(f), chord)
+        n = across(leg.heading(f), chord)
         if n is None:
             return p, App.Vector(), App.Vector(0, 0, 1), 0.0
         half = chord.Length / 2.0
@@ -188,14 +206,14 @@ class SweepCircle(GSFeature):
         return c, p - c, n, span
 
     @staticmethod
-    def _around(rails, f, a1, span):
+    def _around(leg, f, a1, span):
         """The arc around rail 1, measured from the way to rail 2."""
-        p, q = rails.points(f)
-        way = q - p
-        n = across(rails.tangent(f), way)
+        p, q = leg.points(f)
+        out = q - p
+        n = across(leg.tangent(f), out)
         if n is None:
             return p, App.Vector(), App.Vector(0, 0, 1), span
-        start = way * math.cos(a1) + n.cross(way) * math.sin(a1)
+        start = out * math.cos(a1) + n.cross(out) * math.sin(a1)
         return p, start, n, span
 
     def _build_v1(self, obj):

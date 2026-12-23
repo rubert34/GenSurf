@@ -137,11 +137,19 @@ class Section:
         return len(self.pieces) - 1, b
 
     def locate(self, frac):
-        """Like _locate, with fraction 1 at the very end: walking the
-        measured length can stop a hair short of it on a closed spline."""
+        """Like _locate, but the end of every piece is the end itself:
+        walking the measured length can miss it by a few microns."""
+        target = frac * self.length
+        acc = 0.0
+        for k, length in enumerate(self.lengths):
+            acc += length
+            if abs(target - acc) < 1e-9 * self.length:
+                return k, self.pieces[k][2]
         if frac >= 1.0:
             return len(self.pieces) - 1, self.pieces[-1][2]
-        return self._locate(frac)
+        k, u = self._locate(frac)
+        _curve, a, b = self.pieces[k]
+        return k, min(max(u, min(a, b)), max(a, b))
 
     def point_at(self, frac):
         k, u = self.locate(frac)
@@ -152,9 +160,13 @@ class Section:
         k, u = self._locate(frac)
         return self.pieces[k][0].value(u)
 
-    def tangent_at(self, frac):
-        """Unit tangent in walking direction at length fraction frac."""
+    def tangent_at(self, frac, after=False):
+        """Unit tangent in walking direction at length fraction frac; at
+        a corner the one before it, or after it."""
         k, u = self.locate(frac)
+        if after and u == self.pieces[k][2] and k + 1 < len(self.pieces):
+            k += 1
+            u = self.pieces[k][1]
         c, a, b = self.pieces[k]
         d = c.tangent(u)[0]
         return d if b >= a else d.negative()
