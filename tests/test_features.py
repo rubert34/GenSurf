@@ -2903,9 +2903,11 @@ def test_spline_tangent_reference_errors(doc):
     box = Part.makeBox(5, 5, 5)
     with pytest.raises(GSFeatureError):
         tangent_from_ref(box, App.Vector(0, 0, 0))
-    sphere = Part.makeSphere(5).Faces[0]
     with pytest.raises(GSFeatureError):
-        tangent_from_ref(sphere, App.Vector(5, 0, 0))
+        tangent_from_ref(Part.Vertex(1, 2, 3), App.Vector(0, 0, 0))
+    sphere = Part.makeSphere(5).Faces[0]  # a curved face: its normal there
+    d = tangent_from_ref(sphere, App.Vector(3, 4, 0))
+    assert d.cross(App.Vector(3, 4, 0)).Length < 1e-9 < d.Length
     assert make_spline  # the feature module imports cleanly
 
 

@@ -15,6 +15,19 @@ current names of the operators.
   closed spline takes a slightly different path than before. Spline
   algorithm version 2: existing Splines keep their shape until upgraded
   (right-click, "Upgrade to current algorithm").
+- Spline panel: it was wider than a narrow task pane, which cut its right
+  side off, and taller than it needed to be.
+
+### Added
+- Spline: a tangent can run **along a face** ("Along face"), in the
+  direction closest to the one the spline takes by itself; off, it leaves
+  at a right angle as before. Curved faces work too, for both.
+- Spline: a tangent needs no geometry any more: X, Y, Z or a **typed
+  direction** of three numbers. Axes of the document can be picked.
+
+### Changed
+- Spline: "Support" is now called "Project points onto" in the panel,
+  which is what it does; "Set tangent" is "Pick" in the Tangent row.
 
 ## [0.29.1] — 2026-12-23
 

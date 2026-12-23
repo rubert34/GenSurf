@@ -46,6 +46,12 @@ def through(points, tangents=None, closed=False):
     return _assemble(spans, params, joints, closed)
 
 
+def slopes(points, tangents=None, closed=False):
+    """The derivative at each point: where the curve heads there."""
+    curve = through(points, tangents, closed)
+    return [curve.getD1(t)[1] for t in curve.getKnots()[:len(points)]]
+
+
 def _spans(points, params, tangents):
     """The cubic interpolation as one Bezier polygon per span."""
     curve = Part.BSplineCurve()

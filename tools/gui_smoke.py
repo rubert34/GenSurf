@@ -259,11 +259,55 @@ def spline_points_and_tangents():
     if "error" in panel.hint.text().lower():
         raise RuntimeError(f"error shown: {panel.hint.text()!r}")
 
+    # typed direction: an axis button, then numbers, then nonsense
+    table.selectRow(1)
+    if not panel.along.isHidden():  # isVisible() needs the pane drawn
+        raise RuntimeError("Along face shown without a face")
+    size = panel.form.sizeHint()
+    panel.axis_buttons[(0, 1, 0)].click()
+    if list(sp.TypedRows) != [2] or panel.direction.text() != "0, 1, 0" \
+            or not panel.axis_buttons[(0, 1, 0)].isChecked():
+        raise RuntimeError(f"Y: {list(sp.TypedRows)}, "
+                           f"{panel.direction.text()!r}")
+    panel.direction.setText("1, 0.5, 0")
+    panel._direction_typed()
+    if table.item(1, 1).text() != "1, 0.5, 0" or \
+            panel.axis_buttons[(0, 1, 0)].isChecked():
+        raise RuntimeError(f"typed: {table.item(1, 1).text()!r}")
+    panel.direction.setText("up")
+    panel._direction_typed()
+    if "three numbers" not in panel.hint.text() or \
+            table.item(1, 1).text() != "1, 0.5, 0":
+        raise RuntimeError(f"nonsense accepted: {panel.hint.text()!r}")
+
+    # a face: at a right angle, or along it; the button has its own space
+    box = doc.addObject("Part::Box", "SmokeSplineBox")
+    doc.recompute()
+    table.selectRow(2)
+    panel._arm_tangent()
+    panel._handle_pick(box, "Face6")
+    if panel.along.isHidden() or panel.along.isChecked():
+        raise RuntimeError("Along face is not offered, or on by itself")
+    panel.along.click()
+    if list(sp.TangentAlong) != [3] or \
+            "along" not in table.item(2, 1).text():
+        raise RuntimeError(f"Along: {list(sp.TangentAlong)}")
+    edge = sp.Shape.Edges[0]
+    if abs(edge.tangentAt(edge.LastParameter).z) > 1e-6:
+        raise RuntimeError("the spline does not run along the face")
+    if panel.form.sizeHint().height() != size.height():
+        raise RuntimeError("the panel changed height")
+    if panel.form.minimumSizeHint().width() > 440:  # fits a pane of 480
+        raise RuntimeError("the panel is too wide for a narrow pane: "
+                           f"{panel.form.minimumSizeHint().width()}")
+
     panel.reject()
     QtWidgets.QApplication.processEvents()
-    if Gui.Control.activeDialog() or sp.Points or sp.TangentRows:
+    if Gui.Control.activeDialog() or sp.Points or sp.TangentRows or \
+            sp.TypedRows:
         raise RuntimeError("Cancel did not restore the Spline")
-    return "after, before, tangent from a curve, reverse, tension, cancel"
+    return ("after, before, tangent from a curve, reverse, tension, typed "
+            "direction, along a face, cancel")
 
 
 def construction_sets():
