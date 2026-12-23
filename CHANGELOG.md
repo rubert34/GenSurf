@@ -5,6 +5,17 @@ All notable changes to GenSurf. Versions follow the addon version in
 Entries before 0.29 are back-filled from the git history and use the
 current names of the operators.
 
+## [Unreleased]
+
+### Fixed
+- Spline: a tangent on an inner point made the curvature jump there, and
+  a closed spline had a jump where it joins, even without tangents. Both
+  are now curvature continuous. The points, the tangents and their
+  tension stay exact; a tangent changes only the two spans beside it. A
+  closed spline takes a slightly different path than before. Spline
+  algorithm version 2: existing Splines keep their shape until upgraded
+  (right-click, "Upgrade to current algorithm").
+
 ## [0.29.1] — 2026-12-23
 
 ### Fixed

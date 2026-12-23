@@ -2,6 +2,9 @@
 with optional per-point tangent directions and tensions, closable,
 optionally lying on a support.
 
+The curve is curvature continuous everywhere, also at points with a
+tangent and where it closes (smooth_spline.py).
+
 Per-point constraints use row mapping (as the Loft's supports do):
 TangentRows holds 1-based point indices, TangentDirections the matching
 direction references, Tensions the matching magnitudes (a negative
@@ -23,10 +26,13 @@ from .base import (GSFeature, GSFeatureError, GenSurfError, INFO,
                    resolve_linksub, resolve_linksublist, direction_from_ref,
                    make_feature)
 from .registry import register
+from . import smooth_spline
 
 
 class Spline(GSFeature):
     TYPE_ID = "GenSurf::Spline"
+    ALGO_VERSION = 2  # 2: the curvature is continuous at tangents and
+    #                      where a closed spline joins
     CUSTOM_PANEL = "spline"
     REQUIRED_LINKS = ("Points",)
     INPUT_SLOTS = (
@@ -119,7 +125,11 @@ class Spline(GSFeature):
 
         bs = Part.BSplineCurve()
         try:
-            if tangents is not None:
+            if self.algo_version(obj) >= 2:
+                given = {i: d for i, d in enumerate(tangents or [])
+                         if flags[i]}
+                bs = smooth_spline.through(pts, given, obj.CloseSpline)
+            elif tangents is not None:
                 bs.interpolate(Points=pts, PeriodicFlag=obj.CloseSpline,
                                Tangents=tangents, TangentFlags=flags,
                                Scale=False)

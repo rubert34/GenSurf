@@ -180,6 +180,7 @@ class _ReloadWorkbench:
         "gensurf.features.offset_curve_3d",
         "gensurf.features.circle",
         "gensurf.features.curve_fillet",
+        "gensurf.features.smooth_spline",
         "gensurf.features.spline",
         "gensurf.features.helix",
         "gensurf.features.surface_fillet",
