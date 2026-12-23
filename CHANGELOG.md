@@ -5,7 +5,7 @@ All notable changes to GenSurf. Versions follow the addon version in
 Entries before 0.29 are back-filled from the git history and use the
 current names of the operators.
 
-## [Unreleased]
+## [0.29.0] — 2026-12-23
 
 ### Changed — GenSurf's own vocabulary and toolbar structure
 
