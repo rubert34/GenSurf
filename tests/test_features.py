@@ -2665,10 +2665,10 @@ def test_circle_two_points_radius(doc):
     assert_recomputes(doc)
     for pt in (App.Vector(0, 0, 0), App.Vector(6, 0, 0)):
         assert ci.Shape.distToShape(Part.Vertex(pt))[0] < 1e-9
-    center1 = ci.Shape.Edges[0].Curve.Center
+    center1 = ci.Shape.Edges[0].Curve.Location
     ci.SecondSolution = True
     assert_recomputes(doc)
-    center2 = ci.Shape.Edges[0].Curve.Center
+    center2 = ci.Shape.Edges[0].Curve.Location
     assert (center1 - center2).Length > 7.9  # (3,4) vs (3,-4)
 
     ci.Limitation = "Trimmed ends"
@@ -2772,7 +2772,7 @@ def test_curve_fillet_solutions_differ(doc):
     for i in range(4):
         co.Solution = i
         assert_recomputes(doc)
-        c = co.Shape.Edges[0].Curve.Center
+        c = co.Shape.Edges[0].Curve.Location
         centers.add((round(c.x, 3), round(c.y, 3)))
     assert len(centers) >= 2  # crossing lines: several corner solutions
 

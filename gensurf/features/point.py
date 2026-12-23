@@ -129,7 +129,7 @@ class Point(GSFeature):
                 # Part.Line also has a Location — that is NOT a center
                 raise GSFeatureError(
                     "Center: pick a circular or elliptical edge")
-            return Part.Vertex(App.Vector(curve.Center))
+            return Part.Vertex(App.Vector(curve.Location))
 
         if kind == "Between":
             p1 = _vertex_point(obj.RefPoint, "first point")

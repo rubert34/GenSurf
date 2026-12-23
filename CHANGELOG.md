@@ -41,6 +41,8 @@ option values and expressions), and the objects recompute identically.
 - Docstrings, tooltips and the README describe GenSurf's own behaviour.
 - A feature that still waits for inputs logs an informational message
   instead of a warning.
+- Tested on FreeCAD 26.3 (geometry kernel OCCT 8.0) as well as 1.1.2;
+  a property that FreeCAD 27.2 will remove is no longer used.
 - README: problems are reported as GitHub issues (the forum thread it
   mentioned was never linked).
 

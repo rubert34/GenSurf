@@ -190,7 +190,7 @@ def _osculating_continue(points_inward, arclen):
         t.normalize()
         return q0 + t * arclen
     circle = Part.Arc(q2, q1, q0).toShape().Curve
-    center, axis, r = circle.Center, circle.Axis, circle.Radius
+    center, axis, r = circle.Location, circle.Axis, circle.Radius
     # orientation: rotating q0 about the axis must move along q0-q1 dir
     import math
     ang = math.degrees(arclen / r)

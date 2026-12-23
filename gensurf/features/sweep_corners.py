@@ -23,6 +23,7 @@ import Part
 from .base import GSFeatureError
 from .sweep_engine import _TOL, sewn
 
+_LOOSE = 5.0 * _TOL  # edges further apart than this do not count as joined
 _SHARPEST = math.radians(150.0)  # a mitre would reach 4 radii past this
 
 
@@ -168,6 +169,9 @@ def _cut(face, tool, middle):
 def _closed(shape, places):
     """See _fitted."""
     if shape.ShapeType != "Shell" or not shape.isValid():
+        return False
+    # a fuse may join edges far apart, and only note it as a tolerance
+    if any(edge.Tolerance > _LOOSE for edge in shape.Edges):
         return False
     if places is None:
         return True

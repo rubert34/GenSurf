@@ -16,6 +16,9 @@ test run, so a FreeCAD upgrade that changes them shows up as a failure.
    distribution packages). Shapes cross between the two worlds as BRep
    files (`Shape.exportBrep` → `breptools.Read`, and back); this works
    (tested) but costs a file write and read per transfer.
+   **FreeCAD 26.3 (macOS bundle, OCCT 8.0.2, Python 3.13) no longer
+   ships it** (checked 23 December 2026), so GenSurf cannot rely on it.
+   The FreeCAD-side facts below hold on 26.3 as well.
 
 Using pythonocc would be a new runtime dependency, which needs the
 owner's decision. Until then, anything that relies on it must be

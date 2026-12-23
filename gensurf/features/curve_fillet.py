@@ -104,8 +104,9 @@ class CurveFillet(GSFeature):
             arc = res[0]
             if arc is None or arc.isNull() or not arc.Edges:
                 continue
-            center = arc.Edges[0].Curve.Center \
-                if hasattr(arc.Edges[0].Curve, "Center") else \
+            curve = arc.Edges[0].Curve
+            center = curve.Location \
+                if isinstance(curve, (Part.Circle, Part.Ellipse)) else \
                 arc.Edges[0].CenterOfMass
             if all((center - c).Length > 1e-6 for _res, c in found):
                 found.append((res, center))

@@ -98,7 +98,7 @@ directory (`~/.local/share/FreeCAD/Mod/` on Linux,
 `%APPDATA%\FreeCAD\Mod\` on Windows) and restart FreeCAD.
 
 Then select the **GenSurf** workbench from the workbench selector.
-Requires FreeCAD 1.0 or newer.
+Requires FreeCAD 1.0 or newer; tested on 1.1.2 and 26.3.
 
 ## Status & quality
 
