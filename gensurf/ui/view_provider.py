@@ -25,6 +25,11 @@ _ICON_BY_TYPE = {}
 
 
 class GSViewProvider:
+    # FreeCAD calls attach() once per opened view object, and not at all
+    # when the proxy is replaced later. Until vobj is known the icon is
+    # FreeCAD's own; ensure_view_providers() fills it in.
+    vobj = None
+
     def __init__(self, vobj):
         # attach() is not called when the proxy is set on an existing view
         # object (repair of files saved without GUI data): keep it here too
@@ -37,8 +42,8 @@ class GSViewProvider:
     def getIcon(self):
         if not _ICON_BY_TYPE:
             _ICON_BY_TYPE.update(_icon_by_type())
-        gstype = getattr(self.vobj.Object, "GSType", "")
-        icon = _ICON_BY_TYPE.get(gstype)
+        obj = getattr(self.vobj, "Object", None)
+        icon = _ICON_BY_TYPE.get(getattr(obj, "GSType", ""))
         return os.path.join(ICON_DIR, icon) if icon else None
 
     def doubleClicked(self, vobj):
@@ -68,6 +73,8 @@ class SetViewProvider:
     is the active set (where new features go), and its context menu
     offers Set Active. Children are shown by FreeCAD's group handling."""
 
+    vobj = None  # see GSViewProvider
+
     def __init__(self, vobj):
         self.vobj = vobj  # see GSViewProvider.__init__
         vobj.Proxy = self
@@ -76,13 +83,16 @@ class SetViewProvider:
         self.vobj = vobj
 
     def getIcon(self):
-        active = getattr(self.vobj.Object, "ActiveSet", False)
+        obj = getattr(self.vobj, "Object", None)
+        active = getattr(obj, "ActiveSet", False)
         name = "GenSurf_SetActive.svg" if active else \
             "GenSurf_ConstructionSet.svg"
         return os.path.join(ICON_DIR, name)
 
     def updateData(self, obj, prop):
         if prop == "ActiveSet":
+            if self.vobj is None:
+                self.vobj = obj.ViewObject
             refresh = getattr(self.vobj, "signalChangeIcon", None)
             if refresh:
                 refresh()
@@ -158,14 +168,22 @@ def open_feature_dialog(obj, created=False):
 def ensure_view_providers(doc):
     """Attach GenSurf's view providers to features and construction sets
     that lack one: documents saved without GUI data (scripts, tests) or
-    by earlier versions restore with an empty proxy (None or 0)."""
+    by earlier versions restore with an empty proxy (None or 0). Also
+    give providers that were never attached their view object."""
     if not App.GuiUp or doc is None:
         return
     from gensurf.containers import is_set
     from gensurf.features import FEATURES
     for obj in doc.Objects:
         vo = getattr(obj, "ViewObject", None)
-        if vo is None or hasattr(getattr(vo, "Proxy", None), "getIcon"):
+        if vo is None:
+            continue
+        proxy = getattr(vo, "Proxy", None)
+        if isinstance(proxy, (GSViewProvider, SetViewProvider)) \
+                and proxy.vobj is None:
+            proxy.vobj = vo  # restored without attach()
+            vo.signalChangeIcon()
+        if hasattr(proxy, "getIcon"):
             continue
         if getattr(obj, "GSType", "") in FEATURES:
             GSViewProvider(vo)

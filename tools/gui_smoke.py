@@ -322,6 +322,55 @@ def tree_icons(doc):
     return f"{len(doc.Objects)} objects, sets included"
 
 
+def reopen_without_attach(path):
+    """A file whose view providers never get attach() (reported from a
+    FreeCAD test build): every callback FreeCAD makes still works, and
+    the providers are completed once the document is open."""
+    from gensurf.ui import view_provider as vp
+    classes = (vp.GSViewProvider, vp.SetViewProvider)
+    errors, kept = [], []
+
+    def guarded(fn):
+        def call(self, *args):
+            try:
+                return fn(self, *args)
+            except Exception as err:  # noqa: BLE001 — FreeCAD hides it
+                errors.append(f"{type(self).__name__}.{fn.__name__}: {err}")
+                raise
+        return call
+
+    for cls in classes:
+        for name in ("attach", "getIcon", "updateData"):
+            fn = cls.__dict__.get(name)
+            if fn is not None:
+                kept.append((cls, name, fn))
+                setattr(cls, name, guarded(fn))
+        cls.attach = lambda self, vobj: None
+    doc = App.openDocument(path)
+    try:
+        ours = [o for o in doc.Objects
+                if isinstance(getattr(o.ViewObject, "Proxy", None), classes)]
+        for obj in ours:
+            obj.ViewObject.Proxy.getIcon()
+            if hasattr(obj, "ActiveSet"):
+                obj.ViewObject.Proxy.updateData(obj, "ActiveSet")
+        QtWidgets.QApplication.processEvents()  # deferred repairs run here
+        for obj in ours:
+            obj.ViewObject.Visibility = not obj.ViewObject.Visibility
+            Gui.Selection.addSelection(obj)
+            Gui.Selection.clearSelection()
+        QtWidgets.QApplication.processEvents()
+        lost = [o.Name for o in ours if o.ViewObject.Proxy.vobj is None]
+    finally:
+        for cls, name, fn in kept:
+            setattr(cls, name, fn)
+        App.closeDocument(doc.Name)
+    if errors or lost or not ours:
+        raise RuntimeError(f"{len(ours)} objects, without view object "
+                           f"{lost}, errors {sorted(set(errors))}")
+    return f"{len(ours)} objects"
+
+
 def run():
     from gensurf.ui import commands, view_provider
     Gui.activateWorkbench("GenerativeSurfacesWorkbench")
@@ -355,7 +404,11 @@ def run():
             seen.add(gstype)
             check(f"edit {gstype} ({obj.Name})",
                   lambda o=obj: edit_existing(o))
+        # saved with its view providers, then reopened without attach()
+        again = os.path.join(tmp, "again.FCStd")
+        legacy.saveAs(again)
         App.closeDocument(legacy.Name)
+        check("reopen without attach", lambda: reopen_without_attach(again))
     except Exception:  # noqa: BLE001
         RESULTS.append("FAIL harness: " + traceback.format_exc())
     finally:

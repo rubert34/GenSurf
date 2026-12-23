@@ -5,6 +5,16 @@ All notable changes to GenSurf. Versions follow the addon version in
 Entries before 0.29 are back-filled from the git history and use the
 current names of the operators.
 
+## [0.29.1] — 2026-12-23
+
+### Fixed
+- Reopened documents: "object has no attribute 'vobj'" on opening,
+  hiding, selecting or recolouring GenSurf features and sets, when
+  FreeCAD restores them without attaching their view providers. Reported
+  on the forum from a 27.1 development build.
+- This change log gave too good a figure for how closely a Loft follows
+  its rails (see 0.29.0).
+
 ## [0.29.0] — 2026-12-23
 
 ### Changed — GenSurf's own vocabulary and toolbar structure
@@ -128,9 +138,11 @@ option values and expressions), and the objects recompute identically.
   its inputs. For the seven frames and two rails of that hull, the
   earlier method needs 90 seconds and 3326 x 153 control points to
   follow the rails to 0.003 mm; the new one takes about 3 seconds and
-  187 x 185, and stays within 0.0005 mm of rails and frames. Stations and section points are added where the
-  surface needs them (`Stations` and `Samples` are the least used), and
-  a Loft that still leaves a rail by more than 0.01 mm says where. Loft
+  187 x 185, and stays within 0.001 mm of the frames and within
+  0.01 mm of the rails (0.001 mm except on one short stretch). Stations
+  and section points are added where the surface needs them (`Stations`
+  and `Samples` are the least used), and a Loft that still leaves a rail
+  by more than 0.01 mm says where. Loft
   algorithm version 4: existing Lofts keep their geometry until
   upgraded.
 - Blend: with `Borders = Align to supports` (the default), a side edge
