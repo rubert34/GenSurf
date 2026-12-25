@@ -53,7 +53,8 @@ groups that bring related operators together:
 - **Edit**
   - *Cut & combine:* Split, Trim, Join (connectivity, manifold and
     tangency checks), Make Solid (caps planar openings).
-  - *Edges & fillets:* Surface Fillet, Edge Fillet, Chamfer.
+  - *Edges & fillets:* Surface Fillet (also across joined faces), Edge
+    Fillet, Chamfer.
   - Extend: natural continuation of curves and surfaces (the underlying
     mathematics is continued exactly), or tangent or curvature
     extension.

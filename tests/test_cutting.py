@@ -1,4 +1,4 @@
-"""Split and Trim on joined faces and joined edges, on both sides."""
+"""Split, Trim and Surface Fillet on joined faces, on both sides."""
 
 import math
 
@@ -340,16 +340,126 @@ def test_split_a_filled_offset(doc):
     assert abs(a.CenterOfMass.y - b.CenterOfMass.y) > 200
 
 
-def test_surface_fillet_says_when_it_uses_one_face(doc):
+def _strip(*points, up=60):
+    """An upright wall over a polyline, one face per segment."""
+    lines = [Part.makeLine(V(*a, 0), V(*b, 0))
+             for a, b in zip(points, points[1:])]
+    faces = [line.extrude(V(0, 0, up)) for line in lines]
+    if len(faces) == 1:
+        return faces[0]
+    shape = Part.makeCompound(faces)
+    shape.sewShape()
+    return shape.Shells[0]
+
+
+def _level(*xs):
+    """A level sheet at half the height of a _strip, split at xs."""
+    faces = [Part.makePlane(b - a, 140, V(a, -70, 30))
+             for a, b in zip(xs, xs[1:])]
+    if len(faces) == 1:
+        return faces[0]
+    shape = Part.makeCompound(faces)
+    shape.sewShape()
+    return shape.Shells[0]
+
+
+def _fillet(doc, first, second, radius=3, side1=False, side2=False):
+    fillet = make_surface_fillet(doc)
+    fillet.Support1 = (_add(doc, first), [])
+    fillet.Support2 = (_add(doc, second), [])
+    fillet.Radius = radius
+    fillet.ReverseSide1, fillet.ReverseSide2 = side1, side2
+    return fillet
+
+
+def _ribbons(shape, radius):
+    """The cylinder faces of the fillet, after checking that each meets
+    its neighbours without a crease."""
+    found = [f for f in shape.Faces if isinstance(f.Surface, Part.Cylinder)
+             and math.isclose(f.Surface.Radius, radius, rel_tol=1e-9)]
+    checked = 0
+    for ribbon in found:
+        for other in shape.Faces:
+            if not isinstance(other.Surface, Part.Plane):
+                continue
+            for edge in ribbon.Edges:
+                if any(edge.isSame(e) for e in other.Edges):
+                    p = edge.valueAt(sum(edge.ParameterRange) / 2.0)
+                    a, b = (f.normalAt(*f.Surface.parameter(p))
+                            for f in (ribbon, other))
+                    assert abs(a.dot(b)) > 1 - 1e-9
+                    checked += 1
+    assert checked == 2 * len(found)
+    return found
+
+
+ZIGZAG = ((-50, 0), (-20, 10), (10, -5), (30, 8), (50, 0))
+
+
+@pytest.mark.parametrize("side1", (False, True))
+@pytest.mark.parametrize("side2", (False, True))
+def test_surface_fillet_runs_across_joined_faces(doc, side1, side2):
+    fillet = _fillet(doc, _level(-50, 50), _strip(*ZIGZAG), 3, side1, side2)
+    doc.recompute()
+    assert not fillet.Proxy.issues()
+    assert fillet.Shape.isValid() and len(fillet.Shape.Shells) == 1
+    assert len(_ribbons(fillet.Shape, 3)) == 4
+
+
+def test_surface_fillet_with_both_supports_joined(doc):
+    fillet = _fillet(doc, _level(-50, 5, 50), _strip((-50, 0), (0, 10),
+                                                     (50, 0)))
+    doc.recompute()
+    assert len(_ribbons(fillet.Shape, 3)) == 3
+    assert fillet.Shape.isValid() and len(fillet.Shape.Shells) == 1
+
+
+def test_each_side_of_a_wavy_wall_can_be_filleted(doc):
+    """Algorithm 1 gave the same side of the sheet for both settings."""
+    wall = _curve([(-50, 0, 0), (-20, 12, 0), (15, -6, 0),
+                   (50, 5, 0)]).extrude(V(0, 0, 60))
+    fillet = _fillet(doc, _level(-50, 50), wall)
+    a, b = _halves(fillet, "ReverseSide1")
+    assert a.BoundBox.YMax - b.BoundBox.YMax > 30 or \
+        b.BoundBox.YMax - a.BoundBox.YMax > 30
+
+
+@pytest.mark.parametrize("wall", (
+    ((-20, 0), (80, 0)), ((-50, 0), (0, 10), (30, 0)), ((-20, 0), (20, 0))))
+def test_surface_fillet_refuses_a_wall_that_stops_short(doc, wall):
+    """The kernel takes it, and cuts away half of the sheet."""
+    fillet = _fillet(doc, _level(-50, 50), _strip(*wall))
+    with pytest.raises(GenSurfError) as err:
+        _build(fillet)
+    assert err.value.key == "not-cut-through"
+    assert "mm before the border" in str(err.value)
+
+
+def test_surface_fillet_refusals_name_the_reason(doc):
+    far = _strip(*ZIGZAG).translated(V(0, 0, 200))
+    with pytest.raises(GenSurfError) as err:
+        _build(_fillet(doc, _level(-50, 50), far))
+    assert err.value.key == "supports-apart"
+    with pytest.raises(GenSurfError) as err:
+        _build(_fillet(doc, _level(-50, 50),
+                       _strip((-50, 0), (0, 40), (50, 0)), 60))
+    assert err.value.key == "fillet-failed"
+
+
+def test_an_old_surface_fillet_keeps_its_first_face(doc):
+    from gensurf.features.base import ALGO_PROPERTY
     flat = Part.makePlane(10, 10)
     shell = Part.makeShell([flat, flat.translated(V(0, 10, 0))])
-    fillet = make_surface_fillet(doc)
-    fillet.Support1 = (_add(doc, shell), [])
-    fillet.Support2 = (_add(doc, _wall(5, (0, 10))), ["Face1"])
-    fillet.Radius = 1
+    fillet = _fillet(doc, shell, _wall(5, (0, 10)), 1)
+    setattr(fillet, ALGO_PROPERTY, 1)
     doc.recompute()
     assert [i.key for i in fillet.Proxy.issues()] == ["first-face-only"]
-    assert fillet.Shape.Faces
+    assert len(_ribbons(fillet.Shape, 1)) == 1
+    setattr(fillet, ALGO_PROPERTY, 2)
+    fillet.Support2 = (_add(doc, _wall(5, (0, 20))), [])
+    doc.recompute()
+    assert not fillet.Proxy.issues()
+    assert len(_ribbons(fillet.Shape, 1)) == 2
 
 
 def test_a_refused_offset_is_explained(doc, monkeypatch):

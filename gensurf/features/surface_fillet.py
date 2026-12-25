@@ -1,9 +1,12 @@
 """Surface Fillet — a rolling-ball fillet surface between two supports.
 
 The supports are mutually trimmed at their intersection (each keeps one
-side; ReverseSide1/2 flips which), sewn into a shell, and the shared
-edge is filleted at the given radius. Supports that already share a
-boundary edge are sewn and filleted directly.
+side; ReverseSide1/2 flips which), joined into a shell, and the edges they
+share are filleted at the given radius. Supports that already share a
+boundary are joined and filleted directly.
+
+A support may be one face or several joined ones: the fillet then runs
+across all of them (algorithm 2). Algorithm 1 used the first face only.
 
 Not implemented: the three-surface fillet (no OCC entry point), chordal
 and conic sections, a radius law, and keeping the supports untrimmed —
@@ -15,12 +18,14 @@ import Part
 
 from .base import (KERNEL_ERRORS, WARNING, GSFeature, GSFeatureError,
                    GenSurfError, make_feature, resolve_linksub)
+from .cutting import Cut, Known, NotCutThrough
 from .registry import register
-from .split import side_value
+from .split import kept_pieces, side_value
 
 
 def _kept_piece(face, other, reverse):
-    """Trim `face` by `other`, keeping one side of the intersection."""
+    """Trim `face` by `other`, keeping one side of the intersection
+    (algorithm 1)."""
     _compound, mapping = face.generalFuse([other], 1e-6)
     pieces = [p for p in (mapping[0] if mapping else []) if p.Faces]
     if len(pieces) < 2:
@@ -32,8 +37,30 @@ def _kept_piece(face, other, reverse):
     return wanted[0]
 
 
+def _inside(faces, seam):
+    """True when a seam edge runs inside the faces, not on their border:
+    it is then used twice, or is a slit in one of them."""
+    used = Known()
+    for face in faces:
+        for wire in face.childShapes():
+            for edge in wire.childShapes():
+                if edge not in seam:
+                    continue
+                if edge in used or edge.Orientation in ("Internal",
+                                                        "External"):
+                    return True
+                used.add(edge)
+    return False
+
+
+def _surface(shape):
+    """The faces of a support as one shape; a solid gives its skin."""
+    return Part.makeCompound(shape.Shells) if shape.Solids else shape
+
+
 class SurfaceFillet(GSFeature):
     TYPE_ID = "GenSurf::SurfaceFillet"
+    ALGO_VERSION = 2  # 2: supports of several joined faces
     REQUIRED_LINKS = ("Support1", "Support2")
     INPUT_SLOTS = (
         ("Support1", "First support surface", ("Face", "Shell"), False),
@@ -55,20 +82,23 @@ class SurfaceFillet(GSFeature):
     def build(self, obj):
         s1 = resolve_linksub(obj.Support1)
         s2 = resolve_linksub(obj.Support2)
-        f1 = s1.Faces[0] if s1.Faces else None
-        f2 = s2.Faces[0] if s2.Faces else None
-        if f1 is None or f2 is None:
+        if not s1.Faces or not s2.Faces:
             raise GSFeatureError("both supports must carry a surface")
+        radius = obj.Radius.getValueAs("mm").Value
+        if radius < 1e-9:
+            raise GSFeatureError("radius is zero")
+        if self.algo_version(obj) >= 2:
+            return self._across(obj, _surface(s1), _surface(s2), radius)
+
+        f1, f2 = s1.Faces[0], s2.Faces[0]
         for name, support in (("Support1", s1), ("Support2", s2)):
             if len(support.Faces) > 1:
                 self.report(obj, GenSurfError(
                     "first-face-only",
                     f"only the first of the {len(support.Faces)} faces is "
-                    "filleted: pick the face you want", (name,),
-                    severity=WARNING))
-        radius = obj.Radius.getValueAs("mm").Value
-        if radius < 1e-9:
-            raise GSFeatureError("radius is zero")
+                    "filleted; right-click the Surface Fillet and choose "
+                    "Upgrade to current algorithm to fillet them all",
+                    (name,), severity=WARNING))
 
         k1 = _kept_piece(f1, f2, obj.ReverseSide1)
         k2 = _kept_piece(f2, f1, obj.ReverseSide2)
@@ -100,6 +130,58 @@ class SurfaceFillet(GSFeature):
         if result.isNull() or not result.Faces:
             raise GSFeatureError("fillet produced no surface")
         return result
+
+    def _across(self, obj, first, second, radius):
+        """Algorithm 2: the fillet along every edge the trimmed supports
+        share, whatever number of faces they have."""
+        both = Cut(first, second)
+        sides, short = [], [None, None]
+        for index, reverse in enumerate((obj.ReverseSide1,
+                                         obj.ReverseSide2)):
+            try:
+                kept = kept_pieces(both, index, reverse)
+            except NotCutThrough as err:
+                # right when they share a border, or one ends on the other
+                kept = [both.images[index]]
+                short[index] = err.short
+            sides.append([face for piece in kept for face in piece.Faces])
+        known = Known(e for face in sides[1] for e in face.Edges)
+        seam = Known()
+        for face in sides[0]:
+            for edge in face.Edges:
+                if edge in known and edge not in seam:
+                    seam.add(edge)
+        if not len(seam):
+            raise GenSurfError(
+                "supports-apart",
+                "the supports do not meet (and share no border): there is "
+                "nothing to fillet", ("Support1", "Support2"))
+        for index, name in enumerate(("first", "second")):
+            if _inside(sides[index], seam):
+                other = ("second", "first")[index]
+                text = f"the {other} support ends inside the {name} one"
+                if short[index]:
+                    text += (f" ({NotCutThrough.describe_gap(short[index])}"
+                             f"): extend the {other} support")
+                else:
+                    text += ", so there is no border to fillet along"
+                raise GenSurfError("not-cut-through", text,
+                                   (f"Support{2 - index}",))
+
+        shell = Part.Shell(sides[0] + sides[1])
+        try:
+            result = shell.makeFillet(radius, list(seam))
+        except KERNEL_ERRORS:
+            result = None
+        if result is None or result.isNull() or not result.Faces or \
+                not result.isValid():
+            raise GenSurfError(
+                "fillet-failed",
+                f"no fillet of radius {radius:g} mm fits here: try a "
+                "smaller radius", ("Radius",))
+        shells = result.Shells
+        return shells[0] if len(shells) == 1 and \
+            len(shells[0].Faces) == len(result.Faces) else result
 
 
 def make_surface_fillet(doc, name="SurfaceFillet"):

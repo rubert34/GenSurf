@@ -25,7 +25,7 @@ _STEP = 1e-2
 _GRAZING = 1e-3
 
 
-class _Known:
+class Known:
     """A set of sub-shapes, compared by identity (orientation ignored)."""
 
     def __init__(self, shapes=()):
@@ -36,6 +36,12 @@ class _Known:
     def add(self, shape):
         self._table.setdefault(shape.hashCode(), []).append(shape)
 
+    def __iter__(self):
+        return (shape for same in self._table.values() for shape in same)
+
+    def __len__(self):
+        return sum(len(same) for same in self._table.values())
+
     def __contains__(self, shape):
         return any(shape.isSame(s)
                    for s in self._table.get(shape.hashCode(), ()))
@@ -43,10 +49,10 @@ class _Known:
 
 def _connected(items, links_of, cuts):
     """Group items that share a link (an edge or a vertex) outside cuts."""
-    groups = []   # [items, _Known links]
+    groups = []   # [items, Known links]
     for item in items:
         links = [k for k in links_of(item) if k not in cuts]
-        merged, known = [item], _Known(links)
+        merged, known = [item], Known(links)
         others = []
         for members, seen in groups:
             if any(k in seen for k in links):
@@ -101,14 +107,14 @@ class Cut:
         if len(self.images) != 2:
             raise GSFeatureError("the cut failed")
         a, b = self.images
-        self.shared = (_Known(b.Edges + b.Vertexes),
-                       _Known(a.Edges + a.Vertexes))
+        self.shared = (Known(b.Edges + b.Vertexes),
+                       Known(a.Edges + a.Vertexes))
 
     def pieces(self, index=0):
         """The connected pieces of one of the two shapes."""
         element, cuts = self.shapes[index], self.shared[index]
         pieces = _pieces(self.images[index], cuts)
-        if len(pieces) <= len(_pieces(element, _Known())):
+        if len(pieces) <= len(_pieces(element, Known())):
             raise NotCutThrough(
                 _shortfall(self.images[index], element, cuts))
         return pieces
@@ -244,7 +250,7 @@ def _closest_normal(cutter, point):
 def _side_of_faces(piece, cutter, image, cuts):
     walls = [f for f in piece.Faces
              if not (piece.Solids and all(e in cuts for e in f.Edges))]
-    blades = [(f, _Known(f.Edges)) for f in image.Faces]
+    blades = [(f, Known(f.Edges)) for f in image.Faces]
     total = 0.0
     for face in walls:
         for edge in face.Edges:

@@ -76,7 +76,7 @@ so.
 | **Split, Trim** | Split cuts one element by another and keeps one side. Trim cuts two elements by each other and joins what is kept, so each has to go all the way through the other. |
 | **Join** | Assemble surfaces or curves into one element, with connectivity, manifold and tangency checks. |
 | **Make Solid** | Turn a closed set of surfaces into a solid. |
-| **Surface Fillet, Edge Fillet, Chamfer** | A rolling-ball fillet between two surfaces; rounding or bevelling the edges of a surface. |
+| **Surface Fillet, Edge Fillet, Chamfer** | A rolling-ball fillet between two surfaces, each of one or several joined faces; rounding or bevelling the edges of a surface. |
 | **Extend** | Continue a curve or surface past an end. *Natural* extension continues the underlying mathematics exactly (an arc stays on its circle); *Tangent* and *Curvature* add a straight or curving continuation. |
 | **Translate, Rotate, Scale, Symmetry** | Transformed copies of an element. |
 | **Heal** | Repair surfaces: fix invalid geometry, remove tiny edges, merge faces lying on the same surface. |
