@@ -5,6 +5,29 @@ All notable changes to GenSurf. Versions follow the addon version in
 Entries before 0.29 are back-filled from the git history and use the
 current names of the operators.
 
+## [Unreleased]
+
+### Added
+- Surface Fillet runs across joined faces, on either support: it used only
+  the first face. Folded and smooth joins both work. Surface Fillet
+  algorithm version 2: existing ones keep their shape until upgraded
+  (right-click, "Upgrade to current algorithm").
+
+### Fixed
+- Surface Fillet: on a wavy surface, "Reverse Side 1" could change nothing.
+  The side is now read right beside the cut, as in Split and Trim.
+- Sweep Curve along one rail (1 rail, Rail + direction): on a rail that is
+  not made of lines and arcs the surface had small creases, up to about
+  1 degree on a gently winding rail, which also made Offset Surface fail,
+  and the profile turned inexactly (1.5 mm off on a helix). It is now one
+  smooth surface, within 0.001 mm of the exact position, and usually with
+  far fewer control points. Sweep Curve algorithm version 3: existing ones
+  keep their shape until upgraded.
+- Sweep Curve reports a corner of such a rail that cannot be joined, where
+  it gave an invalid shape without a word.
+- Surface Fillet says how far a support stops short, and that a radius is
+  too large, instead of showing the kernel's message.
+
 ## [0.31.0] — 2026-12-25
 
 ### Fixed

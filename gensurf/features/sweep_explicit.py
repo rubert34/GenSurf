@@ -3,8 +3,8 @@ sweep; the unified Sweep operator replaces the four sweeps later).
 
 Modes:
   * 1 rail — the profile keeps its orientation relative to the rail
-    (mean-plane frame); with a reference surface picked, the frame
-    follows that surface's normal (the rail must lie on it); Angle
+    and turns as little as possible; with a reference surface picked,
+    it follows that surface's normal (the rail must lie on it); Angle
     pre-rotates the profile about the rail tangent;
   * 2 rails — the profile follows rail 1 while rail 2 drives its
     stretch and orientation: at every station a similarity transform
@@ -13,8 +13,12 @@ Modes:
   * Rail + direction — the profile keeps a fixed orientation relative
     to the picked direction; Angle pre-rotates likewise.
 
-OCC entry point: BRepOffsetAPI_MakePipeShell (corrected-Frenet frame,
-spine support, binormal mode).
+Along lines and arcs the kernel's BRepOffsetAPI_MakePipeShell is exact
+(corrected-Frenet frame, spine support, binormal mode). Along any other
+rail it leaves creases and turns the profile inexactly, so version 3 skins
+the moved profile itself (see sweep_engine). The kernel still rounds the
+corners of such rails.
+
 Not implemented: an angle law, limiting the sweep by end elements,
 smoothing, twist repair and profile positioning.
 """
@@ -29,14 +33,65 @@ from .base import (GSFeature, GSFeatureError, GenSurfError, ERROR, WARNING,
 from .registry import register
 from .loft_sections import Section
 from .sweep_common import (paired_stations, rail_wire, rotation_between,
-                           stations, tangents, support_face)
-from .sweep_engine import Rails, sweep
+                           stations, tangents, support_face, face_normal_at)
+from .sweep_engine import Rails, SteadyFrame, sweep
 
 _ON_SURFACE = 1e-2  # largest gap between a spine and its surface
 
+
+
+def _place(rails, profile):
+    """The fraction of the rail the profile stands at: where the rail
+    crosses the profile's plane next to it, else the nearest point."""
+    path = rails.paths[0]
+
+    def away(f):
+        return profile.distToShape(Part.Vertex(path.point_at(f)))[0]
+    ends = [v.Point for v in profile.Vertexes]
+    chord = ends[-1] - ends[0]
+    straight = chord.Length > 1e-9 and all(
+        (p - ends[0]).cross(chord).Length < 1e-7 * chord.Length
+        for p in profile.discretize(9))
+    # a straight profile lies in any number of planes
+    plane = None if straight else profile.findPlane()
+    found = []
+    if plane is not None:
+        normal, origin = plane.Axis, plane.Position
+
+        def height(f):
+            return (path.point_at(f) - origin).dot(normal)
+        n = 200
+        hs = [height(i / n) for i in range(n + 1)]
+        for i in range(n):
+            lo, hi = i / n, (i + 1) / n
+            if abs(hs[i]) < 1e-7:
+                found.append(lo)
+            elif hs[i] * hs[i + 1] < 0:
+                for _step in range(50):
+                    mid = (lo + hi) / 2.0
+                    if height(mid) * hs[i] > 0:
+                        lo = mid
+                    else:
+                        hi = mid
+                found.append(lo)
+        if abs(hs[n]) < 1e-7:
+            found.append(1.0)
+    if found:
+        return min(found, key=away)
+    return path.nearest_fraction(
+        path.wire().distToShape(profile)[1][0][0])
+
+
+def _exact(wire):
+    """Lines and arcs only: the kernel sweeps along these exactly."""
+    return all(isinstance(e.Curve, (Part.Line, Part.LineSegment, Part.Circle))
+               for e in wire.Edges)
+
+
 class SweepExplicit(GSFeature):
     TYPE_ID = "GenSurf::SweepExplicit"
-    ALGO_VERSION = 2  # 2: smooth, exact sections (see sweep_engine)
+    ALGO_VERSION = 3  # 2: smooth, exact sections (see sweep_engine)
+    #                   3: the same along one rail
     REQUIRED_LINKS = ("Profile", "Rail1")
     INPUT_SLOTS = (
         ("Profile", "Profile to sweep", ("Edge", "Wire"), False),
@@ -117,6 +172,70 @@ class SweepExplicit(GSFeature):
                      lambda leg, fs: [section(leg, f) for f in fs],
                      cuts=joints)
 
+    def _along_rail(self, obj, profile, rails, side):
+        """Version 3: the profile itself, moved and turned with the rail.
+        side(leg, fs): the direction, square to the rail, that the
+        profile keeps to; None to turn as little as possible."""
+        path = Section.from_wire(profile)
+        joints = path.breaks()
+        curve = path.bspline([0.0] + joints + [1.0])
+        fixed = side is not None and obj.Mode == "Rail + direction"
+        if side is None:
+            side = SteadyFrame(rails)
+
+        def refuse(f):
+            what, prop = ("direction", "Direction") if fixed else \
+                ("normal of the reference surface", "ReferenceSurface")
+            raise GenSurfError(
+                "rail-along-direction",
+                f"the rail runs along the {what} at {f * 100:.0f} % of its "
+                "length, so the profile has no position there",
+                ("Rail1", prop))
+
+        def frames(leg, fs):
+            """(rail point, across, side, up) at every position"""
+            out = []
+            for f, s in zip(fs, side(leg, fs)):
+                t = leg.tangent(f)
+                if fixed:  # turns about the direction only
+                    t = t - s * t.dot(s)
+                else:
+                    s = s - t * s.dot(t)
+                if min(t.Length, s.Length) < 1e-6:
+                    refuse(f)
+                t.normalize()
+                s.normalize()
+                out.append((leg.points(f)[0], t, s, t.cross(s)))
+            return out
+
+        if fixed:  # it would turn over between two positions
+            for leg in rails.legs:
+                fs = [leg.start + (leg.end - leg.start) * i / 200
+                      for i in range(201)]
+                ways = [way[1] for way in frames(leg, fs)]
+                for f, a, b in zip(fs, ways, ways[1:]):
+                    if a.dot(b) < -0.9:
+                        refuse(f)
+
+        f0 = _place(rails, profile)
+        home = next(leg for leg in rails.legs if f0 <= leg.end + 1e-12)
+        p, t, s, b = frames(home, [f0])[0]
+        angle = obj.Angle.getValueAs("deg").Value
+        turn = App.Rotation(home.tangent(f0), angle)
+        poles = [turn.multVec(q - p) for q in curve.getPoles()]
+        poles = [(q.dot(t), q.dot(s), q.dot(b)) for q in poles]
+
+        def sections(leg, fs):
+            out = []
+            for p, t, s, b in frames(leg, fs):
+                moved = curve.copy()
+                for i, (x, y, z) in enumerate(poles):
+                    moved.setPole(i + 1, p + t * x + s * y + b * z)
+                out.append(moved)
+            return out
+        return sweep(self, obj, rails, sections, cuts=joints,
+                     normal=lambda leg, f: frames(leg, [f])[0][1])
+
     def _two_rails_morph(self, obj, profile, g1):
         from .sweep_common import loft_sections, STATIONS
         p_pts = stations(g1)
@@ -169,6 +288,7 @@ class SweepExplicit(GSFeature):
             spine = rail_wire(obj.Spine, "spine")
 
         angle = obj.Angle.getValueAs("deg").Value
+        given = profile
         if abs(angle) > 1e-9:
             pts = stations(rail, 9)
             tg = tangents(pts)[0]
@@ -181,6 +301,7 @@ class SweepExplicit(GSFeature):
         if self.algo_version(obj) >= 2:  # it did not turn at a corner
             ps.setTransitionMode(2 if obj.Corners == "Rounded" else 1)
         with_contact = False
+        side = None
         if mode == "Rail + direction":
             if obj.Direction:
                 d = App.Vector(direction_from_ref(
@@ -191,6 +312,9 @@ class SweepExplicit(GSFeature):
                 raise GSFeatureError("the direction is null")
             d.normalize()
             ps.setBiNormalMode(d)
+
+            def side(_leg, fs):
+                return [d] * len(fs)
         elif mode == "2 rails":
             # OCC's auxiliary spine only twists the profile, it never
             # stretches it to the second rail — station-morph instead:
@@ -220,6 +344,15 @@ class SweepExplicit(GSFeature):
                     self._spine_leaves_surface(obj, away)
                 ps.setSpineSupport(face)
 
+                def side(leg, fs):
+                    return [face_normal_at(face, leg.points(f)[0])
+                            for f in fs]
+
+        if self.algo_version(obj) >= 3 and not _exact(spine):
+            rails = Rails([spine])
+            # only the kernel rounds the corners of any profile
+            if obj.Corners != "Rounded" or not rails.joints():
+                return self._along_rail(obj, given, rails, side)
         ps.add(profile, with_contact, False)
         if not ps.isReady():
             raise GSFeatureError("the sweep could not be prepared — "

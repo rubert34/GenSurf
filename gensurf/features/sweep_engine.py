@@ -23,6 +23,7 @@ holds both rail points and is otherwise square to the rails, so the
 surface touches both rails wherever they run.
 """
 
+import bisect
 import functools
 import math
 
@@ -303,6 +304,35 @@ class TurningFrame:
             t = leg.tangent(f)
             a = -lost * f
             out.append(ref * math.cos(a) + t.cross(ref) * math.sin(a))
+        return out
+
+
+class SteadyFrame(TurningFrame):
+    """The same direction, but the same at a position whichever others
+    are asked for: sections that are not round show every difference."""
+
+    def __init__(self, rails, n=512):
+        super().__init__(rails, n)
+        self.steps, self.lap = {}, {}
+        for leg in rails.legs:
+            fs = [leg.start + (leg.end - leg.start) * i / n
+                  for i in range(n + 1)]
+            refs = _carried(leg, fs, self.starts[id(leg)])
+            self.steps[id(leg)] = fs, refs
+            self.lap[id(leg)] = _lost(refs[0], refs[-1], leg.tangent(0.0)) \
+                if leg.ring else self.lost
+
+    def __call__(self, leg, fs):
+        steps, refs = self.steps[id(leg)]
+        lost, out = self.lap[id(leg)], []
+        for f in fs:
+            own = f % 1.0 if leg.ring and not 0.0 <= f <= 1.0 else f
+            i = min(max(bisect.bisect(steps, own) - 1, 0), len(steps) - 1)
+            ref = _carried(leg, [steps[i], own], refs[i])[-1]
+            if lost:
+                t, a = leg.tangent(own), -lost * own
+                ref = ref * math.cos(a) + t.cross(ref) * math.sin(a)
+            out.append(ref)
         return out
 
 

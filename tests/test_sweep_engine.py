@@ -541,3 +541,163 @@ def test_profile_angle_turns_about_the_rails_own_direction(doc):
     ends = (V(108, 0, 0), V(92, 0, 0))
     assert min((v.Point - end).Length for v in sweep.Shape.Vertexes
                for end in ends) < 1e-6
+
+
+# -- a profile along one rail (version 3) -------------------------------------
+
+
+def _small_profile(doc, rail, at=0.0, size=8.0):
+    """A bent profile square to the rail, starting on it, and the
+    direction from its start to its end."""
+    edge = rail.Shape.Edges[0]
+    u = edge.Curve.parameterAtDistance(edge.Length * at,
+                                       edge.FirstParameter)
+    p, t = edge.valueAt(u), edge.tangentAt(u)
+    x = t.cross(V(0, 0, 1)).normalize()
+    bs = Part.BSplineCurve()
+    bs.interpolate([p, p + x * (size / 2) + x.cross(t) * (size / 5),
+                    p + x * size])
+    return _obj(doc, bs.toShape()), x
+
+
+def _winding(doc):
+    """Bends to and fro, up and down."""
+    return _spline(doc, *[(40 * math.sin(i * .9), i * 100,
+                           25 * math.cos(i * .7)) for i in range(7)])
+
+
+def _creases(surface):
+    """Largest angle between the sides of a knot along the rail."""
+    u0, u1, v0, v1 = surface.bounds()
+    step, worst = (v1 - v0) * 1e-7, 0.0
+    for v in surface.getVKnots()[1:-1]:
+        for u in (u0, (u0 + u1) / 2, u1):
+            a, b = (surface.getDN(u, v + d, 0, 1) for d in (-step, step))
+            worst = max(worst, math.degrees(a.getAngle(b)))
+    return worst
+
+
+def test_a_profile_on_a_helix_turns_as_the_exact_solution(doc):
+    """The direction that turns least falls behind the helix's own normal
+    by torsion times length. The kernel's sweep was 1.5 mm off."""
+    radius, pitch = 80.0, 60.0
+    rail = _obj(doc, Part.makeHelix(pitch, 2 * pitch, radius))
+    profile, x = _small_profile(doc, rail)
+    sweep = _sweep("explicit", doc, "1 rail", [rail],
+                   Profile=(profile, "Edge1"))
+    assert_recomputes(doc)
+    edge = rail.Shape.Edges[0]
+    c = pitch / (2 * math.pi)
+    torsion = c / (radius ** 2 + c ** 2)
+
+    def helix(f):
+        u = edge.Curve.parameterAtDistance(edge.Length * f,
+                                           edge.FirstParameter)
+        p, t = edge.valueAt(u), edge.tangentAt(u)
+        n = V(-p.x, -p.y, 0).normalize()
+        return p, n, t.cross(n)
+    _p, n, b = helix(0)
+    start = math.atan2(x.dot(b), x.dot(n))
+    for i in range(9):
+        p, n, b = helix(i / 8)
+        a = start - torsion * edge.Length * i / 8
+        end = p + (n * math.cos(a) + b * math.sin(a)) * 8
+        assert sweep.Shape.distToShape(Part.Vertex(end))[0] < 2e-3
+
+
+@pytest.mark.parametrize("mode", ("1 rail", "Rail + direction"))
+def test_a_profile_along_a_winding_rail_has_no_crease(doc, mode):
+    rail = _winding(doc)
+    profile, _x = _small_profile(doc, rail)
+    sweep = _sweep("explicit", doc, mode, [rail],
+                   Profile=(profile, "Edge1"))
+    assert_recomputes(doc)
+    face, = sweep.Shape.Faces
+    assert face.Surface.Continuity in ("C2", "CN")
+    assert _creases(face.Surface) < 0.01
+    assert _off(sweep.Shape, rail) < 2e-3
+    assert _off(sweep.Shape, profile) < 2e-3
+    for offset in (2, -2):  # refused before
+        assert face.makeOffsetShape(offset, 1e-3).isValid()
+
+
+@pytest.mark.parametrize("at", (0.0, 0.4, 1.0))
+def test_the_sweep_passes_through_its_profile(doc, at):
+    rail = _winding(doc)
+    profile, _x = _small_profile(doc, rail, at)
+    sweep = _sweep("explicit", doc, "1 rail", [rail],
+                   Profile=(profile, "Edge1"))
+    assert_recomputes(doc)
+    assert _off(sweep.Shape, profile) < 2e-3
+    assert _off(sweep.Shape, rail) < 2e-3
+
+
+def test_a_straight_profile_beside_the_rail_stays_in_place(doc):
+    rail = _winding(doc)
+    edge = rail.Shape.Edges[0]
+    u = edge.Curve.parameterAtDistance(edge.Length * 0.4,
+                                       edge.FirstParameter)
+    p, t = edge.valueAt(u), edge.tangentAt(u)
+    x = t.cross(V(0, 0, 1)).normalize()
+    beside = _obj(doc, Part.makeLine(p + x * 10, p + x * 18))
+    sweep = _sweep("explicit", doc, "1 rail", [rail],
+                   Profile=(beside, "Edge1"))
+    assert_recomputes(doc)
+    assert _off(sweep.Shape, beside) < 2e-3
+    gaps = [sweep.Shape.distToShape(Part.Vertex(q))[0]
+            for q in rail.Shape.discretize(20)]
+    assert max(abs(gap - 10) for gap in gaps) < 5e-3
+
+
+def test_a_folded_profile_keeps_its_edges_sharp(doc):
+    rail = _winding(doc)
+    profile, x = _small_profile(doc, rail)
+    p = rail.Shape.Edges[0].valueAt(rail.Shape.Edges[0].FirstParameter)
+    up = x.cross(rail.Shape.Edges[0].tangentAt(
+        rail.Shape.Edges[0].FirstParameter))
+    corners = [p, p + x * 8, p + x * 8 + up * 8, p + up * 8, p]
+    square = _obj(doc, Part.Wire([Part.makeLine(a, b) for a, b
+                                  in zip(corners, corners[1:])]))
+    sweep = _sweep("explicit", doc, "1 rail", [rail], Profile=(square, ""))
+    assert_recomputes(doc)
+    assert sweep.Shape.isValid() and len(sweep.Shape.Shells) == 1
+    assert len(sweep.Shape.Faces) == 4
+    assert all(_creases(f.Surface) < 0.01 for f in sweep.Shape.Faces)
+
+
+def test_lines_and_arcs_stay_with_the_exact_kernel_sweep(doc):
+    from gensurf.features.base import ALGO_PROPERTY
+    rail = _obj(doc, Part.Arc(V(0, 0, 0), V(60, 25, 0),
+                              V(120, 0, 0)).toShape())
+    profile, _x = _small_profile(doc, rail)
+    sweep = _sweep("explicit", doc, "1 rail", [rail],
+                   Profile=(profile, "Edge1"))
+    new = sweep.Proxy.build(sweep)
+    setattr(sweep, ALGO_PROPERTY, 2)
+    old = sweep.Proxy.build(sweep)
+    assert math.isclose(new.Area, old.Area, rel_tol=1e-12)
+
+
+def test_an_old_profile_sweep_keeps_its_shape(doc):
+    from gensurf.features.base import ALGO_PROPERTY
+    rail = _winding(doc)
+    profile, _x = _small_profile(doc, rail)
+    sweep = _sweep("explicit", doc, "1 rail", [rail],
+                   Profile=(profile, "Edge1"))
+    setattr(sweep, ALGO_PROPERTY, 2)
+    old = sweep.Proxy.build(sweep).Faces[0].Surface
+    setattr(sweep, ALGO_PROPERTY, 3)
+    new = sweep.Proxy.build(sweep).Faces[0].Surface
+    assert old.Continuity == "C0"
+    assert new.NbVPoles < old.NbVPoles / 2
+
+
+def test_a_rail_along_the_direction_is_explained(doc):
+    from gensurf.features.base import GenSurfError
+    rail = _spline(doc, (0, 0, 0), (20, 0, 30), (0, 0, 60), (-20, 0, 30))
+    flat = _obj(doc, Part.makeLine(V(0, 0, 0), V(0, 8, 0)))
+    sweep = _sweep("explicit", doc, "Rail + direction", [rail],
+                   Profile=(flat, "Edge1"), DirectionVector=V(0, 0, 1))
+    with pytest.raises(GenSurfError) as err:
+        sweep.Proxy.build(sweep)
+    assert err.value.key == "rail-along-direction"
