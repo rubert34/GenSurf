@@ -5,7 +5,7 @@ All notable changes to GenSurf. Versions follow the addon version in
 Entries before 0.29 are back-filled from the git history and use the
 current names of the operators.
 
-## [Unreleased]
+## [0.31.0] — 2026-12-25
 
 ### Fixed
 - Split and Trim refused every surface made of joined faces, and with it
