@@ -5,7 +5,7 @@ All notable changes to GenSurf. Versions follow the addon version in
 Entries before 0.29 are back-filled from the git history and use the
 current names of the operators.
 
-## [Unreleased]
+## [0.32.0] — 2026-12-25
 
 ### Changed
 - This is the last version tested on FreeCAD 1.1. The next one needs
