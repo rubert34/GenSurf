@@ -23,9 +23,9 @@ smoothing, twist repair and profile positioning.
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, GenSurfError, ERROR,
-                   WARNING, resolve_linksub, direction_from_ref,
-                   make_feature)
+from .base import (GSFeature, GSFeatureError, GenSurfError, ERROR, WARNING,
+                   resolve_linksub, direction_from_ref, make_feature,
+                   KERNEL_ERRORS)
 from .registry import register
 from .loft_sections import Section
 from .sweep_common import (paired_stations, rail_wire, rotation_between,
@@ -142,7 +142,7 @@ class SweepExplicit(GSFeature):
             bs = Part.BSplineCurve()
             try:
                 bs.interpolate(pts)
-            except Part.OCCError as err:
+            except KERNEL_ERRORS as err:
                 raise GSFeatureError(f"section morph failed ({err})")
             sections.append(Part.Wire([bs.toShape()]))
         return loft_sections(sections)
@@ -227,7 +227,7 @@ class SweepExplicit(GSFeature):
         try:
             ps.build()
             result = ps.shape()
-        except Part.OCCError as err:
+        except KERNEL_ERRORS as err:
             raise GSFeatureError(f"sweep failed ({err})")
         if result.isNull() or not result.Faces:
             raise GSFeatureError("sweep produced no surface")

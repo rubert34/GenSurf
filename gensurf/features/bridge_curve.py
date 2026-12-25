@@ -18,7 +18,8 @@ Not implemented: bridging onto a base curve.
 import FreeCAD as App
 import Part
 
-from .base import GSFeature, GSFeatureError, CONTINUITY, make_feature
+from .base import (GSFeature, GSFeatureError, CONTINUITY, make_feature,
+                   KERNEL_ERRORS)
 from .registry import register
 
 def _end_of_curve(shape, extremity_point):
@@ -58,7 +59,7 @@ def _hermite_data(edge, at_last, continuity, tension, span):
     if continuity == CONTINUITY[2]:
         try:
             k = edge.curvatureAt(param)
-        except Part.OCCError:
+        except KERNEL_ERRORS:
             k = 0.0
         if k > 1e-12:
             center = edge.centerOfCurvatureAt(param)
@@ -180,7 +181,7 @@ class BridgeCurve(GSFeature):
                 wires = [Part.Wire(g) for g in sorter(edges)]
                 return wires[0] if len(wires) == 1 else \
                     Part.makeCompound(wires)
-            except Part.OCCError:
+            except KERNEL_ERRORS:
                 return Part.makeCompound(edges)
         return bridge
 

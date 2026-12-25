@@ -5,6 +5,33 @@ All notable changes to GenSurf. Versions follow the addon version in
 Entries before 0.29 are back-filled from the git history and use the
 current names of the operators.
 
+## [Unreleased]
+
+### Fixed
+- Split and Trim refused every surface made of joined faces, and with it
+  every Offset Surface, even one with a single face ("cutter does not
+  fully traverse the element"). Joined curves were refused too. All of
+  them can be cut now. Reported on the forum.
+- Split and Trim could take the wrong side, or keep both, when a piece is
+  strongly curved: a flat sheet trimmed by a U-shaped hull kept its parts
+  inside and outside. The side is now read right beside the cut, not from
+  the centre of the piece. Split and Trim algorithm version 2: existing
+  ones keep their shape until upgraded (right-click, "Upgrade to current
+  algorithm").
+- When FreeCAD's geometry kernel failed in one of its two ways, GenSurf
+  showed the kernel's raw message and did not try its fallbacks.
+
+### Added
+- Offset Surface: **Make Solid** fills the space between the surface and
+  its offset, which gives a solid. Split cuts such solids.
+
+### Changed
+- Split and Trim say how far a cut stops from the border. Trim names the
+  element that is not cut through, and points to Split, which cuts only
+  one of the two.
+- Surface Fillet warns when a support has several faces, because it uses
+  only the first one.
+
 ## [0.30.0] — 2026-12-23
 
 ### Fixed

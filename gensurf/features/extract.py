@@ -25,7 +25,7 @@ import math
 import FreeCAD as App
 import Part
 
-from .base import GSFeature, GSFeatureError, make_feature
+from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
 from .registry import register
 
 #: propagation labels, by the integer stored per row
@@ -70,7 +70,7 @@ def _edges_smooth(e1, e2, p, tol_rad):
     def tangent(e):
         try:
             param = e.Curve.parameter(p)
-        except Part.OCCError:
+        except KERNEL_ERRORS:
             param = e.FirstParameter \
                 if (e.valueAt(e.FirstParameter) - p).Length < \
                    (e.valueAt(e.LastParameter) - p).Length \
@@ -208,7 +208,7 @@ class Extract(GSFeature):
                         parts.append(shell)
                     else:
                         parts.extend(faces)
-                except Part.OCCError:
+                except KERNEL_ERRORS:
                     parts.extend(faces)
         if edges:
             if len(edges) == 1 and not faces and \

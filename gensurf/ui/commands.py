@@ -156,6 +156,7 @@ class _ReloadWorkbench:
         "gensurf.features.offset_surface",
         "gensurf.features.blend_surface",
         "gensurf.features.revolved_surface",
+        "gensurf.features.cutting",
         "gensurf.features.split",
         "gensurf.features.trim",
         "gensurf.features.translate",

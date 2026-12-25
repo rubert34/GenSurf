@@ -12,8 +12,8 @@ import math
 import FreeCAD as App
 import Part
 
-from .base import (GSFeatureError, GenSurfError, WARNING,
-                   resolve_linksub, curve_wires)
+from .base import (GSFeatureError, GenSurfError, WARNING, resolve_linksub,
+                   curve_wires, KERNEL_ERRORS)
 
 STATIONS = 25
 
@@ -31,7 +31,7 @@ def stations(wire, n=STATIONS):
     """n arc-length-spaced points along the wire."""
     try:
         pts = wire.discretize(n)
-    except Part.OCCError as err:
+    except KERNEL_ERRORS as err:
         raise GSFeatureError(f"degenerate rail curve ({err})")
     return [App.Vector(p) for p in pts]
 
@@ -92,7 +92,7 @@ def rail_curve(pts):
     bs = Part.BSplineCurve()
     try:
         bs.interpolate(pts)
-    except Part.OCCError as err:
+    except KERNEL_ERRORS as err:
         raise GSFeatureError(f"could not fit the swept rail ({err})")
     return bs.toShape()
 
@@ -111,7 +111,7 @@ def loft_sections(wires):
     them; with ~25 stations the ruled join is the accurate choice."""
     try:
         result = Part.makeLoft(wires, False, True)
-    except Part.OCCError as err:
+    except KERNEL_ERRORS as err:
         raise GSFeatureError(f"sweep loft failed ({err})")
     if result.isNull() or not result.Faces:
         raise GSFeatureError("sweep produced no surface")

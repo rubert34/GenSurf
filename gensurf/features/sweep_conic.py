@@ -19,7 +19,7 @@ import math
 import FreeCAD as App
 import Part
 
-from .base import GSFeature, GSFeatureError, make_feature
+from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
 from .registry import register
 from .skinning import through_points
 from .sweep_circle import section_normal
@@ -224,7 +224,7 @@ class SweepConic(GSFeature):
             bs = Part.BSplineCurve()
             try:
                 bs.interpolate(pts)
-            except Part.OCCError as err:
+            except KERNEL_ERRORS as err:
                 raise GSFeatureError(
                     f"section interpolation failed ({err})")
             sections.append(Part.Wire([bs.toShape()]))

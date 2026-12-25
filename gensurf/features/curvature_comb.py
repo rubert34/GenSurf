@@ -14,8 +14,8 @@ and needs no custom display code. Scale = 0 picks an automatic scale
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, resolve_linksub,
-                   curve_wires, oriented_edge_walk, make_feature)
+from .base import (GSFeature, GSFeatureError, resolve_linksub, curve_wires,
+                   oriented_edge_walk, make_feature, KERNEL_ERRORS)
 from .registry import register
 
 
@@ -51,7 +51,7 @@ class CurvatureComb(GSFeature):
                     try:
                         k = edge.curvatureAt(t)
                         nrm = App.Vector(edge.normalAt(t))
-                    except Part.OCCError:
+                    except KERNEL_ERRORS:
                         k, nrm = 0.0, None  # straight: no defined normal
                     tips.append((p, k, nrm))
 

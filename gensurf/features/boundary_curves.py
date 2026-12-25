@@ -18,7 +18,7 @@ import math
 import FreeCAD as App
 import Part
 
-from .base import GSFeature, GSFeatureError, make_feature
+from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
 from .registry import register
 
 _PROP = ("Connected", "Whole boundary", "Tangent", "None")
@@ -108,7 +108,7 @@ def _junction_smooth(entry1, entry2, tol_rad):
         pt = b if at_end else a
         try:
             param = e.Curve.parameter(pt)
-        except Part.OCCError:
+        except KERNEL_ERRORS:
             param = e.FirstParameter \
                 if (e.valueAt(e.FirstParameter) - pt).Length < \
                    (e.valueAt(e.LastParameter) - pt).Length \
@@ -210,7 +210,7 @@ class BoundaryCurves(GSFeature):
             else:
                 q0 = e.getParameterByLength((1.0 - f1) * e.Length)
                 q1 = e.getParameterByLength((1.0 - f0) * e.Length)
-        except Part.OCCError:
+        except KERNEL_ERRORS:
             p_lo, p_hi = e.FirstParameter, e.LastParameter
             if forward:
                 q0 = p_lo + (p_hi - p_lo) * f0
@@ -220,7 +220,7 @@ class BoundaryCurves(GSFeature):
                 q1 = p_hi - (p_hi - p_lo) * f0
         try:
             return e.Curve.toShape(q0, q1)
-        except Part.OCCError:
+        except KERNEL_ERRORS:
             return e
 
     @classmethod
@@ -242,7 +242,7 @@ class BoundaryCurves(GSFeature):
                     try:
                         t = e.Curve.parameter(on_e)
                         arc = abs(e.Curve.length(e.FirstParameter, t))
-                    except Part.OCCError:
+                    except KERNEL_ERRORS:
                         arc = (on_e - e.valueAt(e.FirstParameter)).Length
                     frac = arc / max(lengths[i], 1e-12)
                     forward = (e.valueAt(e.FirstParameter) - a).Length \

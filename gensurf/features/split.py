@@ -1,16 +1,15 @@
 """Split — cut an element by a cutter and keep one side.
 
-OCC entry point: BOPAlgo_Builder via ``shape.generalFuse`` — splits the
-element by the cutter into pieces (the fuse map tells which pieces belong
-to the element); a deterministic side rule then selects which pieces
-survive, and KeepOtherSide flips it.
+The element (a face, an edge, a solid, or several joined ones) is cut
+into connected pieces (see cutting.py); a deterministic side rule then
+selects which pieces survive, and KeepOtherSide flips it.
 
 Side rules:
-  * cutter has faces          — signed distance along the cutter's normal
-                                at the closest point (works for surface
-                                and curve elements alike).
-  * curve cutting a surface   — sign of dot(p - c, n x t): element normal
-                                x cutter tangent at the closest point.
+  * cutter has faces          — along the cutter's normal, read right
+                                beside the cut (works for surface and
+                                curve elements alike).
+  * curve cutting a surface   — along (element normal x cutter tangent),
+                                read right beside the cut.
   * curve cutting a curve     — the piece containing the element's start
                                 vertex is the default side.
 
@@ -22,9 +21,13 @@ is infinite conceptually; its display patch size must not matter.
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, resolve_linksub, make_feature,
-                   plane_from_link)
+from .base import (GSFeature, GSFeatureError, GenSurfError,
+                   resolve_linksub, make_feature, plane_from_link)
+from .cutting import NotCutThrough, cut, side
 from .registry import register
+
+#: what algorithm 1 could cut; joined faces and edges always failed there
+_SINGLE = ("Face", "Edge", "Solid")
 
 
 def cutter_shape_for(link, element):
@@ -45,7 +48,8 @@ def cutter_shape_for(link, element):
 
 
 def side_value(piece, cutter, element_start=None):
-    """Signed side measure of a piece relative to the cutter."""
+    """Signed side measure of a piece relative to the cutter, from the
+    piece's centre (algorithm 1; it misjudges strongly curved pieces)."""
     p = piece.CenterOfMass
     dist, pairs, _ = piece.distToShape(cutter)  # noqa: F841
     c = pairs[0][1] if pairs else cutter.CenterOfMass
@@ -76,20 +80,13 @@ def side_value(piece, cutter, element_start=None):
     raise GSFeatureError("cannot determine sides for this cutter type")
 
 
-def split_keep(element, cutter, keep_other=False, fuzzy=0.0):
-    """Split element by cutter, return the kept pieces (list).
-
-    Uses generalFuse (BOPAlgo_Builder): its map reports which result
-    pieces originate from the element, excluding the cutter's own pieces.
-    ``fuzzy`` raises the boolean tolerance — the cure for near-touching
-    surfaces that fail or leave slivers at the default precision.
-    """
+def _split_keep_v1(element, cutter, keep_other, fuzzy):
+    """Algorithm 1: a single face, edge or solid, sides by centre."""
     _compound, mapping = element.generalFuse([cutter], max(fuzzy, 1e-6))
     pieces = list(mapping[0]) if mapping and mapping[0] else []
     if len(pieces) < 2:
-        raise GSFeatureError(
-            "cutter does not fully traverse the element (a cut that stops "
-            "mid-surface cannot split it)")
+        cut(element, cutter, fuzzy)   # refuses it too, and says why
+        raise NotCutThrough()
 
     start = element.Vertexes[0].Point if element.Vertexes else None
     scored = [(side_value(p, cutter, start), p) for p in pieces]
@@ -99,8 +96,35 @@ def split_keep(element, cutter, keep_other=False, fuzzy=0.0):
     return wanted
 
 
+def split_keep(element, cutter, keep_other=False, fuzzy=0.0, algo=2):
+    """Split element by cutter, return the kept pieces (list).
+
+    ``fuzzy`` raises the boolean tolerance — the cure for near-touching
+    surfaces that fail or leave slivers at the default precision.
+    """
+    if algo < 2 and element.ShapeType in _SINGLE:
+        return _split_keep_v1(element, cutter, keep_other, fuzzy)
+
+    pieces, cuts = cut(element, cutter, fuzzy)
+    start = element.Vertexes[0].Point if element.Vertexes else None
+    scored = []
+    for piece in pieces:
+        sign = side(piece, cutter, cuts, start)
+        if sign == 0.0:  # a separate part the cutter does not touch
+            sign = side_value(piece, cutter, start)
+        scored.append((sign, piece))
+    wanted = [p for s, p in scored if (s < 0) == bool(keep_other)]
+    if not wanted:
+        raise GenSurfError(
+            "nothing-kept",
+            "every piece lies on the other side of the cutter: switch "
+            "the side to keep")
+    return wanted
+
+
 class Split(GSFeature):
     TYPE_ID = "GenSurf::Split"
+    ALGO_VERSION = 2  # 2: sides read beside the cut, not from the centre
     HIDE_INPUTS = ("Element",)  # the cutter stays visible
     REQUIRED_LINKS = ("Element", "Cutter")
     INPUT_SLOTS = (
@@ -126,7 +150,8 @@ class Split(GSFeature):
         cutter = cutter_shape_for(obj.Cutter, element)
         fuzzy = getattr(obj, "Tolerance", None)
         fuzzy = fuzzy.getValueAs("mm").Value if fuzzy else 0.0
-        kept = split_keep(element, cutter, obj.KeepOtherSide, fuzzy)
+        kept = split_keep(element, cutter, obj.KeepOtherSide, fuzzy,
+                          self.algo_version(obj))
         return kept[0] if len(kept) == 1 else Part.makeCompound(kept)
 
 

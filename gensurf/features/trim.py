@@ -1,21 +1,24 @@
 """Trim — mutual cut of two elements, keeping one side of each, joined
 into a single result.
 
-OCC entry points: BOPTools.SplitAPI.slice per element (see split.py),
-then BRepBuilderAPI_Sewing via Part.makeShell for surface results (or
-wire assembly for curve results), falling back to a compound when the
-kept pieces do not join cleanly.
+Each element is cut by the other (see split.py); the kept pieces are
+then sewn via Part.makeShell for surface results (or assembled into wires
+for curve results), falling back to a compound when they do not join
+cleanly.
 """
 
 import Part
 
-from .base import GSFeature, GSFeatureError, resolve_linksub, make_feature
+from .base import (GSFeature, GSFeatureError, GenSurfError,
+                   resolve_linksub, make_feature, KERNEL_ERRORS)
+from .cutting import NotCutThrough
 from .registry import register
 from .split import cutter_shape_for, split_keep
 
 
 class Trim(GSFeature):
     TYPE_ID = "GenSurf::Trim"
+    ALGO_VERSION = 2  # 2: sides read beside the cut, not from the centre
     HIDE_INPUTS = ("Element1", "Element2")
     REQUIRED_LINKS = ("Element1", "Element2")
     INPUT_SLOTS = (
@@ -49,7 +52,7 @@ class Trim(GSFeature):
                 shell = Part.makeShell(faces)
                 if not shell.isNull() and shell.Faces:
                     surface = shell
-            except Part.OCCError:
+            except KERNEL_ERRORS:
                 pass
             if surface is None:
                 surface = Part.makeCompound(face_pieces)
@@ -64,7 +67,7 @@ class Trim(GSFeature):
                 wires = [Part.Wire(group) for group in sorter(edges)]
                 return wires[0] if len(wires) == 1 \
                     else Part.makeCompound(wires)
-            except Part.OCCError:
+            except KERNEL_ERRORS:
                 pass
             return Part.makeCompound(pieces)
         raise GSFeatureError("trim result is empty")
@@ -78,9 +81,36 @@ class Trim(GSFeature):
 
         fuzzy = getattr(obj, "Tolerance", None)
         fuzzy = fuzzy.getValueAs("mm").Value if fuzzy else 0.0
-        kept1 = split_keep(e1, cutter_for_1, obj.KeepOtherSide1, fuzzy)
-        kept2 = split_keep(e2, cutter_for_2, obj.KeepOtherSide2, fuzzy)
-        return self._join(kept1 + kept2)
+        algo = self.algo_version(obj)
+
+        kept, uncut = [], {}
+        for name, element, cutter, other in (
+                ("Element1", e1, cutter_for_1, obj.KeepOtherSide1),
+                ("Element2", e2, cutter_for_2, obj.KeepOtherSide2)):
+            try:
+                kept += split_keep(element, cutter, other, fuzzy, algo)
+            except NotCutThrough as err:
+                uncut[name] = err.short
+        if uncut:
+            raise self._not_through(uncut)
+        return self._join(kept)
+
+    @staticmethod
+    def _not_through(uncut):
+        gap = max((g for g in uncut.values() if g), default=None)
+        gap = f" ({NotCutThrough.describe_gap(gap)})" if gap else ""
+        if len(uncut) == 2:
+            text = ("neither element goes all the way through the other"
+                    f"{gap}, so there is nothing to trim: extend one of "
+                    "them")
+        else:
+            whole, short = ("first", "second") if "Element1" in uncut \
+                else ("second", "first")
+            text = (f"the {short} element does not go all the way through "
+                    f"the {whole} one{gap}, and Trim cuts both. Use Split "
+                    f"to cut only the {short} element, or extend the "
+                    f"{short} element")
+        return GenSurfError("not-cut-through", text, tuple(uncut))
 
 
 def make_trim(doc, name="Trim"):

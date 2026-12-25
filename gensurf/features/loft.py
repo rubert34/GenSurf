@@ -46,7 +46,8 @@ import Part
 
 from . import loft_rails, loft_sections, skinning
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
-                   resolve_linksublist, make_feature, curve_wires)
+                   resolve_linksublist, make_feature, curve_wires,
+                   KERNEL_ERRORS)
 from .registry import register
 
 _MAX_STATIONS = 64
@@ -602,7 +603,7 @@ class Loft(GSFeature):
             try:
                 return self._constrained_loft(
                     obj, sampled, sup_first, c_first, sup_last, c_last)
-            except Part.OCCError as err:
+            except KERNEL_ERRORS as err:
                 raise GSFeatureError(f"constrained loft failed: {err}")
 
         if not rail_wires:
@@ -623,7 +624,7 @@ class Loft(GSFeature):
                         loft_wires.append(w)
             try:
                 return Part.makeLoft(loft_wires, False, obj.Ruled)
-            except Part.OCCError as err:
+            except KERNEL_ERRORS as err:
                 raise GSFeatureError(f"loft failed: {err}")
 
         n = min(max(int(obj.Samples), 8), _MAX_SAMPLES)
@@ -632,7 +633,7 @@ class Loft(GSFeature):
             sampled = self._orient(sampled)
         try:
             return self._guided_loft(obj, sampled, wires, rail_wires)
-        except Part.OCCError as err:
+        except KERNEL_ERRORS as err:
             raise GSFeatureError(f"loft along rails failed: {err}")
 
 
@@ -683,7 +684,7 @@ class Loft(GSFeature):
                 return self._guided_loft(
                     obj, sampled, [s.wire() for s in matched.sections],
                     rail_wires, fine)
-            except Part.OCCError as err:
+            except KERNEL_ERRORS as err:
                 raise GSFeatureError(f"loft failed: {err}")
 
         by_parameter = obj.Matching == loft_sections.BY_PARAMETER
@@ -697,7 +698,7 @@ class Loft(GSFeature):
             sampled = [s.samples(n, by_parameter) for s in sections]
             return self._guided_loft(
                 obj, sampled, [s.wire() for s in sections], rail_wires)
-        except Part.OCCError as err:
+        except KERNEL_ERRORS as err:
             raise GSFeatureError(f"loft failed: {err}")
 
 

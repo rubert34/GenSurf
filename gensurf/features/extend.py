@@ -22,7 +22,7 @@ original plus the extension (one face / one wire).
 import FreeCAD as App
 import Part
 
-from .base import GSFeature, GSFeatureError, make_feature
+from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
 from .registry import register
 
 _SPLINE_TYPES = ("BSplineCurve", "BezierCurve")
@@ -154,7 +154,7 @@ def extend_curve(shape, extremity_point, target, mode="Natural"):
         try:
             curve = curve.toBSpline(end_edge.FirstParameter,
                                     end_edge.LastParameter)
-        except Part.OCCError:
+        except KERNEL_ERRORS:
             pass
         ext = _extension_edge_spline(curve, at_last_param, target)
     else:
@@ -357,7 +357,7 @@ def extend_face(face, edge, target, mode="Natural"):
             shell = Part.makeShell([face, strip.Faces[0]])
             if not shell.isNull() and len(shell.Faces) == 2:
                 return shell
-        except Part.OCCError:
+        except KERNEL_ERRORS:
             pass
         return Part.makeCompound([face, strip])
 
@@ -407,14 +407,14 @@ def extend_face(face, edge, target, mode="Natural"):
         full = surf.toShape(u1, u2, v1, v2)
         rect_like = abs(full.Area - face.Area) < \
             1e-6 * max(face.Area, 1.0)
-    except Part.OCCError:
+    except KERNEL_ERRORS:
         pass
     if rect_like:
         try:
             out = surf.toShape(*new)
             if not out.isNull() and out.Faces and out.isValid():
                 return out
-        except Part.OCCError:
+        except KERNEL_ERRORS:
             pass
 
     if target < 0:
@@ -427,7 +427,7 @@ def extend_face(face, edge, target, mode="Natural"):
         shell = Part.makeShell([face, strip.Faces[0]])
         if not shell.isNull() and len(shell.Faces) == 2:
             return shell
-    except Part.OCCError:
+    except KERNEL_ERRORS:
         pass
     return Part.makeCompound([face, strip])
 

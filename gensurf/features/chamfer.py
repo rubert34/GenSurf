@@ -13,7 +13,7 @@ import math
 import FreeCAD as App
 import Part
 
-from .base import GSFeature, GSFeatureError, make_feature
+from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
 from .registry import register
 from .edge_fillet import edges_on_one_object, propagate_tangent
 
@@ -69,7 +69,7 @@ class Chamfer(GSFeature):
             picked = propagate_tangent(shape, picked)
         try:
             result = shape.makeChamfer(d1, d2, picked)
-        except Part.OCCError as err:
+        except KERNEL_ERRORS as err:
             raise GSFeatureError(
                 f"chamfer {d1} x {d2} mm failed — it may be too large "
                 f"for this geometry ({err})")

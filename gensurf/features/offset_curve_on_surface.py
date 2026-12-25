@@ -20,7 +20,7 @@ import Part
 
 from .base import (GSFeature, GSFeatureError, resolve_linksub,
                    plane_from_link, curve_wires, oriented_edge_walk,
-                   make_feature)
+                   make_feature, KERNEL_ERRORS)
 from .registry import register
 
 _SAMPLES = 60
@@ -81,7 +81,7 @@ class OffsetCurveOnSurface(GSFeature):
         join = 2 if corner == "Sharp" else 0
         try:
             off = wire.makeOffset2D(dist, join, False, True)  # open result
-        except Part.OCCError as err:
+        except KERNEL_ERRORS as err:
             raise GSFeatureError(f"offset failed at {dist} mm ({err})")
         if not off.Edges:
             raise GSFeatureError(f"offset at {dist} mm is empty")
@@ -146,7 +146,7 @@ class OffsetCurveOnSurface(GSFeature):
         bs = Part.BSplineCurve()
         try:
             bs.interpolate(out)
-        except Part.OCCError as err:
+        except KERNEL_ERRORS as err:
             raise GSFeatureError(f"could not fit the offset curve ({err})")
         return Part.Wire([bs.toShape()])
 
@@ -165,7 +165,7 @@ class OffsetCurveOnSurface(GSFeature):
         for e in wire.Edges:
             try:
                 t = e.Curve.parameter(on_curve)
-            except Part.OCCError:
+            except KERNEL_ERRORS:
                 continue
             t = min(max(t, e.FirstParameter), e.LastParameter)
             q = e.valueAt(t)

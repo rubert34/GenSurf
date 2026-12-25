@@ -15,7 +15,7 @@ import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, plane_from_link,
-                   make_feature)
+                   make_feature, KERNEL_ERRORS)
 from .registry import register
 from .point import _vertex_point
 
@@ -111,7 +111,7 @@ class SpineCurve(GSFeature):
             bs.interpolate(Points=pts, PeriodicFlag=False,
                            Tangents=tangents,
                            TangentFlags=[True] * len(pts), Scale=False)
-        except Part.OCCError as err:
+        except KERNEL_ERRORS as err:
             raise GSFeatureError(f"spine interpolation failed ({err})")
         return bs.toShape()
 

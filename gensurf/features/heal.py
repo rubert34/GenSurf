@@ -19,7 +19,7 @@ import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, resolve_linksublist,
-                   make_feature)
+                   make_feature, KERNEL_ERRORS)
 from .registry import register
 
 
@@ -63,7 +63,7 @@ class Heal(GSFeature):
                 fx.perform()
                 out = fx.shape()
                 healed.extend(out.Faces if out.Faces else [f])
-            except Part.OCCError:
+            except KERNEL_ERRORS:
                 healed.append(f)
 
         # 2. sew exact-touching boundaries
@@ -80,7 +80,7 @@ class Heal(GSFeature):
                 if cleaned is not None and not cleaned.isNull() \
                         and cleaned.Faces:
                     result = cleaned
-            except Part.OCCError:
+            except KERNEL_ERRORS:
                 App.Console.PrintWarning(
                     "[GenSurf] Heal: small-edge removal failed — "
                     "kept the unmodified result\n")
@@ -93,7 +93,7 @@ class Heal(GSFeature):
                 merged = uni.shape()
                 if not merged.isNull() and merged.Faces:
                     result = merged
-            except Part.OCCError:
+            except KERNEL_ERRORS:
                 App.Console.PrintWarning(
                     "[GenSurf] Heal: simplification failed — kept "
                     "the unmodified result\n")
@@ -101,7 +101,7 @@ class Heal(GSFeature):
         # 5. continuity flags for downstream tangency-aware tools
         try:
             Part.ShapeFix.encodeRegularity(result)
-        except Part.OCCError:
+        except KERNEL_ERRORS:
             pass
 
         if result.isNull() or not result.Faces:

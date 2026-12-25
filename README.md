@@ -37,7 +37,8 @@ groups that bring related operators together:
     its own propagation, or their complement), Boundary Curves
     (propagation and limits), Intersection, Projection.
 - **Surfaces**
-  - *Basic surfaces:* Extrude, Revolve, Sphere, Offset Surface.
+  - *Basic surfaces:* Extrude, Revolve, Sphere, Offset Surface (or the
+    solid between a surface and its offset).
   - *Surfaces from curves:* four sweeps, one per profile — Sweep Curve
     (1 rail, 2 rails, rail + direction), Sweep Ruled (between rails,
     rail 2 as middle, angle to a surface, draft from a direction), Sweep

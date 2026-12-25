@@ -21,7 +21,7 @@ import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, resolve_linksublist,
-                   make_feature)
+                   make_feature, KERNEL_ERRORS)
 from .registry import register
 from .extract import _faces_smooth
 
@@ -170,7 +170,7 @@ class Join(GSFeature):
                 if not shell.isNull() and \
                         len(shell.Faces) == len(sewn_faces):
                     result = shell
-            except Part.OCCError:
+            except KERNEL_ERRORS:
                 pass
         if result is None:
             result = Part.makeCompound(sewn_faces)
@@ -180,7 +180,7 @@ class Join(GSFeature):
                 simplified = result.removeSplitter()
                 if not simplified.isNull() and simplified.Faces:
                     result = simplified
-            except Part.OCCError:
+            except KERNEL_ERRORS:
                 pass
         return result
 

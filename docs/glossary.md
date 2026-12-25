@@ -67,13 +67,13 @@ so.
 | **Extract** | Faces or edges pulled out of a shape as their own feature, with propagation. |
 | **Boundary Curves** | The free boundary of a surface as a curve. |
 | **Intersection, Projection** | The common geometry of two elements; a curve projected onto a surface. |
-| **Extrude, Revolve, Sphere, Offset Surface** | Surfaces from a profile pushed along a direction, turned about an axis, a sphere, or a surface offset along its normals. |
+| **Extrude, Revolve, Sphere, Offset Surface** | Surfaces from a profile pushed along a direction, turned about an axis, a sphere, or a surface offset along its normals (**Make Solid** fills the space between the two). |
 | **Sweep** | A surface made by moving a profile along one or more rails. GenSurf has four sweeps, named by profile: *Curve* (any curve), *Ruled* (a straight line), *Arc* (a circle or arc) and *Conic* (an exact conic). Their modes are named by geometry, e.g. *2 rails*, *Rail + direction*, *Angle to surface*. |
 | **Conic parameter** | The fullness of a conic section: 0.5 is a parabola, below is an ellipse, above a hyperbola. |
 | **Loft** | A surface through ordered sections, optionally following rails, with optional continuity to supports at the end sections and along the rails. |
 | **Fill** | An n-sided patch bounded by a closed loop of curves, with per-edge continuity and optional passing points. |
 | **Blend** | A surface between two curves with chosen continuity to the supports on each side. |
-| **Split, Trim** | Cut one element by another and keep one side; cut two elements by each other and join what is kept. |
+| **Split, Trim** | Split cuts one element by another and keeps one side. Trim cuts two elements by each other and joins what is kept, so each has to go all the way through the other. |
 | **Join** | Assemble surfaces or curves into one element, with connectivity, manifold and tangency checks. |
 | **Make Solid** | Turn a closed set of surfaces into a solid. |
 | **Surface Fillet, Edge Fillet, Chamfer** | A rolling-ball fillet between two surfaces; rounding or bevelling the edges of a surface. |

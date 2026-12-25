@@ -20,7 +20,8 @@ import Part
 
 from . import skinning
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
-                   CONTINUITY, resolve_linksub, make_feature, curve_wires)
+                   CONTINUITY, resolve_linksub, make_feature, curve_wires,
+                   KERNEL_ERRORS)
 from .registry import register
 
 
@@ -296,7 +297,7 @@ class BlendSurface(GSFeature):
         sections = [Part.Wire([bez.toShape()]) for bez in sections]
         try:
             surface = Part.makeLoft(sections, False, False)
-        except Part.OCCError as err:
+        except KERNEL_ERRORS as err:
             raise GSFeatureError(f"blend loft failed: {err}")
         if surface.isNull() or not surface.Faces:
             raise GSFeatureError("blend produced no surface")

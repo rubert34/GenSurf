@@ -19,7 +19,7 @@ import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, resolve_linksub,
-                   make_feature)
+                   make_feature, KERNEL_ERRORS)
 from .registry import register
 
 
@@ -113,7 +113,7 @@ class Intersection(GSFeature):
             overlap = None
             try:
                 overlap = a.common(b)
-            except Part.OCCError:
+            except KERNEL_ERRORS:
                 pass
             if overlap is not None and overlap.Edges:
                 if obj.CurveResult == "Curve":

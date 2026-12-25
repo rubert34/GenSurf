@@ -26,7 +26,7 @@ import Part
 
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    resolve_linksub, direction_from_ref, curve_wires,
-                   oriented_edge_walk, make_feature)
+                   oriented_edge_walk, make_feature, KERNEL_ERRORS)
 from .registry import register
 
 _SAMPLES = 48
@@ -122,7 +122,7 @@ class OffsetCurve3D(GSFeature):
             bs = Part.BSplineCurve()
             try:
                 bs.interpolate(pts)
-            except Part.OCCError as err:
+            except KERNEL_ERRORS as err:
                 raise GSFeatureError(
                     f"could not fit the offset curve ({err})")
             pieces.append(bs.toShape())
@@ -139,7 +139,7 @@ class OffsetCurve3D(GSFeature):
             chain.append(nxt)
         try:
             return Part.Wire(chain)
-        except Part.OCCError:
+        except KERNEL_ERRORS:
             return Part.makeCompound(chain)
 
 
@@ -218,7 +218,7 @@ class OffsetCurve3D(GSFeature):
         the direction."""
         try:
             plane = wire.findPlane()
-        except Part.OCCError:
+        except KERNEL_ERRORS:
             plane = None
         if plane is None:
             return False

@@ -14,7 +14,7 @@ import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, resolve_linksub,
-                   plane_from_link, make_feature)
+                   plane_from_link, make_feature, KERNEL_ERRORS)
 from .registry import register
 
 
@@ -97,7 +97,7 @@ class CurveFillet(GSFeature):
                 if not api.perform(radius):
                     continue
                 res = api.result(near + u * (r * du) + v * (r * dv))
-            except (Part.OCCError, TypeError):
+            except (*KERNEL_ERRORS, TypeError):
                 continue
             if not (isinstance(res, (tuple, list)) and len(res) == 3):
                 continue
@@ -142,7 +142,7 @@ class CurveFillet(GSFeature):
             wires = [Part.Wire(g) for g in sorter(edges)]
             return wires[0] if len(wires) == 1 else \
                 Part.makeCompound(wires)
-        except Part.OCCError:
+        except KERNEL_ERRORS:
             return Part.makeCompound(edges)
 
 

@@ -17,7 +17,7 @@ import Part
 from Part import GeomPlate
 
 from .base import (GSFeature, GSFeatureError, resolve_linksublist,
-                   make_feature, curve_wires)
+                   make_feature, curve_wires, KERNEL_ERRORS)
 from .registry import register
 
 
@@ -201,7 +201,7 @@ class Fill(GSFeature):
         # primary path: the real constrained-filling solver
         try:
             return self._build_filling(plain, constrained, points)
-        except (Part.OCCError, GSFeatureError) as err:
+        except (*KERNEL_ERRORS, GSFeatureError) as err:
             App.Console.PrintWarning(
                 f"[GenSurf] Fill: MakeFilling failed ({err}) — falling "
                 "back to the plate solver\n")
@@ -225,7 +225,7 @@ class Fill(GSFeature):
 
         try:
             builder.perform()
-        except Part.OCCError as err:
+        except KERNEL_ERRORS as err:
             raise GSFeatureError(f"plate solver failed: {err}")
         if not builder.isDone():
             raise GSFeatureError("plate solver did not converge")

@@ -21,10 +21,15 @@ saved object lacks.
 """
 
 import FreeCAD as App
+import Part
 
 from gensurf import migrations
 
 ALGO_PROPERTY = "GenSurfAlgo"
+
+#: what FreeCAD raises when its geometry kernel fails: some calls use the
+#: one, some the other, and neither is a kind of the other
+KERNEL_ERRORS = (Part.OCCError, App.Base.CADKernelError)
 
 #: continuity orders offered wherever a curve or surface meets another
 CONTINUITY = ("G0 Position", "G1 Tangent", "G2 Curvature")

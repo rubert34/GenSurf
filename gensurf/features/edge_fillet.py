@@ -16,7 +16,7 @@ import math
 import FreeCAD as App
 import Part
 
-from .base import GSFeature, GSFeatureError, make_feature
+from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
 from .registry import register
 from .extract import _edges_shared_vertex, _edges_smooth, _propagate
 
@@ -83,7 +83,7 @@ class EdgeFillet(GSFeature):
             picked = propagate_tangent(shape, picked)
         try:
             result = shape.makeFillet(radius, picked)
-        except Part.OCCError as err:
+        except KERNEL_ERRORS as err:
             raise GSFeatureError(
                 f"fillet of radius {radius} mm failed — it may be too "
                 f"large for this geometry ({err})")

@@ -11,7 +11,7 @@ import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, resolve_linksublist,
-                   make_feature)
+                   make_feature, KERNEL_ERRORS)
 from .registry import register
 from .boundary_curves import free_boundary_edges
 
@@ -58,7 +58,7 @@ class MakeSolid(GSFeature):
             for group in sorter(free):
                 try:
                     wire = Part.Wire(group)
-                except Part.OCCError:
+                except KERNEL_ERRORS:
                     raise GSFeatureError(
                         "an open boundary does not form a closed loop")
                 if not wire.isClosed():
@@ -81,7 +81,7 @@ class MakeSolid(GSFeature):
 
         try:
             solid = Part.makeSolid(shell)
-        except Part.OCCError as err:
+        except KERNEL_ERRORS as err:
             raise GSFeatureError(f"solidification failed ({err})")
         if solid.isNull() or not solid.Solids:
             raise GSFeatureError("no solid could be built")

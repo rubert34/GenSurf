@@ -16,8 +16,8 @@ import math
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, axis_from_link,
-                   make_feature)
+from .base import (GSFeature, GSFeatureError, axis_from_link, make_feature,
+                   KERNEL_ERRORS)
 from .registry import register
 from .point import _vertex_point
 
@@ -131,7 +131,7 @@ class Helix(GSFeature):
                                         0, 0, 1, 0,
                                         0, 0, 0, 1)
                     helix = helix.transformGeometry(unspin)
-        except Part.OCCError as err:
+        except KERNEL_ERRORS as err:
             raise GSFeatureError(f"helix construction failed ({err})")
 
         # map the canonical helix (axis +Z, start at (radius, 0, 0))

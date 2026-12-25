@@ -28,8 +28,8 @@ import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, GenSurfError, INFO,
-                   resolve_linksub, resolve_linksublist, direction_from_ref,
-                   make_feature)
+                   resolve_linksub, resolve_linksublist,
+                   direction_from_ref, make_feature, KERNEL_ERRORS)
 from .registry import register
 from . import smooth_spline
 
@@ -122,7 +122,7 @@ class Spline(GSFeature):
                     Scale=False)
             else:
                 bs.interpolate(Points=pts, PeriodicFlag=obj.CloseSpline)
-        except Part.OCCError as err:
+        except KERNEL_ERRORS as err:
             raise GSFeatureError(f"spline interpolation failed ({err})")
         return bs.toShape()
 

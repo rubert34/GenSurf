@@ -13,8 +13,8 @@ the supports are always trimmed.
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, resolve_linksub,
-                   make_feature)
+from .base import (KERNEL_ERRORS, WARNING, GSFeature, GSFeatureError,
+                   GenSurfError, make_feature, resolve_linksub)
 from .registry import register
 from .split import side_value
 
@@ -59,6 +59,13 @@ class SurfaceFillet(GSFeature):
         f2 = s2.Faces[0] if s2.Faces else None
         if f1 is None or f2 is None:
             raise GSFeatureError("both supports must carry a surface")
+        for name, support in (("Support1", s1), ("Support2", s2)):
+            if len(support.Faces) > 1:
+                self.report(obj, GenSurfError(
+                    "first-face-only",
+                    f"only the first of the {len(support.Faces)} faces is "
+                    "filleted: pick the face you want", (name,),
+                    severity=WARNING))
         radius = obj.Radius.getValueAs("mm").Value
         if radius < 1e-9:
             raise GSFeatureError("radius is zero")
@@ -86,7 +93,7 @@ class SurfaceFillet(GSFeature):
                 "no common edge between the trimmed supports")
         try:
             result = shell.makeFillet(radius, shared)
-        except Part.OCCError as err:
+        except KERNEL_ERRORS as err:
             raise GSFeatureError(
                 f"fillet of radius {radius} mm failed — it may be too "
                 f"large for these supports ({err})")

@@ -20,7 +20,7 @@ import math
 
 import Part
 
-from .base import GSFeatureError
+from .base import (GSFeatureError, KERNEL_ERRORS)
 from .sweep_engine import _TOL, sewn
 
 _LOOSE = 5.0 * _TOL  # edges further apart than this do not count as joined
@@ -142,7 +142,7 @@ def _fitted(parts, places):
     # sewing can mix up edges of nearly the same length: fuse instead
     try:
         pieces = parts[0].generalFuse(parts[1:], 2.0 * _TOL)[1]
-    except Part.OCCError:
+    except KERNEL_ERRORS:
         return None
     parts = [[f for shape in found for f in shape.Faces]
              for found in pieces]
@@ -157,7 +157,7 @@ def _cut(face, tool, middle):
     section halfway along the leg."""
     try:
         pieces = face.generalFuse([tool])[1][0]
-    except Part.OCCError:
+    except KERNEL_ERRORS:
         return None
     for piece in (f for shape in pieces for f in shape.Faces):
         if all(piece.distToShape(Part.Vertex(p))[0] < 1e-2
@@ -276,7 +276,7 @@ def _halfway(corner, across=16, along=16):
     surface = Part.BSplineSurface()
     try:
         surface.interpolate(grid)
-    except Part.OCCError:
+    except KERNEL_ERRORS:
         return None
     outer = Part.Face(Part.makePolygon(
         [corner.point + x * (i * half) + y * (j * half)

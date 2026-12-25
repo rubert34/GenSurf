@@ -16,8 +16,8 @@ import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
-                   make_feature,
-                   resolve_linksub, direction_from_ref)
+                   make_feature, resolve_linksub, direction_from_ref,
+                   KERNEL_ERRORS)
 from .registry import register
 
 _TYPES = ("Point-Point", "Point-Direction", "Tangent to curve",
@@ -120,7 +120,7 @@ class Line(GSFeature):
                     ["DirectionRef"], severity=WARNING))
             try:
                 param = edge.Curve.parameter(p1)
-            except Part.OCCError:
+            except KERNEL_ERRORS:
                 raise GSFeatureError(
                     "the picked point does not lie on the curve")
             d = App.Vector(edge.tangentAt(param))
