@@ -18,6 +18,10 @@ current names of the operators.
   the centre of the piece. Split and Trim algorithm version 2: existing
   ones keep their shape until upgraded (right-click, "Upgrade to current
   algorithm").
+- Trim calculated the same cut twice, once for each element. It now cuts
+  once, and Split and Trim no longer search dense surfaces to find the
+  side: on a reported hull, Trim takes about a sixth of the time.
+- Split could give a solid that was inside out (a negative volume).
 - When FreeCAD's geometry kernel failed in one of its two ways, GenSurf
   showed the kernel's raw message and did not try its fallbacks.
 
@@ -26,6 +30,13 @@ current names of the operators.
   its offset, which gives a solid. Split cuts such solids.
 
 ### Changed
+- Loft with rails: the surface keeps only the control points it needs.
+  Taking the others out moves it by 0.0001 mm at most, and every later
+  cut or offset gets faster: a reported hull went from 36,278 control
+  points to 12,840, and cutting its solid skin takes half the time. Loft
+  algorithm version 5: existing Lofts keep their surface until upgraded.
+- Trim says so when an element is a solid, because it gives surfaces;
+  Split cuts a solid and keeps it solid.
 - Split and Trim say how far a cut stops from the border. Trim names the
   element that is not cut through, and points to Split, which cuts only
   one of the two.

@@ -1,19 +1,19 @@
 """Trim — mutual cut of two elements, keeping one side of each, joined
 into a single result.
 
-Each element is cut by the other (see split.py); the kept pieces are
-then sewn via Part.makeShell for surface results (or assembled into wires
-for curve results), falling back to a compound when they do not join
-cleanly.
+The two elements are cut by each other in one operation (see cutting.py);
+the kept pieces are then sewn via Part.makeShell for surface results (or
+assembled into wires for curve results), falling back to a compound when
+they do not join cleanly.
 """
 
 import Part
 
-from .base import (GSFeature, GSFeatureError, GenSurfError,
-                   resolve_linksub, make_feature, KERNEL_ERRORS)
-from .cutting import NotCutThrough
+from .base import (KERNEL_ERRORS, WARNING, GSFeature, GSFeatureError,
+                   GenSurfError, make_feature, resolve_linksub)
+from .cutting import Cut, NotCutThrough
 from .registry import register
-from .split import cutter_shape_for, split_keep
+from .split import cutter_shape_for, kept_pieces, split_keep
 
 
 class Trim(GSFeature):
@@ -83,12 +83,31 @@ class Trim(GSFeature):
         fuzzy = fuzzy.getValueAs("mm").Value if fuzzy else 0.0
         algo = self.algo_version(obj)
 
+        sides = (obj.KeepOtherSide1, obj.KeepOtherSide2)
+        if algo >= 2 and cutter_for_1.isSame(e2) and cutter_for_2.isSame(e1):
+            both = Cut(e1, e2, fuzzy)   # one cut serves both elements
+
+            def keep(index):
+                return kept_pieces(both, index, sides[index])
+        else:   # a datum plane cuts as if it had no end
+            inputs = ((e1, cutter_for_1), (e2, cutter_for_2))
+
+            def keep(index):
+                return split_keep(*inputs[index], sides[index], fuzzy, algo)
+
+        for index, (name, element) in enumerate(
+                (("Element1", e1), ("Element2", e2))):
+            if element.Solids:
+                self.report(obj, GenSurfError(
+                    "solid-trimmed",
+                    f"the {('first', 'second')[index]} element is a "
+                    "solid, and Trim gives surfaces: use Split to cut it "
+                    "and keep a solid", (name,), severity=WARNING))
+
         kept, uncut = [], {}
-        for name, element, cutter, other in (
-                ("Element1", e1, cutter_for_1, obj.KeepOtherSide1),
-                ("Element2", e2, cutter_for_2, obj.KeepOtherSide2)):
+        for index, name in enumerate(("Element1", "Element2")):
             try:
-                kept += split_keep(element, cutter, other, fuzzy, algo)
+                kept += keep(index)
             except NotCutThrough as err:
                 uncut[name] = err.short
         if uncut:

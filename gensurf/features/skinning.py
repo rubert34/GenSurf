@@ -11,10 +11,17 @@ one along them, both proportional to the distances between the points,
 so rows may be unevenly spaced and the surface has about as many control
 points as there are points given. It is bicubic and curvature
 continuous.
+
+lighten() then takes out the knots the shape does not need. Rows are
+added evenly until the surface is close enough everywhere, so most of
+them are not needed, and every later cut or offset has to work through
+them.
 """
 
 import FreeCAD as App
 import Part
+
+from .base import KERNEL_ERRORS
 
 
 def _fractions(rows):
@@ -115,3 +122,60 @@ def skin_curves(curves, along=None):
         data.append(column_weights)
     surface.buildFromPolesMultsKnots(*data)
     return surface, along
+
+
+def lighten(surface, tol):
+    """The surface with as few knots as keep it within tol of itself.
+
+    The bound holds for the whole surface, not only at sample points: it
+    is measured on the control points once both share their knots. The
+    surface stays curvature continuous.
+    """
+    if surface.isURational() or surface.isVRational():
+        return surface
+    step = tol
+    for _try in range(4):
+        light = surface.copy()
+        for way in "UV":
+            _drop_knots(light, way, step)
+        if _change(surface, light) <= tol:
+            return light
+        step /= 4.0   # small changes had added up
+    return surface
+
+
+def _drop_knots(surface, way, tol):
+    """Take out single inner knots, every other one at a time so that the
+    changes stay apart, until none can go."""
+    count = f"Nb{way}Knots"
+    remove = getattr(surface, f"remove{way}Knot")
+    dropped = True
+    while dropped:
+        dropped = False
+        i = getattr(surface, count) - 1
+        while i > 1:
+            before = getattr(surface, count)
+            try:
+                remove(i, 0, tol)
+            except KERNEL_ERRORS:   # this knot is needed
+                pass
+            gone = getattr(surface, count) < before
+            dropped = dropped or gone
+            i -= 2 if gone else 1
+
+
+def _change(dense, light):
+    """The most the two surfaces can differ, at equal parameters."""
+    light = light.copy()
+    for way in "UV":
+        have = getattr(light, f"get{way}Knots")()
+        lost = [k for k in getattr(dense, f"get{way}Knots")()
+                if min(abs(k - h) for h in have) > 1e-12]
+        if lost:
+            getattr(light, f"insert{way}Knots")(
+                lost, [1] * len(lost), 1e-12, False)
+    a, b = dense.getPoles(), light.getPoles()
+    if (len(a), len(a[0])) != (len(b), len(b[0])):
+        return float("inf")
+    return max((p - q).Length
+               for row, other in zip(a, b) for p, q in zip(row, other))

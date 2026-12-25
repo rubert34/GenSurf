@@ -9,7 +9,7 @@ import pytest
 from gensurf.features import (make_offset_surface, make_split,
                               make_surface_fillet, make_trim)
 from gensurf.features.base import GenSurfError
-from gensurf.features.cutting import cut
+from gensurf.features.cutting import Cut
 
 V = App.Vector
 
@@ -169,6 +169,50 @@ def test_trim_names_the_element_that_is_not_cut_through(doc):
     assert _build(split).Faces
 
 
+def test_trim_sheet_by_a_solid(doc):
+    """The solid's lids lie in the sheet and must not decide the side."""
+    sheet = Part.makePlane(30, 30, V(-10, -10, 5))
+    box = Part.makeBox(10, 10, 10)
+    base = Part.makePlane(10, 10)
+    up, down = (base.makeOffsetShape(d, 1e-6, False, False, 0, 0, True)
+                for d in (10, -10))
+    down.translate(V(0, 0, 10))
+    # FreeCAD marks one of the two as inside out
+    assert {up.Orientation, down.Orientation} == {"Forward", "Reversed"}
+    for solid in (box, up, down):
+        cut = Cut(solid, sheet)
+        sides = {round(p.Area): cut.side(p, 1) for p in cut.pieces(1)}
+        assert sorted(sides) == [100, 800]
+        assert sides[100] < 0 < sides[800]   # inside, outside the box
+
+    trim = make_trim(doc)
+    trim.Element1 = (_add(doc, box), [])
+    trim.Element2 = (_add(doc, sheet), [])
+    doc.recompute()
+    assert trim.Shape.Faces
+    assert [i.key for i in trim.Proxy.issues()] == ["solid-trimmed"]
+
+
+def test_trim_cuts_once(doc, monkeypatch):
+    """One cut serves both elements: it is the slow part on dense
+    surfaces."""
+    from gensurf.features import cutting, trim as module
+    made = []
+
+    class Counting(cutting.Cut):
+        def __init__(self, *args):
+            made.append(args)
+            super().__init__(*args)
+
+    monkeypatch.setattr(module, "Cut", Counting)
+    monkeypatch.setattr(cutting, "_closest_normal", None)  # no search
+    trim = make_trim(doc)
+    trim.Element1 = (_add(doc, _hull(True)), [])
+    trim.Element2 = (_add(doc, _sheet()), ["Face1"])
+    assert _build(trim).Faces
+    assert len(made) == 1
+
+
 def test_split_joined_curves(doc):
     corner = Part.Wire([Part.makeLine(V(0, 0, 0), V(6, 0, 0)),
                         Part.makeLine(V(6, 0, 0), V(6, 8, 0)),
@@ -241,7 +285,7 @@ def test_a_cut_that_stops_inside_is_refused():
     shell = Part.makeShell([flat, flat.translated(V(10, 0, 0))])
     short = _wall(4, (-2, 5))
     with pytest.raises(GenSurfError) as info:
-        cut(shell, short)
+        Cut(shell, short).pieces()
     assert info.value.key == "not-cut-through"
 
 
@@ -250,14 +294,14 @@ def test_a_near_miss_says_by_how_much(doc):
     with it can stop just short of the offset's."""
     offset = _hull(True).makeOffsetShape(20, 1e-6)
     with pytest.raises(GenSurfError) as info:
-        cut(offset, _sheet())
+        Cut(offset, _sheet()).pieces()
     assert 1.0 < info.value.short < 3.0
     assert "mm before the border" in str(info.value)
 
     far = _sheet()
     far.translate(V(0, 5000, 0))
     with pytest.raises(GenSurfError) as info:
-        cut(offset, far)
+        Cut(offset, far).pieces()
     assert "do not cross" in str(info.value)
 
 

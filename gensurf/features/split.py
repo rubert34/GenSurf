@@ -23,7 +23,7 @@ import Part
 
 from .base import (GSFeature, GSFeatureError, GenSurfError,
                    resolve_linksub, make_feature, plane_from_link)
-from .cutting import NotCutThrough, cut, side
+from .cutting import Cut, NotCutThrough
 from .registry import register
 
 #: what algorithm 1 could cut; joined faces and edges always failed there
@@ -85,7 +85,7 @@ def _split_keep_v1(element, cutter, keep_other, fuzzy):
     _compound, mapping = element.generalFuse([cutter], max(fuzzy, 1e-6))
     pieces = list(mapping[0]) if mapping and mapping[0] else []
     if len(pieces) < 2:
-        cut(element, cutter, fuzzy)   # refuses it too, and says why
+        Cut(element, cutter, fuzzy).pieces()   # refuses it, says why
         raise NotCutThrough()
 
     start = element.Vertexes[0].Point if element.Vertexes else None
@@ -93,6 +93,25 @@ def _split_keep_v1(element, cutter, keep_other, fuzzy):
     wanted = [p for s, p in scored if (s < 0) == bool(keep_other) and s != 0]
     if not wanted:
         wanted = [max(scored, key=lambda sp: abs(sp[0]))[1]]
+    return wanted
+
+
+def kept_pieces(cut, index, keep_other):
+    """The pieces of one shape of a Cut that lie on the side to keep."""
+    element, cutter = cut.shapes[index], cut.shapes[1 - index]
+    start = element.Vertexes[0].Point if element.Vertexes else None
+    wanted = []
+    for piece in cut.pieces(index):
+        sign = cut.side(piece, index, start)
+        if sign == 0.0:  # a separate part the cutter does not touch
+            sign = side_value(piece, cutter, start)
+        if (sign < 0) == bool(keep_other):
+            wanted.append(piece)
+    if not wanted:
+        raise GenSurfError(
+            "nothing-kept",
+            "every piece lies on the other side of the cutter: switch "
+            "the side to keep")
     return wanted
 
 
@@ -104,22 +123,7 @@ def split_keep(element, cutter, keep_other=False, fuzzy=0.0, algo=2):
     """
     if algo < 2 and element.ShapeType in _SINGLE:
         return _split_keep_v1(element, cutter, keep_other, fuzzy)
-
-    pieces, cuts = cut(element, cutter, fuzzy)
-    start = element.Vertexes[0].Point if element.Vertexes else None
-    scored = []
-    for piece in pieces:
-        sign = side(piece, cutter, cuts, start)
-        if sign == 0.0:  # a separate part the cutter does not touch
-            sign = side_value(piece, cutter, start)
-        scored.append((sign, piece))
-    wanted = [p for s, p in scored if (s < 0) == bool(keep_other)]
-    if not wanted:
-        raise GenSurfError(
-            "nothing-kept",
-            "every piece lies on the other side of the cutter: switch "
-            "the side to keep")
-    return wanted
+    return kept_pieces(Cut(element, cutter, fuzzy), 0, keep_other)
 
 
 class Split(GSFeature):

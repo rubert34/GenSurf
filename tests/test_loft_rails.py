@@ -178,3 +178,53 @@ def test_skin_allows_rows_that_shrink_to_a_point():
     assert face.isValid()
     assert max(face.distToShape(Part.Vertex(p))[0]
                for row in rows for p in row) < 1e-7
+
+
+def test_loft_keeps_only_the_control_points_it_needs(doc):
+    """Rows are added evenly until the surface is close enough; most are
+    not needed, and every later cut would have to work through them."""
+    keel, frames = _hull(doc)
+    now = _loft(doc, frames, [keel])
+    before = _loft(doc, frames, [keel], version=4)
+    for loft in (now, before):
+        loft.Stations, loft.Samples = 40, 80   # far more than it needs
+    assert_recomputes(doc)
+    light = now.Shape.Faces[0].Surface
+    dense = before.Shape.Faces[0].Surface
+
+    def size(surface):
+        return surface.NbUPoles * surface.NbVPoles
+
+    assert size(light) < 0.4 * size(dense), (size(light), size(dense))
+    assert light.UDegree == light.VDegree == 3
+    assert set(light.getUMultiplicities()[1:-1]) <= {1}   # curvature
+    assert set(light.getVMultiplicities()[1:-1]) <= {1}   # continuous
+    u0, u1, v0, v1 = dense.bounds()
+    for i in range(60):
+        for j in range(60):
+            u, v = u0 + (u1 - u0) * i / 59, v0 + (v1 - v0) * j / 59
+            assert (light.value(u, v) - dense.value(u, v)).Length <= 1e-4
+    assert _off(now.Shape, keel, 0.1234, 0.9071) < 1e-2
+
+
+def test_lighten_drops_what_carries_no_shape():
+    from gensurf.features import skinning
+    rows = [[V(x * 10, y * 10, 0.01 * (x * 10) ** 2) for x in range(12)]
+            for y in range(12)]
+    dense, _along = skinning.skin(rows)
+    light = skinning.lighten(dense, 1e-6)
+    assert dense.NbVPoles == 14   # the input is untouched
+    assert light.NbVPoles == 4    # straight in that direction
+    assert skinning._change(dense, light) <= 1e-6
+
+
+def test_lighten_leaves_exact_arcs_alone():
+    from gensurf.features import skinning
+    arc = Part.ArcOfCircle(Part.Circle(V(), V(0, 0, 1), 10), 0, 1).toNurbs()
+    arcs = []
+    for z in range(4):
+        curve = arc.copy()
+        curve.translate(V(0, 0, z * 5))
+        arcs.append(curve)
+    surface, _along = skinning.skin_curves(arcs)
+    assert skinning.lighten(surface, 1e-3) is surface

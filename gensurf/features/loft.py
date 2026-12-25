@@ -39,6 +39,9 @@ instead of points sampled along them (see loft_rails), adds stations
 where the surface would leave a rail, and skins the stations as one
 light B-spline surface (see skinning). Earlier versions use the rail
 curve only where sampling used to refuse the rail.
+
+Algorithm version 5 (new objects) then takes out the rows and columns of
+control points that the shape does not need (skinning.lighten).
 """
 
 import FreeCAD as App
@@ -54,13 +57,15 @@ _MAX_STATIONS = 64
 _MAX_SAMPLES = 200
 _RAIL_TOL = 1e-3   # stations and samples are added until the surface is
 #                    this close to the rails and sections
+_LIGHT_TOL = 1e-4  # the most taking out control points may change it
 _RAIL_WARN = 1e-2  # a larger gap left at _MAX_STATIONS is reported
 
 
 class Loft(GSFeature):
     TYPE_ID = "GenSurf::Loft"
-    ALGO_VERSION = 4  # 2: seam points, directions, exact skin;
-    #                   3: Matching; 4: rails followed on the curve itself
+    ALGO_VERSION = 5  # 2: seam points, directions, exact skin;
+    #                   3: Matching; 4: rails followed on the curve itself;
+    #                   5: no more control points than needed
     CUSTOM_PANEL = "loft"
     REQUIRED_LINKS = ("Sections",)
     INPUT_SLOTS = (
@@ -292,6 +297,8 @@ class Loft(GSFeature):
             surface, _along = skinning.skin(
                 [base for base, _anchors in
                  self._stations(fine_pts, rails, counts)])
+        if self.algo_version(obj) >= 5:
+            surface = skinning.lighten(surface, _LIGHT_TOL)
         return surface.toShape()
 
     @staticmethod
