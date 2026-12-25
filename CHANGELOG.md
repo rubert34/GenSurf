@@ -7,6 +7,10 @@ current names of the operators.
 
 ## [Unreleased]
 
+### Changed
+- This is the last version tested on FreeCAD 1.1. The next one needs
+  FreeCAD 26.3 or newer.
+
 ### Added
 - Surface Fillet runs across joined faces, on either support: it used only
   the first face. Folded and smooth joins both work. Surface Fillet
