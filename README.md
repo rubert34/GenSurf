@@ -6,11 +6,8 @@ parametric core.
 GenSurf brings history-based surface modelling to FreeCAD: construction
 curves first, surfaces on top, everything parametric, everything
 organised in **construction sets** that keep helper geometry apart from
-the surfaces that matter. The way of working is that of
-history-based surfacing as found in tools such as CATIA, Creo, NX and
-SOLIDWORKS. GenSurf is an independent project with its own operators,
-vocabulary and interface; it is not affiliated with or endorsed by any
-of their vendors.
+the surfaces that matter. GenSurf is an independent project with its
+own operators, vocabulary and interface.
 
 ## What's inside
 

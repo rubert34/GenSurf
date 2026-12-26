@@ -2,12 +2,9 @@
 
 Fails when a file of the repository (its path or its text) names a
 commercial CAD product or vendor, or uses a term GenSurf has replaced
-with its own (see docs/glossary.md). Exceptions:
-
-* README.md may name products inside ONE comparative sentence, the one
-  that starts with ``README_MARKER``;
-* gensurf/migrations.py and CHANGELOG.md may use replaced terms: they
-  hold the map from old names to new ones and its history.
+with its own (see docs/glossary.md). One exception:
+gensurf/migrations.py and CHANGELOG.md may use replaced terms, because
+they hold the map from old names to new ones and its history.
 
 The lists are stored ROT13-encoded so that this file passes its own
 check. Decode one with ``codecs.decode(text, "rot13")``.
@@ -19,8 +16,6 @@ import re
 import subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-README_MARKER = "history-based surfacing as found in tools such as"
 
 #: files allowed to use replaced terms (never vendor names)
 TERM_EXCEPTIONS = {"gensurf/migrations.py", "CHANGELOG.md"}
@@ -98,16 +93,6 @@ def _text(path):
     return data.decode("utf-8", errors="replace")
 
 
-def _without_readme_list(text):
-    """README text minus its single comparative sentence."""
-    start = text.find(README_MARKER)
-    if start < 0:
-        return text
-    end = text.find(".", start)
-    end = len(text) if end < 0 else end
-    return text[:start] + text[end:]
-
-
 def _hits(regex, text):
     out = []
     for n, line in enumerate(text.splitlines(), 1):
@@ -122,8 +107,6 @@ def test_no_vendor_names():
         found = _hits(VENDOR_RE, path) + _hits(VENDOR_CASE_RE, path)
         text = _text(path)
         if text is not None:
-            if path == "README.md":
-                text = _without_readme_list(text)
             found += _hits(VENDOR_RE, text) + _hits(VENDOR_CASE_RE, text)
         if found:
             problems[path] = found
@@ -144,11 +127,6 @@ def test_no_replaced_terms():
     assert not problems, problems
 
 
-def test_readme_has_at_most_one_comparative_list():
-    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
-        assert f.read().count(README_MARKER) <= 1
-
-
 def test_lint_catches_what_it_should():
     """Self-check, so a broken pattern cannot pass silently."""
     vendor = _decode(_VENDORS)[0]
@@ -158,6 +136,3 @@ def test_lint_catches_what_it_should():
     term = _decode(_TERMS)[0]
     assert TERM_RE.search(term.title().replace(" ", ""))
     assert TERM_RE.search(term.replace(" ", "_"))
-    assert not _without_readme_list(
-        f"Intro. GenSurf brings {README_MARKER} {vendor}. Next."
-    ).count(vendor)
