@@ -5,9 +5,10 @@ All notable changes to GenSurf. Versions follow the addon version in
 Entries before 0.29 are back-filled from the git history and use the
 current names of the operators.
 
-## [Unreleased]
+## [0.33.0] — 2026-12-27
 
 ### Changed
+- GenSurf now needs FreeCAD 26.3 or newer.
 - Tools named like one of FreeCAD's own now end with "GS", in the menus and
   in the tree: Point, Line, Plane, Circle, Helix, Intersection, Extrude,
   Revolve, Sphere, Loft, Split, Trim, Join, Chamfer, Rotate, Scale and Heal.

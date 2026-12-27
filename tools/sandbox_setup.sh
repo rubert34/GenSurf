@@ -5,6 +5,9 @@
 # Network constraints (as of 2026-07): conda-forge, GitHub *release assets*,
 # Debian, snap and PPAs are blocked; git-over-https to github.com and
 # Ubuntu apt work. Hence: source build against Ubuntu's OCCT 7.6.3.
+#
+# GenSurf needs FreeCAD 26.3 since 0.33.0. This recipe was last run with
+# 1.1.2 and has not been tried with 26.3 yet.
 set -euo pipefail
 
 FREECAD_TAG="${FREECAD_TAG:-1.1.2}"

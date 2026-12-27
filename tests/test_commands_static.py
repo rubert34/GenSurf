@@ -73,7 +73,7 @@ def test_names_shared_with_freecad_carry_the_gs_suffix():
     assert not SHARED_NAMES & set(names)
 
 
-#: the toolbars every FreeCAD 1.1 workbench starts from
+#: the toolbars every FreeCAD workbench starts from
 FREECAD_TOOLBARS = {"File", "Edit", "Clipboard", "Workbench", "Macro",
                     "View", "Individual Views", "Structure", "Help"}
 
