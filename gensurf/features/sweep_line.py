@@ -3,7 +3,7 @@ station along the rail(s) and skinned smoothly (see sweep_engine).
 
 Modes:
   * Between rails — the line spans rail 1 to rail 2; Length 1/2 extend
-    it beyond each rail (outward);
+    it beyond each rail (outward), and start at zero;
   * Rail 2 as middle — the line runs from rail 1 through rail 2 to the
     point symmetric about it;
   * Angle to surface — the line leaves rail 1 at Angle from the
@@ -63,10 +63,26 @@ class SweepLine(GSFeature):
         ("App::PropertyAngle", "Angle", "Sweep",
          "Angle from the reference surface / draft direction", "0 deg"),
         ("App::PropertyDistance", "Length1", "Sweep",
-         "Rule length (forward / beyond rail 1)", "20 mm"),
+         "Rule length (forward / beyond rail 1)", "0 mm"),
         ("App::PropertyDistance", "Length2", "Sweep",
          "Rule length (backward / beyond rail 2)", "0 mm"),
     )
+
+    #: Length 1 of a rule that leaves its rail at an angle, until the user
+    #: sets it. Between two rails it would only make the surface overhang.
+    START_LENGTH = App.Units.Quantity("20 mm")
+
+    def mode_chosen(self, obj):
+        """Another mode was picked in the panel: a rule that leaves the
+        rail at an angle gets a length if it has none, and one between
+        two rails loses that starting length again."""
+        if obj.Length2.Value:
+            return
+        if obj.Mode in ("Angle to surface", "Draft from direction"):
+            if not obj.Length1.Value:
+                obj.Length1 = self.START_LENGTH
+        elif obj.Length1.Value == self.START_LENGTH.Value:
+            obj.Length1 = 0
 
     def _direction(self, obj):
         if obj.Direction:

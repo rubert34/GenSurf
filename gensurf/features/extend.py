@@ -131,7 +131,7 @@ def extend_curve(shape, extremity_point, target, mode="Natural"):
         remove = -target
         if remove >= end_edge.Length - 1e-9:
             raise GSFeatureError(
-                "shrink length exceeds the end edge — use Split for "
+                "shrink length exceeds the end edge — use Split GS for "
                 "larger cuts")
         if at_last_param:
             t = end_edge.getParameterByLength(end_edge.Length - remove)

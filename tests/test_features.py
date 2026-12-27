@@ -3408,6 +3408,35 @@ def test_sweep_ruled_between_rails_and_middle(doc):
     assert math.isclose(sw.Shape.BoundBox.ZMax, 10.0, rel_tol=1e-6)
 
 
+def test_sweep_ruled_between_rails_starts_without_overhang(doc):
+    from gensurf.features import make_sweep_line
+    g1 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="SlG5")
+    g2 = _line_edge(doc, (0, 0, 5), (10, 0, 5), name="SlG6")
+    sw = make_sweep_line(doc)
+    sw.Rail1 = (g1, "")
+    sw.Rail2 = (g2, "")
+    assert_recomputes(doc)
+    assert math.isclose(sw.Shape.Area, 50.0, rel_tol=1e-6)
+    assert abs(sw.Shape.BoundBox.ZMin) < 1e-6
+
+
+def test_sweep_ruled_length_follows_the_chosen_mode(doc):
+    from gensurf.features import make_sweep_line
+    sw = make_sweep_line(doc)
+
+    def choose(mode):
+        sw.Mode = mode
+        sw.Proxy.mode_chosen(sw)
+        return sw.Length1.Value, sw.Length2.Value
+    assert choose("Angle to surface") == (20.0, 0.0)
+    assert choose("Between rails") == (0.0, 0.0)
+    sw.Length1 = "7 mm"  # the user's own lengths are never touched
+    assert choose("Draft from direction") == (7.0, 0.0)
+    assert choose("Between rails") == (7.0, 0.0)
+    sw.Length1, sw.Length2 = "0 mm", "3 mm"
+    assert choose("Angle to surface") == (0.0, 3.0)
+
+
 def test_sweep_ruled_reference_surface_angle(doc):
     from gensurf.features import make_sweep_line
     support = _support_face(doc)  # z=0 plane

@@ -142,6 +142,53 @@ def create_with_command(name):
             f"Cancel left {len(doc.Objects) - before} object(s) behind")
 
 
+def names_unlike_freecad():
+    """No GenSurf tool is named like a tool of FreeCAD's own workbenches,
+    and one that carries the suffix shows it in the tree too."""
+    from gensurf.ui import commands
+
+    def plain(text):
+        return text.replace("&", "").rstrip(".\u2026 ").lower()
+    App.TestEnvironment = True  # no welcome dialog from the BIM workbench
+    for name in Gui.listWorkbenches():
+        if name not in ("NoneWorkbench", "StartWorkbench", "TestWorkbench"):
+            Gui.activateWorkbench(name)
+    Gui.activateWorkbench("GenerativeSurfacesWorkbench")
+    theirs = {}
+    for name in Gui.listCommands():
+        if not name.startswith("GenSurf_"):
+            info = Gui.Command.get(name).getInfo()
+            theirs.setdefault(plain(info["menuText"]), name)
+    shared = {text: theirs[plain(text)]
+              for _n, _type_id, text, _tip in commands._FEATURES
+              if plain(text) in theirs}
+    if len(theirs) < 300 or shared:
+        raise RuntimeError(f"{len(theirs)} FreeCAD names, shared: {shared}")
+    commands._COMMANDS["GenSurf_Loft"].Activated()
+    label = App.ActiveDocument.Objects[-1].Label
+    _active_panel().reject()
+    if not label.startswith("Loft GS"):
+        raise RuntimeError(f"tree label {label!r}")
+    return f"compared with {len(theirs)} names"
+
+
+def sweep_ruled_mode_and_length():
+    """Sweep Ruled panel: the length field follows the chosen mode."""
+    from gensurf.ui import commands
+    commands._COMMANDS["GenSurf_SweepRuled"].Activated()
+    QtWidgets.QApplication.processEvents()
+    panel = _active_panel()
+    combo = panel.form.findChild(QtWidgets.QComboBox)
+    spin = panel.form.findChildren(QtWidgets.QDoubleSpinBox)[-2]
+    seen = []
+    for mode in ("Between rails", "Angle to surface", "Between rails"):
+        combo.setCurrentText(mode)
+        seen.append((panel.obj.Length1.Value, spin.value()))
+    panel.reject()
+    if seen != [(0.0, 0.0), (20.0, 20.0), (0.0, 0.0)]:
+        raise RuntimeError(f"(property, field): {seen}")
+
+
 def edit_existing(obj):
     from gensurf.ui.view_provider import open_feature_dialog
     open_feature_dialog(obj, created=False)
@@ -427,9 +474,11 @@ def run():
         check("construction sets", construction_sets)
         check("loft seams and directions", loft_seams_and_directions)
         check("spline points and tangents", spline_points_and_tangents)
+        check("sweep ruled mode and length", sweep_ruled_mode_and_length)
         for name, _type_id, text, _tip in commands._FEATURES:
             check(f"command {text}",
                   lambda n=name: create_with_command(n))
+        check("names unlike FreeCAD's", names_unlike_freecad)
         App.closeDocument("Smoke")
 
         path = os.path.join(tmp, "legacy.FCStd")

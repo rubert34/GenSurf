@@ -58,6 +58,21 @@ def test_toolbars_are_task_groups_and_place_each_command_once():
     assert all(len(cmds) >= 2 for cmds in groups.values())
 
 
+#: GenSurf tools that share their name with a FreeCAD 26.3 tool (any
+#: workbench); tools/gui_smoke.py compares with the running FreeCAD
+SHARED_NAMES = {
+    "Point", "Line", "Plane", "Circle", "Helix", "Intersection", "Extrude",
+    "Revolve", "Sphere", "Loft", "Split", "Trim", "Join", "Chamfer",
+    "Rotate", "Scale", "Heal"}
+
+
+def test_names_shared_with_freecad_carry_the_gs_suffix():
+    features, _toolbars, _groups = _layout()
+    names = [text for _n, _type_id, text, _tip in features]
+    assert {n[:-3] for n in names if n.endswith(" GS")} == SHARED_NAMES
+    assert not SHARED_NAMES & set(names)
+
+
 #: the toolbars every FreeCAD 1.1 workbench starts from
 FREECAD_TOOLBARS = {"File", "Edit", "Clipboard", "Workbench", "Macro",
                     "View", "Individual Views", "Structure", "Help"}

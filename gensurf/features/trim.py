@@ -101,7 +101,7 @@ class Trim(GSFeature):
                 self.report(obj, GenSurfError(
                     "solid-trimmed",
                     f"the {('first', 'second')[index]} element is a "
-                    "solid, and Trim gives surfaces: use Split to cut it "
+                    "solid, and Trim gives surfaces: use Split GS to cut it "
                     "and keep a solid", (name,), severity=WARNING))
 
         kept, uncut = [], {}

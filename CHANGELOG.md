@@ -5,6 +5,20 @@ All notable changes to GenSurf. Versions follow the addon version in
 Entries before 0.29 are back-filled from the git history and use the
 current names of the operators.
 
+## [Unreleased]
+
+### Changed
+- Tools named like one of FreeCAD's own now end with "GS", in the menus and
+  in the tree: Point, Line, Plane, Circle, Helix, Intersection, Extrude,
+  Revolve, Sphere, Loft, Split, Trim, Join, Chamfer, Rotate, Scale and Heal.
+  Existing files and scripts are not affected.
+
+### Fixed
+- Sweep Ruled between two rails started with a surface 20 mm too wide, past
+  the first rail. It now ends on both rails unless you give it a length; the
+  modes at an angle still start at 20 mm. Existing sweeps keep their length:
+  set Length 1 to 0 to remove the overhang.
+
 ## [0.32.0] — 2026-12-25
 
 ### Changed

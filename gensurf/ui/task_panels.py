@@ -60,6 +60,15 @@ def _norm_slots(proxy):
         yield prop, label, expect, optional, multiple
 
 
+def choose(obj, name, value):
+    """Set an option; a feature with a ``mode_chosen`` hook then adapts
+    the values that depend on its mode."""
+    setattr(obj, name, value)
+    hook = getattr(obj.Proxy, "mode_chosen", None)
+    if name == "Mode" and hook is not None:
+        hook(obj)
+
+
 def make_param_widget(obj, ptype, name, error_cb):
     """One live-editing widget for a feature property, or None."""
 
@@ -129,7 +138,7 @@ def make_param_widget(obj, ptype, name, error_cb):
         combo.addItems(list(values))
         combo.setCurrentText(str(getattr(obj, name)))
         combo.currentTextChanged.connect(
-            commit(lambda v: setattr(obj, name, v)))
+            commit(lambda v: choose(obj, name, v)))
         return combo
 
     if ptype == "App::PropertyVector":
@@ -160,7 +169,7 @@ def make_param_widget(obj, ptype, name, error_cb):
 def build_params_box(obj, skip_names, error_cb):
     """Parameter group box for every non-link property of a feature.
     Shared by the declarative panel and custom (table) panels."""
-    rows = []
+    rows, lengths = [], {}
     for ptype, name, _group, doc, _default in \
             getattr(obj.Proxy, "PROPERTIES", ()):
         if name in skip_names or not hasattr(obj, name):
@@ -170,8 +179,20 @@ def build_params_box(obj, skip_names, error_cb):
         w = make_param_widget(obj, ptype, name, error_cb)
         if w is not None:
             rows.append((name, doc, w))
+            if ptype in _LENGTH_TYPES:
+                lengths[name] = w
     if not rows:
         return None
+
+    def show_lengths(*_):
+        for name, spin in lengths.items():
+            blocked = spin.blockSignals(True)
+            spin.setValue(getattr(obj, name).getValueAs("mm").Value)
+            spin.blockSignals(blocked)
+    if hasattr(obj.Proxy, "mode_chosen"):
+        for name, _doc, w in rows:
+            if name == "Mode":
+                w.currentTextChanged.connect(show_lengths)
     box = QtWidgets.QGroupBox("Parameters")
     form = QtWidgets.QFormLayout(box)
     form.setRowWrapPolicy(QtWidgets.QFormLayout.WrapLongRows)

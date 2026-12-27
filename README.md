@@ -20,10 +20,10 @@ groups that bring related operators together:
   right-click menu of every set): new curves, sketches and surfaces land
   in the active set, marked with a check in the tree; with no active set
   they go to the top level of the document.
-- **Curves** — Point, Line and Plane, plus four groups:
-  - *Curve shapes:* Circle (five definitions, arc limits), Spline
+- **Curves** — Point GS, Line GS and Plane GS, plus four groups:
+  - *Curve shapes:* Circle GS (five definitions, arc limits), Spline
     (point table, per-point tangents from a line, a curve, a face or
-    typed numbers, and tensions), Helix (pitch / revolutions /
+    typed numbers, and tensions), Helix GS (pitch / revolutions /
     height, taper, winding sense), Spine.
   - *Curve fillet & bridge:* Curve Fillet (trimming, choice among the
     possible fillets), Bridge Curve (G0 / G1 / G2 at each end, with
@@ -32,33 +32,36 @@ groups that bring related operators together:
     distance), Offset Curve 3D.
   - *Derive curves:* Extract (several faces or edges at once, each with
     its own propagation, or their complement), Boundary Curves
-    (propagation and limits), Intersection, Projection.
+    (propagation and limits), Intersection GS, Projection.
 - **Surfaces**
-  - *Basic surfaces:* Extrude, Revolve, Sphere, Offset Surface (or the
-    solid between a surface and its offset).
+  - *Basic surfaces:* Extrude GS, Revolve GS, Sphere GS, Offset Surface
+    (or the solid between a surface and its offset).
   - *Surfaces from curves:* four sweeps, one per profile — Sweep Curve
     (1 rail, 2 rails, rail + direction), Sweep Ruled (between rails,
     rail 2 as middle, angle to a surface, draft from a direction), Sweep
     Arc (through 3 rails, 2 rails + radius, around a center rail) and
     Sweep Conic (exact rational conics tangent to 2 surfaces, or through
-    5 rails); Loft (sections and rails, with G1 / G2 supports at the end
+    5 rails); Loft GS (sections and rails, with G1 / G2 supports at the end
     sections and along the rails; seam point and direction per
     section, matched automatically, with a twist warning; sections
     matched by length, by parameter, or at vertices, tangent breaks or
     curvature breaks); Fill (true per-edge G0 / G1 / G2,
     passing points); Blend (G0 / G1 / G2 per side, with tension).
 - **Edit**
-  - *Cut & combine:* Split, Trim, Join (connectivity, manifold and
-    tangency checks), Make Solid (caps planar openings).
+  - *Cut & combine:* Split GS, Trim GS, Join GS (connectivity, manifold
+    and tangency checks), Make Solid (caps planar openings).
   - *Edges & fillets:* Surface Fillet (also across joined faces), Edge
-    Fillet, Chamfer.
+    Fillet, Chamfer GS.
   - Extend: natural continuation of curves and surfaces (the underlying
     mathematics is continued exactly), or tangent or curvature
     extension.
-  - *Transform:* Translate, Rotate, Scale (about a point, plane or
-    line), Symmetry.
-  - Heal: geometry repair, small-edge clean-up, simplification.
+  - *Transform:* Translate, Rotate GS, Scale GS (about a point, plane
+    or line), Symmetry.
+  - Heal GS: geometry repair, small-edge clean-up, simplification.
 - **Inspect** — Curvature Comb.
+
+A tool whose name FreeCAD already uses ends with "GS", for GenSurf: Loft
+GS is not the Loft of FreeCAD's Part workbench.
 
 Every operator has a pick-driven task panel (select inputs in the 3D
 view, set parameters, OK / Apply / Cancel), idles quietly until its

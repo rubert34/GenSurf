@@ -65,6 +65,10 @@ class _SetActive:
             toggle_active_set(target)
 
 
+#: ends the name of every tool that FreeCAD has a namesake of
+NAME_SUFFIX = " GS"
+
+
 class _FeatureCommand:
     def __init__(self, type_id, menu_text, tooltip, icon):
         self.type_id = type_id
@@ -95,6 +99,8 @@ class _FeatureCommand:
         # (which removes the freshly created feature in one step)
         doc.openTransaction(self.menu_text)
         obj = factory(self.type_id)(doc)
+        if self.menu_text.endswith(NAME_SUFFIX):
+            obj.Label = self.menu_text  # also told apart in the tree
         self._prefill_from_selection(obj)
         doc.recompute()
         open_feature_dialog(obj, created=True)
@@ -232,20 +238,21 @@ class _ReloadWorkbench:
 
 
 #: (command name, type identifier, menu text, tooltip); the icon is
-#: resources/icons/<command name>.svg
+#: resources/icons/<command name>.svg. A tool named like one of FreeCAD's
+#: own (its Part workbench has a Loft too) carries NAME_SUFFIX.
 _FEATURES = (
     # -- curves
-    ("GenSurf_Point", "GenSurf::Point", "Point",
+    ("GenSurf_Point", "GenSurf::Point", "Point GS",
      "Point: coordinates, on curve/plane/surface, center, between"),
-    ("GenSurf_Line", "GenSurf::Line", "Line",
+    ("GenSurf_Line", "GenSurf::Line", "Line GS",
      "Line: point-point, point-direction, tangent, surface normal"),
-    ("GenSurf_Plane", "GenSurf::DatumPlane", "Plane",
+    ("GenSurf_Plane", "GenSurf::DatumPlane", "Plane GS",
      "Offset datum plane from a planar support"),
-    ("GenSurf_Circle", "GenSurf::Circle", "Circle",
+    ("GenSurf_Circle", "GenSurf::Circle", "Circle GS",
      "Circle or arc: center/radius, points, axis definitions"),
     ("GenSurf_Spline", "GenSurf::Spline", "Spline",
      "Spline through ordered points with optional tangents"),
-    ("GenSurf_Helix", "GenSurf::Helix", "Helix",
+    ("GenSurf_Helix", "GenSurf::Helix", "Helix GS",
      "Helix around an axis from a starting point"),
     ("GenSurf_Spine", "GenSurf::SpineCurve", "Spine",
      "Curve crossing ordered section planes at right angles"),
@@ -262,16 +269,16 @@ _FEATURES = (
      "Extract faces or edges, each with its own propagation"),
     ("GenSurf_BoundaryCurves", "GenSurf::BoundaryCurves", "Boundary Curves",
      "Free boundary of a surface, with propagation and limits"),
-    ("GenSurf_Intersection", "GenSurf::Intersection", "Intersection",
+    ("GenSurf_Intersection", "GenSurf::Intersection", "Intersection GS",
      "Intersect two elements: points, curves or surface pieces"),
     ("GenSurf_Projection", "GenSurf::ProjectedCurve", "Projection",
      "Project a curve onto a support surface"),
     # -- surfaces
-    ("GenSurf_Extrude", "GenSurf::ExtrudedSurface", "Extrude",
+    ("GenSurf_Extrude", "GenSurf::ExtrudedSurface", "Extrude GS",
      "Extrude a profile into a surface"),
-    ("GenSurf_Revolve", "GenSurf::RevolvedSurface", "Revolve",
+    ("GenSurf_Revolve", "GenSurf::RevolvedSurface", "Revolve GS",
      "Revolve a profile around an axis into a surface"),
-    ("GenSurf_Sphere", "GenSurf::Sphere", "Sphere",
+    ("GenSurf_Sphere", "GenSurf::Sphere", "Sphere GS",
      "Spherical surface, whole or bounded by latitude/longitude angles"),
     ("GenSurf_Offset", "GenSurf::OffsetSurface", "Offset Surface",
      "Offset a surface along its normals"),
@@ -286,18 +293,18 @@ _FEATURES = (
      "around a center rail"),
     ("GenSurf_SweepConic", "GenSurf::SweepConic", "Sweep Conic",
      "Conic sweep: tangent to two surfaces, or through five rails"),
-    ("GenSurf_Loft", "GenSurf::Loft", "Loft",
+    ("GenSurf_Loft", "GenSurf::Loft", "Loft GS",
      "Surface through ordered sections, optionally following rails"),
     ("GenSurf_Fill", "GenSurf::Fill", "Fill",
      "N-sided patch bounded by a closed loop of curves"),
     ("GenSurf_Blend", "GenSurf::BlendSurface", "Blend",
      "Surface between two curves with G0/G1/G2 continuity"),
     # -- edit
-    ("GenSurf_Split", "GenSurf::Split", "Split",
+    ("GenSurf_Split", "GenSurf::Split", "Split GS",
      "Split an element by a cutter, keeping one side"),
-    ("GenSurf_Trim", "GenSurf::Trim", "Trim",
+    ("GenSurf_Trim", "GenSurf::Trim", "Trim GS",
      "Mutually trim two elements into one"),
-    ("GenSurf_Join", "GenSurf::Join", "Join",
+    ("GenSurf_Join", "GenSurf::Join", "Join GS",
      "Assemble surfaces or curves into one element"),
     ("GenSurf_MakeSolid", "GenSurf::MakeSolid", "Make Solid",
      "Turn a closed set of surfaces into a solid"),
@@ -305,19 +312,19 @@ _FEATURES = (
      "Rolling-ball fillet between two support surfaces"),
     ("GenSurf_EdgeFillet", "GenSurf::EdgeFillet", "Edge Fillet",
      "Round edges of a surface at a constant radius"),
-    ("GenSurf_Chamfer", "GenSurf::Chamfer", "Chamfer",
+    ("GenSurf_Chamfer", "GenSurf::Chamfer", "Chamfer GS",
      "Bevel edges of a surface"),
     ("GenSurf_Extend", "GenSurf::Extend", "Extend",
      "Naturally extrapolate a curve or surface past a picked extremity"),
     ("GenSurf_Translate", "GenSurf::Translate", "Translate",
      "Translated copy along a picked direction"),
-    ("GenSurf_Rotate", "GenSurf::Rotate", "Rotate",
+    ("GenSurf_Rotate", "GenSurf::Rotate", "Rotate GS",
      "Rotated copy around a picked axis"),
-    ("GenSurf_Scale", "GenSurf::Scale", "Scale",
+    ("GenSurf_Scale", "GenSurf::Scale", "Scale GS",
      "Scaled copy about a point, plane or line reference"),
     ("GenSurf_Symmetry", "GenSurf::Symmetry", "Symmetry",
      "Mirror an element about a point, line or plane"),
-    ("GenSurf_Heal", "GenSurf::Heal", "Heal",
+    ("GenSurf_Heal", "GenSurf::Heal", "Heal GS",
      "Repair surfaces: geometry fixes, small edges, simplification"),
     # -- inspect
     ("GenSurf_CurvatureComb", "GenSurf::CurvatureComb", "Curvature Comb",
@@ -359,7 +366,7 @@ class _CommandGroup:
 # fly-out groups, by what the user wants to do
 _GROUPS = {
     "GenSurf_Group_CurveShapes": _CommandGroup(
-        "Curve shapes", "Circle, Spline, Helix and Spine",
+        "Curve shapes", "Circle GS, Spline, Helix GS and Spine",
         ["GenSurf_Circle", "GenSurf_Spline", "GenSurf_Helix",
          "GenSurf_Spine"]),
     "GenSurf_Group_CurveFilletBridge": _CommandGroup(
@@ -370,28 +377,29 @@ _GROUPS = {
         ["GenSurf_OffsetCurveOnSurface", "GenSurf_OffsetCurve3D"]),
     "GenSurf_Group_DeriveCurves": _CommandGroup(
         "Derive curves",
-        "Extract, Boundary Curves, Intersection and Projection",
+        "Extract, Boundary Curves, Intersection GS and Projection",
         ["GenSurf_Extract", "GenSurf_BoundaryCurves",
          "GenSurf_Intersection", "GenSurf_Projection"]),
     "GenSurf_Group_BasicSurfaces": _CommandGroup(
-        "Basic surfaces", "Extrude, Revolve, Sphere and Offset Surface",
+        "Basic surfaces",
+        "Extrude GS, Revolve GS, Sphere GS and Offset Surface",
         ["GenSurf_Extrude", "GenSurf_Revolve", "GenSurf_Sphere",
          "GenSurf_Offset"]),
     "GenSurf_Group_SurfacesFromCurves": _CommandGroup(
-        "Surfaces from curves", "Sweeps, Loft, Fill and Blend",
+        "Surfaces from curves", "Sweeps, Loft GS, Fill and Blend",
         ["GenSurf_SweepCurve", "GenSurf_SweepRuled", "GenSurf_SweepArc",
          "GenSurf_SweepConic", "GenSurf_Loft", "GenSurf_Fill",
          "GenSurf_Blend"]),
     "GenSurf_Group_CutCombine": _CommandGroup(
-        "Cut & combine", "Split, Trim, Join and Make Solid",
+        "Cut & combine", "Split GS, Trim GS, Join GS and Make Solid",
         ["GenSurf_Split", "GenSurf_Trim", "GenSurf_Join",
          "GenSurf_MakeSolid"]),
     "GenSurf_Group_EdgesFillets": _CommandGroup(
-        "Edges & fillets", "Surface Fillet, Edge Fillet and Chamfer",
+        "Edges & fillets", "Surface Fillet, Edge Fillet and Chamfer GS",
         ["GenSurf_SurfaceFillet", "GenSurf_EdgeFillet",
          "GenSurf_Chamfer"]),
     "GenSurf_Group_Transform": _CommandGroup(
-        "Transform", "Translate, Rotate, Scale and Symmetry",
+        "Transform", "Translate, Rotate GS, Scale GS and Symmetry",
         ["GenSurf_Translate", "GenSurf_Rotate", "GenSurf_Scale",
          "GenSurf_Symmetry"]),
 }

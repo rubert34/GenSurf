@@ -121,6 +121,7 @@ def _ruled(doc, rails):
     from gensurf.features import make_sweep_line
     sweep = make_sweep_line(doc)
     sweep.Mode = "Between rails"
+    sweep.Length1 = 20  # in version 1, only the overhang shows the crossing
     return sweep, 2
 
 
