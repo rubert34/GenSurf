@@ -14,7 +14,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ICONS = os.path.join(ROOT, "resources", "icons")
 
 
-def _layout():
+def _constants():
+    """{name: value, as source} of what commands.py defines."""
     path = os.path.join(ROOT, "gensurf", "ui", "commands.py")
     with open(path, encoding="utf-8") as f:
         tree = ast.parse(f.read())
@@ -23,6 +24,11 @@ def _layout():
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and \
                 isinstance(node.targets[0], ast.Name):
             values[node.targets[0].id] = node.value
+    return values
+
+
+def _layout():
+    values = _constants()
     features = ast.literal_eval(values["_FEATURES"])
     toolbars = ast.literal_eval(values["TOOLBARS"])
     groups = {}
@@ -33,10 +39,12 @@ def _layout():
 
 def test_every_operator_has_one_command_with_an_icon():
     features, _toolbars, _groups = _layout()
+    companions = ast.literal_eval(_constants()["_COMPANIONS"])
     type_ids = [type_id for _n, type_id, _t, _tip in features]
+    type_ids += [type_id for _n, type_id in companions]
     assert sorted(type_ids) == sorted(FEATURES), \
         set(type_ids) ^ set(FEATURES)
-    for name, *_rest in features:
+    for name, *_rest in features + companions:
         assert os.path.isfile(os.path.join(ICONS, f"{name}.svg")), name
     for name in ("GenSurf_ConstructionSet", "GenSurf_SetActive",
                  "GenSurf_DevReload", "GenSurf_Workbench"):
@@ -91,7 +99,8 @@ def test_toolbar_titles_cannot_merge_with_freecad_toolbars():
 
 def test_no_unused_icons():
     features, _toolbars, _groups = _layout()
-    used = {f"{name}.svg" for name, *_r in features} | {
+    companions = ast.literal_eval(_constants()["_COMPANIONS"])
+    used = {f"{name}.svg" for name, *_r in features + companions} | {
         "GenSurf_ConstructionSet.svg", "GenSurf_SetActive.svg",
         "GenSurf_DevReload.svg", "GenSurf_Workbench.svg"}
     assert set(os.listdir(ICONS)) - used == set()

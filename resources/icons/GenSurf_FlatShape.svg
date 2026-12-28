@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="bV" x1="0" y1="0" x2="0" y2="1">
+ <stop offset="0" stop-color="#71b2f8"/><stop offset="1" stop-color="#16437e"/></linearGradient>
+<linearGradient id="bV2" x1="0" y1="0" x2="0" y2="1">
+ <stop offset="0" stop-color="#a8cef8"/><stop offset="1" stop-color="#2f6bb8"/></linearGradient>
+<linearGradient id="bD" x1="0" y1="0" x2="1" y2="1">
+ <stop offset="0" stop-color="#71b2f8"/><stop offset="1" stop-color="#16437e"/></linearGradient>
+<linearGradient id="gV" x1="0" y1="0" x2="0" y2="1">
+ <stop offset="0" stop-color="#fce94f"/><stop offset="1" stop-color="#e08e00"/></linearGradient>
+<linearGradient id="gnV" x1="0" y1="0" x2="0" y2="1">
+ <stop offset="0" stop-color="#8ae234"/><stop offset="1" stop-color="#4e9a06"/></linearGradient>
+<linearGradient id="oV" x1="0" y1="0" x2="0" y2="1">
+ <stop offset="0" stop-color="#fcaf3e"/><stop offset="1" stop-color="#ce5c00"/></linearGradient>
+<radialGradient id="sph" cx="0.35" cy="0.3" r="0.9">
+ <stop offset="0" stop-color="#cfe6ff"/><stop offset="0.55" stop-color="#5b9de0"/>
+ <stop offset="1" stop-color="#123a70"/></radialGradient>
+<radialGradient id="gsph" cx="0.35" cy="0.3" r="0.9">
+ <stop offset="0" stop-color="#faff2b"/><stop offset="1" stop-color="#e08e00"/></radialGradient>
+</defs>
+<path d="M4 20 Q 32 8 60 18 L 56 48 Q 32 40 8 50 Z" fill="url(#bV)" stroke="#0a1c38" stroke-width="2.4" stroke-linejoin="round" /><path d="M16 19 L 18 44 M 28 17 L 28 42 M 40 17 L 38 42 M 51 19 L 48 44" fill="none" stroke="#c3ddfa" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="5 4"/>
+</svg>

@@ -20,6 +20,7 @@ import traceback
 
 import FreeCAD as App
 import FreeCADGui as Gui
+import Part
 from PySide import QtCore, QtWidgets
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -187,6 +188,65 @@ def sweep_ruled_mode_and_length():
     panel.reject()
     if seen != [(0.0, 0.0), (20.0, 20.0), (0.0, 0.0)]:
         raise RuntimeError(f"(property, field): {seen}")
+
+
+def developable_panel():
+    """Developable Surface: end buttons, flat shape on and off, lines on
+    the surface, Cancel; the flat shape opens the same panel."""
+    from pivy import coin  # noqa: F401 — the 3D view needs it loaded
+    from gensurf.features.flat_shape import flat_shape_of
+    from gensurf.ui import commands
+    doc = App.ActiveDocument
+    rails = []
+    for name, points in (
+            ("SmokeSheer", [(0, 0, 90), (200, 85, 67), (480, 74, 70)]),
+            ("SmokeChine", [(25, 0, 25), (200, 56, 11), (475, 53, 14)])):
+        curve = Part.BSplineCurve()
+        curve.interpolate([App.Vector(*p) for p in points])
+        rail = doc.addObject("Part::Feature", name)
+        rail.Shape = curve.toShape()
+        rails.append(rail)
+    doc.recompute()
+    before = len(doc.Objects)
+    Gui.Selection.clearSelection()
+    for rail in rails:
+        Gui.Selection.addSelection(rail, "Edge1")
+    scene = Gui.ActiveDocument.ActiveView.getSceneGraph()
+    nodes = scene.getNumChildren()
+    commands._COMMANDS["GenSurf_Developable"].Activated()
+    panel = _active_panel()
+    obj = panel.obj
+    QtWidgets.QApplication.processEvents()
+    if panel.verdict.text() != "Flattens exactly" or \
+            scene.getNumChildren() != nodes + 1 or \
+            not panel.lines.lines.getNumChildren():
+        raise RuntimeError(f"{panel.verdict.text()!r}, no lines drawn")
+    whole = obj.Shape.Area
+    for button in panel.form.findChildren(QtWidgets.QPushButton):
+        if button.text() == "Stop":
+            button.click()
+    if (obj.Start, obj.End) != ("Stop", "Stop") or \
+            not obj.Shape.Area < whole or \
+            "not used" not in panel.details.text():
+        raise RuntimeError(f"Stop: {panel.details.text()!r}")
+    panel.flat.setChecked(False)
+    if flat_shape_of(obj) is not None:
+        raise RuntimeError("the flat shape is still there")
+    panel.flat.setChecked(True)
+    flat = flat_shape_of(obj)
+    if flat is None or flat.Shape.isNull():
+        raise RuntimeError("no flat shape")
+    panel.accept()
+    if scene.getNumChildren() != nodes:
+        raise RuntimeError("the lines stay after OK")
+    flat.ViewObject.Proxy.doubleClicked(flat.ViewObject)
+    if _active_panel().obj is not obj:
+        raise RuntimeError("the flat shape opens another panel")
+    _active_panel().reject()
+    doc.undo()
+    if len(doc.Objects) != before:
+        raise RuntimeError("undo left something behind")
+    return "exact, stop, flat shape on and off, lines, double-click, undo"
 
 
 def edit_existing(obj):
@@ -475,6 +535,7 @@ def run():
         check("loft seams and directions", loft_seams_and_directions)
         check("spline points and tangents", spline_points_and_tangents)
         check("sweep ruled mode and length", sweep_ruled_mode_and_length)
+        check("developable surface", developable_panel)
         for name, _type_id, text, _tip in commands._FEATURES:
             check(f"command {text}",
                   lambda n=name: create_with_command(n))

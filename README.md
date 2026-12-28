@@ -46,7 +46,9 @@ groups that bring related operators together:
     section, matched automatically, with a twist warning; sections
     matched by length, by parameter, or at vertices, tangent breaks or
     curvature breaks); Fill (true per-edge G0 / G1 / G2,
-    passing points); Blend (G0 / G1 / G2 per side, with tension).
+    passing points); Blend (G0 / G1 / G2 per side, with tension);
+    Developable Surface (the panel between two rails that can be cut from
+    a flat sheet, with its flat shape and bending lines).
 - **Edit**
   - *Cut & combine:* Split GS, Trim GS, Join GS (connectivity, manifold
     and tangency checks), Make Solid (caps planar openings).
@@ -68,6 +70,18 @@ view, set parameters, OK / Apply / Cancel), idles quietly until its
 inputs are complete, and recomputes parametrically when upstream
 geometry changes. The terms GenSurf uses are defined in
 [docs/glossary.md](docs/glossary.md).
+
+### Panels cut from a flat sheet
+
+For hulls in plywood or metal, ducts, transitions and card models: pick
+two rails and Developable Surface finds the straight lines along which a
+sheet can bend from one to the other without stretching. It adds fans
+where one rail runs on alone, cones at corners, and says in plain words
+whether the panel flattens exactly or by how much it twists. The flat
+shape is an object of its own: it follows every change and is ready to
+export and cut. It has no allowance for the thickness of the sheet.
+
+![A hull side and its flat shape](docs/images/gensurf-developable.png)
 
 ## Screenshots
 

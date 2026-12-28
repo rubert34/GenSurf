@@ -77,6 +77,8 @@ TYPE_RENAMES = {
 _RAILS = {f"Guide{i}": f"Rail{i}" for i in range(1, 6)}
 
 PROPERTY_RENAMES = {
+    # as in the version that was shared on the forum before 0.34
+    "GenSurf::Developable": {"Curve1": "Rail1", "Curve2": "Rail2"},
     "GenSurf::Loft": {
         "Guides": "Rails",
         "GuideSupports": "RailSupports",

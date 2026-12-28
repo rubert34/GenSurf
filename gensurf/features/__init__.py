@@ -47,6 +47,8 @@ from . import sweep_conic  # noqa: F401
 from . import make_solid  # noqa: F401
 from . import heal  # noqa: F401
 from . import curvature_comb  # noqa: F401
+from . import flat_shape  # noqa: F401
+from . import developable  # noqa: F401
 
 from .datum_plane import make_datum_plane  # noqa: F401
 from .projected_curve import make_projected_curve  # noqa: F401
@@ -88,6 +90,8 @@ from .sweep_conic import make_sweep_conic  # noqa: F401
 from .make_solid import make_make_solid  # noqa: F401
 from .heal import make_heal  # noqa: F401
 from .curvature_comb import make_curvature_comb  # noqa: F401
+from .flat_shape import make_flat_shape  # noqa: F401
+from .developable import make_developable  # noqa: F401
 
 from gensurf import migrations as _migrations  # noqa: E402
 

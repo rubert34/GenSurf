@@ -263,6 +263,21 @@ ICONS["Blend"] = (
     f'<path d="M26 4 Q 48 16 38 44" fill="none" stroke="{HILITE}" stroke-width="2"/>'
 )
 
+ICONS["Developable"] = (
+    surf("M3 34 Q 14 6 34 6 Q 52 6 61 16 L 61 38 Q 50 28 36 30 "
+         "Q 18 34 14 58 Z") +
+    bcurve("M12 20 L 20 42 M 23 10 L 29 32 M 37 7 L 40 30 M 50 9 L 51 31",
+           w=2.6, color=HILITE) +
+    rcurve("M3 34 Q 14 6 34 6 Q 52 6 61 16", w=4) +
+    rcurve("M14 58 Q 18 34 36 30 Q 50 28 61 38", w=4)
+)
+
+ICONS["FlatShape"] = (
+    surf("M4 20 Q 32 8 60 18 L 56 48 Q 32 40 8 50 Z") +
+    bcurve("M16 19 L 18 44 M 28 17 L 28 42 M 40 17 L 38 42 M 51 19 L 48 44",
+           w=2.6, color=HILITE, dash="5 4")
+)
+
 ICONS["SweepCurve"] = (
     surf("M2 60 Q 26 54 34 32 Q 40 16 62 12 L 62 26 Q 46 28 44 40 Q 36 62 2 60 Z") +
     f'<path d="M2 60 Q 26 54 34 32 Q 40 16 62 12" fill="none" stroke="{HILITE}" stroke-width="2"/>' +

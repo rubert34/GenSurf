@@ -1,0 +1,149 @@
+"""Developable Surface — the panel between two rails that can be cut from
+a flat sheet (plywood, metal, card) and bent into place without
+stretching.
+
+Pick two rails: their directions, the pairing of their points and the
+fans are found automatically (see developable_engine). Where one rail has
+nothing left to pair with, Start and End offer:
+  * Fan — the rest is covered from one point, so both rails are used from
+    end to end;
+  * Stop — the surface ends at the last ruling of its own, which leaves
+    part of a rail unused.
+
+Twist and Stretch tell how well the result flattens: 0 when it does so
+exactly. Where no such panel fits the two rails the nearest one is built,
+with a warning saying where and how much it twists.
+
+``flat_shape.make_flat_shape`` adds the unrolled panel.
+
+Not implemented: rulings imposed by the user, more than two rails, a
+change of the rails that would make them developable.
+"""
+
+import math
+
+from .base import GSFeature, GenSurfError, INFO, WARNING, make_feature
+from .developable_engine import FAN, STOP, panel
+from .flat_shape import Unrolled
+from .registry import register
+from .sweep_common import rail_wire
+
+#: degrees of twist: below the first the panel is exact, above the second
+#: a warning says that it does not flatten
+EXACT, WARN = 0.02, 0.5
+
+
+class Developable(GSFeature):
+    TYPE_ID = "GenSurf::Developable"
+    CUSTOM_PANEL = "developable"
+    REQUIRED_LINKS = ("Rail1", "Rail2")
+    INPUT_SLOTS = (
+        ("Rail1", "Rail 1", ("Edge", "Wire"), False),
+        ("Rail2", "Rail 2", ("Edge", "Wire"), False),
+    )
+    ENUMS = {"Start": (FAN, STOP), "End": (FAN, STOP)}
+    #: options shown as buttons side by side
+    SEGMENTED = ("Start", "End")
+    #: results, read-only and not offered in the panel
+    RESULTS = ("Twist", "Stretch")
+    PROPERTIES = (
+        ("App::PropertyLinkSub", "Rail1", "Developable",
+         "First edge of the panel", None),
+        ("App::PropertyLinkSub", "Rail2", "Developable",
+         "Second edge of the panel", None),
+        ("App::PropertyEnumeration", "Start", "Developable",
+         "Where one rail starts before the other: Fan covers it from one "
+         "point, Stop leaves it uncovered", None),
+        ("App::PropertyEnumeration", "End", "Developable",
+         "Where one rail ends after the other: Fan covers it from one "
+         "point, Stop leaves it uncovered", None),
+        ("App::PropertyInteger", "BendLines", "Developable",
+         "Bending lines drawn on the flat shape (0 = the bare outline)",
+         20),
+        ("App::PropertyAngle", "Twist", "Result",
+         "Largest twist of a ruling: 0 when the panel flattens exactly",
+         "0 deg"),
+        ("App::PropertyFloat", "Stretch", "Result",
+         "How much the sheet would have to stretch, in percent", 0.0),
+    )
+
+    _panel = _flat = None
+
+    def ensure_properties(self, obj, restored=False):
+        super().ensure_properties(obj, restored)
+        for name in self.RESULTS:
+            obj.setEditorMode(name, 1)
+
+    def solve(self, obj):
+        self._panel = self._flat = None
+        self._panel = panel(rail_wire(obj.Rail1, "rail 1"),
+                            rail_wire(obj.Rail2, "rail 2"),
+                            obj.Start, obj.End)
+        self._flat = Unrolled(self._panel)
+        return self._panel
+
+    def panel(self, obj):
+        """The solved panel (worked out again after a file is opened)."""
+        return self._panel or self.solve(obj)
+
+    def unrolled(self, obj):
+        self.panel(obj)
+        return self._flat
+
+    def build(self, obj):
+        found = self.solve(obj)
+        twist = math.degrees(found.twist)
+        obj.Twist = f"{twist:.6f} deg"
+        obj.Stretch = 100.0 * self._flat.stretch if twist > EXACT else 0.0
+        if twist > WARN:
+            p = found.twist_at
+            self.report(obj, GenSurfError(
+                "not-developable",
+                f"no exact panel fits these rails: this one twists by up to "
+                f"{twist:.1f}° near ({p.x:.4g}, {p.y:.4g}, {p.z:.4g}), so "
+                f"the sheet would stretch by {_percent(obj.Stretch)}",
+                ["Rail1", "Rail2"], severity=WARNING))
+        if found.folds:
+            self.report(obj, GenSurfError(
+                "panel-folds",
+                f"the panel folds along {len(found.folds)} line(s), by up "
+                f"to {math.degrees(max(f[0] for f in found.folds)):.0f}°",
+                severity=INFO))
+        return found.shape(found.tolerance)
+
+    def verdict(self, obj):
+        """(does it flatten?, details) for the panel."""
+        found, flat = self._panel, self._flat
+        if found is None or obj.Shape.isNull():
+            return "", ""
+        twist = obj.Twist.Value
+        if twist <= EXACT:
+            head = "Flattens exactly"
+        elif twist <= WARN:
+            head = "Flattens almost exactly"
+        else:
+            head = "Does not flatten exactly"
+        lines = [f"Twist {twist:.2f}°" if twist > EXACT else "Twist 0°"]
+        if twist > EXACT:
+            lines[0] += f", stretch {_percent(obj.Stretch)}"
+        if found.folds:
+            count = len(found.folds)
+            lines.append(f"{count} fold{'s' if count > 1 else ''}")
+        lines.append("Flat size {:.0f} × {:.0f} mm".format(*flat.size())
+                     if max(flat.size()) >= 100.0 else
+                     "Flat size {:.1f} × {:.1f} mm".format(*flat.size()))
+        for name, length in zip(("Rail 1", "Rail 2"), found.unused()):
+            if length > 1e-3:
+                lines.append(f"{name}: {length:.4g} mm not used")
+        return head, "\n".join(lines)
+
+
+def _percent(stretch):
+    return f"about {stretch:.2g} %" if stretch >= 0.01 else "under 0.01 %"
+
+
+def make_developable(doc, name="DevelopableSurface"):
+    return make_feature(doc, Developable, name)
+
+
+register(Developable, make_developable)

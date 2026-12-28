@@ -5,6 +5,24 @@ All notable changes to GenSurf. Versions follow the addon version in
 Entries before 0.29 are back-filled from the git history and use the
 current names of the operators.
 
+## [0.34.0] — 2026-12-28
+
+### Added
+- **Developable Surface** (Surfaces from curves): the panel between two
+  rails that can be cut from a flat sheet, such as plywood, metal or card,
+  and bent into place without stretching. Asked for on the forum.
+  - Pick two rails, open or closed, smooth or with corners; directions and
+    pairing are found automatically. A square to a circle, for example,
+    gives flat triangles and corner cones.
+  - Start and End: *Fan* uses both rails from end to end, *Stop* leaves
+    out what only one rail reaches.
+  - The panel says whether the surface flattens exactly, or by how much it
+    twists and roughly how much the sheet would stretch. While it is open
+    the bending lines are drawn on the surface, the twisting ones in red.
+- **Flat Shape**: the unrolled panel with its bending lines (Bend Lines
+  sets how many, 0 for the bare outline), made by the same tool. It follows
+  every change and stays where you move it.
+
 ## [0.33.0] — 2026-12-27
 
 ### Changed

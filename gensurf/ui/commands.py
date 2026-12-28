@@ -203,6 +203,9 @@ class _ReloadWorkbench:
         "gensurf.features.sweep_conic",
         "gensurf.features.make_solid",
         "gensurf.features.heal",
+        "gensurf.features.developable_engine",
+        "gensurf.features.flat_shape",
+        "gensurf.features.developable",
         "gensurf.features.curvature_comb",
         "gensurf.features",
         "gensurf.ui.view_provider",
@@ -210,6 +213,7 @@ class _ReloadWorkbench:
         "gensurf.ui.loft_panel",
         "gensurf.ui.extract_panel",
         "gensurf.ui.spline_panel",
+        "gensurf.ui.developable_panel",
         "gensurf.ui.selection_manager",
     )
 
@@ -299,6 +303,9 @@ _FEATURES = (
      "N-sided patch bounded by a closed loop of curves"),
     ("GenSurf_Blend", "GenSurf::BlendSurface", "Blend",
      "Surface between two curves with G0/G1/G2 continuity"),
+    ("GenSurf_Developable", "GenSurf::Developable", "Developable Surface",
+     "Panel between two rails that can be cut from a flat sheet, with its "
+     "flat shape"),
     # -- edit
     ("GenSurf_Split", "GenSurf::Split", "Split GS",
      "Split an element by a cutter, keeping one side"),
@@ -330,6 +337,9 @@ _FEATURES = (
     ("GenSurf_CurvatureComb", "GenSurf::CurvatureComb", "Curvature Comb",
      "Curvature comb (porcupine) analysis of a curve"),
 )
+
+#: objects that a tool makes besides its own: (icon name, type identifier)
+_COMPANIONS = (("GenSurf_FlatShape", "GenSurf::FlatShape"),)
 
 _COMMANDS = {
     "GenSurf_ConstructionSet": _InsertConstructionSet(),
@@ -386,10 +396,11 @@ _GROUPS = {
         ["GenSurf_Extrude", "GenSurf_Revolve", "GenSurf_Sphere",
          "GenSurf_Offset"]),
     "GenSurf_Group_SurfacesFromCurves": _CommandGroup(
-        "Surfaces from curves", "Sweeps, Loft GS, Fill and Blend",
+        "Surfaces from curves",
+        "Sweeps, Loft GS, Fill, Blend and Developable Surface",
         ["GenSurf_SweepCurve", "GenSurf_SweepRuled", "GenSurf_SweepArc",
          "GenSurf_SweepConic", "GenSurf_Loft", "GenSurf_Fill",
-         "GenSurf_Blend"]),
+         "GenSurf_Blend", "GenSurf_Developable"]),
     "GenSurf_Group_CutCombine": _CommandGroup(
         "Cut & combine", "Split GS, Trim GS, Join GS and Make Solid",
         ["GenSurf_Split", "GenSurf_Trim", "GenSurf_Join",

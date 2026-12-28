@@ -17,8 +17,10 @@ ICON_DIR = os.path.join(gensurf.ADDON_DIR, "resources", "icons")
 def _icon_by_type():
     """Tree icon per feature type: the icon of the command that creates
     it (resources/icons/<command name>.svg)."""
-    from gensurf.ui.commands import _FEATURES
-    return {type_id: f"{name}.svg" for name, type_id, _t, _tip in _FEATURES}
+    from gensurf.ui.commands import _COMPANIONS, _FEATURES
+    icons = {type_id: f"{name}.svg" for name, type_id, _t, _tip in _FEATURES}
+    icons.update((type_id, f"{name}.svg") for name, type_id in _COMPANIONS)
+    return icons
 
 
 _ICON_BY_TYPE = {}
@@ -148,7 +150,15 @@ def open_feature_dialog(obj, created=False):
         App.Console.PrintWarning(
             "[GenSurf] close the active task dialog first\n")
         return
+    if obj.GSType == "GenSurf::FlatShape":
+        if obj.Source is None:
+            return
+        obj = obj.Source  # edited in the panel of its surface
     custom = getattr(obj.Proxy, "CUSTOM_PANEL", None)
+    if custom == "developable":
+        from gensurf.ui.developable_panel import DevelopableTaskPanel
+        Gui.Control.showDialog(DevelopableTaskPanel(obj, created=created))
+        return
     if custom == "loft":
         from gensurf.ui.loft_panel import LoftTaskPanel
         Gui.Control.showDialog(LoftTaskPanel(obj, created=created))

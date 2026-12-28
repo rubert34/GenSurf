@@ -69,6 +69,27 @@ def choose(obj, name, value):
         hook(obj)
 
 
+def _buttons(obj, name, chosen):
+    """A choice between few values, as buttons side by side."""
+    holder = QtWidgets.QWidget()
+    row = QtWidgets.QHBoxLayout(holder)
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(2)
+    holder.setStyleSheet(  # the chosen one stands out in every theme
+        "QPushButton:checked { background: palette(highlight); "
+        "color: palette(highlighted-text); }")
+    group = QtWidgets.QButtonGroup(holder)
+    group.setExclusive(True)
+    for value in obj.getEnumerationsOfProperty(name) or []:
+        button = QtWidgets.QPushButton(value)
+        button.setCheckable(True)
+        button.setChecked(value == getattr(obj, name))
+        button.clicked.connect(lambda _=False, v=value: chosen(v))
+        group.addButton(button)
+        row.addWidget(button)
+    return holder
+
+
 def make_param_widget(obj, ptype, name, error_cb):
     """One live-editing widget for a feature property, or None."""
 
@@ -132,6 +153,10 @@ def make_param_widget(obj, ptype, name, error_cb):
         cb.toggled.connect(commit(lambda v: setattr(obj, name, v)))
         return cb
 
+    if ptype == "App::PropertyEnumeration" and \
+            name in getattr(obj.Proxy, "SEGMENTED", ()):
+        return _buttons(obj, name, commit(lambda v: choose(obj, name, v)))
+
     if ptype == "App::PropertyEnumeration":
         combo = QtWidgets.QComboBox()
         values = obj.getEnumerationsOfProperty(name) or []
@@ -172,7 +197,8 @@ def build_params_box(obj, skip_names, error_cb):
     rows, lengths = [], {}
     for ptype, name, _group, doc, _default in \
             getattr(obj.Proxy, "PROPERTIES", ()):
-        if name in skip_names or not hasattr(obj, name):
+        if name in skip_names or not hasattr(obj, name) or \
+                name in getattr(obj.Proxy, "RESULTS", ()):
             continue
         if ptype.startswith("App::PropertyLink") or ptype.endswith("List"):
             continue

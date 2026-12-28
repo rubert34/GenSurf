@@ -30,6 +30,10 @@ so.
 | **Twist** | How far the surface turns around the loft between two consecutive sections, measured from seam to seam (Loft warns above its *TwistLimit*). |
 | **Profile** | The curve that is moved along a path to make a sweep. |
 | **Rail** | A curve that a surface must follow along its main direction (Loft, sweeps). |
+| **Developable surface** | A surface that unrolls into a plane without stretching, so it can be cut from a flat sheet and bent into place. It is made of straight lines (*rulings*), along each of which the tangent plane stays the same. |
+| **Twist** (of a ruling) | The angle between the tangent planes at its two ends. A panel flattens exactly when no ruling twists. |
+| **Fan** / **Stop** | What a developable surface does at an end where one rail runs on alone: cover the rest from one point (a piece of cone), or stop at the last ruling. |
+| **Flat shape** | A developable surface unrolled into a plane, with the lines along which it bends. |
 | **Spine** | A curve that sets the orientation of the moving profile planes, independent of the rails. The Spine operator builds one that crosses given planes at right angles. |
 | **Datum plane** | A construction plane; conceptually infinite, displayed as a patch whose size never affects other geometry. |
 | **Direction reference** | A picked straight edge (its direction) or planar face (its normal) that sets a direction. |
