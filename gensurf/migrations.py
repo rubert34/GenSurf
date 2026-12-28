@@ -137,9 +137,10 @@ ENUM_RENAMES = {
 }
 
 LEGACY_DEFAULTS = {
-    # 0.25 added Borders with "Align to supports" as the default; blends
-    # saved before then were built with natural side edges.
-    "GenSurf::BlendSurface": {"Borders": "Natural"},
+    # 0.25 began to align the side edges of a blend with its supports;
+    # blends saved before then were built with free ones.
+    "GenSurf::BlendSurface": {"AlignStart1": False, "AlignEnd1": False,
+                              "AlignStart2": False, "AlignEnd2": False},
 }
 
 
@@ -179,7 +180,20 @@ def _extract_rows(obj, saved_type):
         obj.removeProperty(name)
 
 
+def _blend_corners(obj, _saved_type):
+    """0.25 to 0.34 had one option for all four corners of a Blend."""
+    if not hasattr(obj, "Borders"):
+        return
+    aligned = obj.Borders == "Align to supports"
+    for name in ("AlignStart1", "AlignEnd1", "AlignStart2", "AlignEnd2"):
+        if not hasattr(obj, name):
+            obj.addProperty("App::PropertyBool", name, "Blend", "")
+        setattr(obj, name, aligned)
+    obj.removeProperty("Borders")
+
+
 CUSTOM_STEPS = {
+    "GenSurf::BlendSurface": [_blend_corners],
     "GenSurf::Extract": [_extract_rows],
 }
 

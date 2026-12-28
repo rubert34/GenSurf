@@ -3684,7 +3684,7 @@ def test_blend_borders_align_vs_natural(doc):
     bl.Support2 = (s2, ["Face1"])
     bl.Continuity1 = "G1 Tangent"
     bl.Continuity2 = "G1 Tangent"
-    assert_recomputes(doc)  # default: Align to supports
+    assert_recomputes(doc)  # default: aligned with the supports
 
     lateral = _blend_edge_at(bl.Shape, App.Vector(0, 0, 0))
     mid = lateral.valueAt(
@@ -3693,7 +3693,8 @@ def test_blend_borders_align_vs_natural(doc):
     # it drifts inward (+x), so the aligned lateral edge bulges there
     assert mid.x > 0.4
 
-    bl.Borders = "Natural"
+    for name in ("AlignStart1", "AlignEnd1", "AlignStart2", "AlignEnd2"):
+        setattr(bl, name, False)
     assert_recomputes(doc)
     lateral = _blend_edge_at(bl.Shape, App.Vector(0, 0, 0))
     mid = lateral.valueAt(

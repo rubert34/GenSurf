@@ -5,6 +5,20 @@ All notable changes to GenSurf. Versions follow the addon version in
 Entries before 0.29 are back-filled from the git history and use the
 current names of the operators.
 
+## [Unreleased]
+
+### Added
+- Blend: each of its four corners can be aligned by itself. *Align sides 1*
+  and *Align sides 2* have a Start and an End button: where one is on, the
+  side edge continues the border of the support there. While the panel is
+  open the corners are named in the 3D view, blue where aligned and grey
+  where free. Start is the end where curve 1 starts, for both curves.
+
+### Changed
+- Blend: the option `Borders` (all corners or none) became the four options
+  `AlignStart1`, `AlignEnd1`, `AlignStart2` and `AlignEnd2`. Existing files
+  keep their shape; scripts that set `Borders` need the new names.
+
 ## [0.34.0] — 2026-12-28
 
 ### Added

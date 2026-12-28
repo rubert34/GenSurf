@@ -155,6 +155,10 @@ def open_feature_dialog(obj, created=False):
             return
         obj = obj.Source  # edited in the panel of its surface
     custom = getattr(obj.Proxy, "CUSTOM_PANEL", None)
+    if custom == "blend":
+        from gensurf.ui.blend_panel import BlendTaskPanel
+        Gui.Control.showDialog(BlendTaskPanel(obj, created=created))
+        return
     if custom == "developable":
         from gensurf.ui.developable_panel import DevelopableTaskPanel
         Gui.Control.showDialog(DevelopableTaskPanel(obj, created=created))

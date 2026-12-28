@@ -10,83 +10,15 @@ transaction, so Cancel undoes that too.
 import math
 
 import FreeCAD as App
-import FreeCADGui as Gui
 import numpy as np
 from PySide import QtWidgets
 
 from gensurf.features.developable import WARN
 from gensurf.features.flat_shape import flat_shape_of, make_flat_shape
+from gensurf.ui.overlay import BLUE, RED, Overlay, Recomputed
 from gensurf.ui.task_panels import FeatureTaskPanel, issues_text
 
-_LINE = (0.04, 0.44, 0.84)
-_TWISTED = (0.82, 0.27, 0.24)
 _LINES = 30  # drawn on the surface, about
-
-
-class _RulingLines:
-    """Straight lines in the 3D view that belong to no object."""
-
-    def __init__(self, document):
-        self.root = self.scene = None
-        view = getattr(Gui.getDocument(document.Name), "ActiveView", None)
-        if not hasattr(view, "getSceneGraph"):
-            return
-        from pivy import coin
-        self.coin = coin
-        self.root = coin.SoSeparator()
-        pick = coin.SoPickStyle()
-        pick.style = coin.SoPickStyle.UNPICKABLE
-        self.root.addChild(pick)
-        self.lines = coin.SoSeparator()
-        self.root.addChild(self.lines)
-        self.scene = view.getSceneGraph()
-        self.scene.addChild(self.root)
-
-    def show(self, rulings):
-        """rulings: [(start, end, does it twist?)]"""
-        if self.root is None:
-            return
-        coin = self.coin
-        self.lines.removeAllChildren()
-        for color, twisted in ((_LINE, False), (_TWISTED, True)):
-            chosen = [r for r in rulings if bool(r[2]) == twisted]
-            if not chosen:
-                continue
-            group = coin.SoSeparator()
-            light = coin.SoLightModel()
-            light.model = coin.SoLightModel.BASE_COLOR
-            paint = coin.SoBaseColor()
-            paint.rgb = color
-            style = coin.SoDrawStyle()
-            style.lineWidth = 2.0 if twisted else 1.0
-            points = coin.SoCoordinate3()
-            points.point.setValues(0, 2 * len(chosen), [
-                tuple(p) for start, end, _t in chosen for p in (start, end)])
-            lines = coin.SoLineSet()
-            lines.numVertices.setValues(0, len(chosen), [2] * len(chosen))
-            for node in (light, paint, style, points, lines):
-                group.addChild(node)
-            self.lines.addChild(group)
-
-    def remove(self):
-        if self.root is not None:
-            self.scene.removeChild(self.root)
-            self.root = None
-
-
-class _Recomputed:
-    """Calls back after each recompute of one document."""
-
-    def __init__(self, document, callback):
-        self.name, self.callback = document.Name, callback
-        App.addDocumentObserver(self)
-
-    def slotRecomputedDocument(self, doc):
-        if doc.Name == self.name:
-            self.callback()
-
-    def remove(self):
-        App.removeDocumentObserver(self)
 
 
 class DevelopableTaskPanel(FeatureTaskPanel):
@@ -113,8 +45,8 @@ class DevelopableTaskPanel(FeatureTaskPanel):
         self.flat.setChecked(flat_shape_of(obj) is not None)
         self.flat.toggled.connect(self._toggle_flat)
 
-        self.lines = _RulingLines(obj.Document)
-        self.watch = _Recomputed(obj.Document, self.refresh)
+        self.lines = Overlay(obj.Document)
+        self.watch = Recomputed(obj.Document, self.refresh)
         if self.obj.Proxy._panel is None and not obj.Shape.isNull():
             obj.touch()  # opened from a file: work the panel out again
             obj.Document.recompute()
@@ -141,7 +73,10 @@ class DevelopableTaskPanel(FeatureTaskPanel):
             self.hint.setText(problems)
         elif head and not self.armed:
             self.hint.setText("")
-        self.lines.show([] if failed else self._rulings(proxy._panel))
+        self.lines.clear()
+        rulings = [] if failed else self._rulings(proxy._panel)
+        self.lines.lines([r[:2] for r in rulings if not r[2]], BLUE)
+        self.lines.lines([r[:2] for r in rulings if r[2]], RED, 2.0)
 
     def _rulings(self, panel):
         if panel is None:

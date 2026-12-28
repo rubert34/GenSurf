@@ -1,0 +1,35 @@
+"""Blend panel: the usual one, with the four corners of the blend named in
+the 3D view, so that Start and End can be told apart. Blue: the side edge
+continues the border of the support there; grey: it leaves freely."""
+
+from gensurf.ui.overlay import BLUE, GREY, Overlay, Recomputed
+from gensurf.ui.task_panels import FeatureTaskPanel
+
+
+class BlendTaskPanel(FeatureTaskPanel):
+    def __init__(self, obj, created=False):
+        super().__init__(obj, created)
+        self.overlay = Overlay(obj.Document)
+        self.watch = Recomputed(obj.Document, self.refresh)
+        if not obj.Proxy.corners and not obj.Shape.isNull():
+            obj.touch()  # opened from a file: the corners are not known yet
+            obj.Document.recompute()
+        self.refresh()
+
+    def refresh(self):
+        self.overlay.clear()
+        if self.obj.Shape.isNull():
+            return
+        place = self.obj.getGlobalPlacement() if hasattr(
+            self.obj, "getGlobalPlacement") else self.obj.Placement
+        for corner in self.obj.Proxy.corners:
+            if corner.border is not None:  # else nothing to align with
+                self.overlay.label(
+                    place.multVec(corner.point),
+                    f"{corner.side} {corner.end.lower()}",
+                    BLUE if getattr(self.obj, corner.option) else GREY)
+
+    def _cleanup(self):
+        super()._cleanup()
+        self.watch.remove()
+        self.overlay.remove()

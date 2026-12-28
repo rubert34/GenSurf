@@ -13,7 +13,13 @@ discretized (matched by length or by parameter, auto-oriented), a quintic
 Hermite curve is built per sample pair from the end conditions, and the
 family is lofted via BRepOffsetAPI_ThruSections (Part.makeLoft). Tension
 scales the end derivative magnitudes (1 = chord-proportional speed).
+
+At each of its four corners a side edge of the blend can continue the
+border of the support that ends there (AlignStart1 .. AlignEnd2), or leave
+freely. Start is the end where curve 1 starts, for both curves.
 """
+
+from collections import namedtuple
 
 import FreeCAD as App
 import Part
@@ -23,6 +29,12 @@ from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    CONTINUITY, resolve_linksub, make_feature, curve_wires,
                    KERNEL_ERRORS)
 from .registry import register
+
+
+#: a corner of the blend: curve (1 or 2), "Start" or "End", the option that
+#: aligns it, where it is, and the direction in which the border of the
+#: support would go on (None: no border ends there)
+Corner = namedtuple("Corner", "side end option point border")
 
 
 class BlendSurface(GSFeature):
@@ -40,7 +52,6 @@ class BlendSurface(GSFeature):
         "Continuity1": CONTINUITY,
         "Continuity2": CONTINUITY,
         "Matching": ("By length", "By parameter"),
-        "Borders": ("Align to supports", "Natural"),
     }
     PROPERTIES = (
         ("App::PropertyLinkSub", "Curve1", "Blend",
@@ -55,6 +66,18 @@ class BlendSurface(GSFeature):
          "Continuity with the first support", None),
         ("App::PropertyEnumeration", "Continuity2", "Blend",
          "Continuity with the second support", None),
+        ("App::PropertyBool", "AlignStart1", "Blend",
+         "At the start of curve 1, the side edge continues the border of "
+         "its support", True),
+        ("App::PropertyBool", "AlignEnd1", "Blend",
+         "At the end of curve 1, the side edge continues the border of "
+         "its support", True),
+        ("App::PropertyBool", "AlignStart2", "Blend",
+         "At curve 2, on the side where curve 1 starts, the side edge "
+         "continues the border of its support", True),
+        ("App::PropertyBool", "AlignEnd2", "Blend",
+         "At curve 2, on the side where curve 1 ends, the side edge "
+         "continues the border of its support", True),
         ("App::PropertyFloat", "Tension1", "Blend",
          "Tension on the first side (0.1 - 5)", 1.0),
         ("App::PropertyFloat", "Tension2", "Blend",
@@ -70,10 +93,20 @@ class BlendSurface(GSFeature):
          "Automatically align the direction of the second curve", True),
         ("App::PropertyInteger", "Samples", "Blend",
          "Number of blend sections (quality vs speed)", 24),
-        ("App::PropertyEnumeration", "Borders", "Blend",
-         "Side edges: continue the supports' own border edges, or "
-         "leave naturally along the coupling direction", None),
     )
+    CUSTOM_PANEL = "blend"
+    #: on/off options shown as buttons in one row: (label, tooltip, options)
+    TOGGLES = (
+        ("Align sides 1", "Side edges continue the border of the first "
+         "support; the corners are named in the 3D view",
+         (("AlignStart1", "Start"), ("AlignEnd1", "End"))),
+        ("Align sides 2", "Side edges continue the border of the second "
+         "support; the corners are named in the 3D view",
+         (("AlignStart2", "Start"), ("AlignEnd2", "End"))),
+    )
+
+    #: the corners found by the last recompute
+    corners = ()
 
     # -- geometry helpers --------------------------------------------------
 
@@ -229,41 +262,40 @@ class BlendSurface(GSFeature):
 
         # side-edge alignment: continuation of each support's border
         # edge at the four corners, faded over the outer sections
-        align = getattr(obj, "Borders", "Align to supports") == \
-            "Align to supports"
+        self.corners = []
         corners = {}
         version = self.algo_version(obj)
         turned = False
-        if align:
-            for side, sup, pts, tan in ((1, sup1, pts1, tan1),
-                                        (2, sup2, pts2, tan2)):
-                if sup is None:
+        for side, sup, pts, tan in ((1, sup1, pts1, tan1),
+                                    (2, sup2, pts2, tan2)):
+            for end, idx in (("Start", 0), ("End", n - 1)):
+                d = None if sup is None else self._border_continuation(
+                    sup, pts[idx], tan[idx], version)
+                corner = Corner(side, end, f"Align{end}{side}", pts[idx], d)
+                self.corners.append(corner)
+                if d is None or not getattr(obj, corner.option):
                     continue
-                for endkey, idx in (("start", 0), ("end", n - 1)):
-                    d = self._border_continuation(
-                        sup, pts[idx], tan[idx], version)
-                    if version < 2 and d is not None:
-                        now = self._border_continuation(
-                            sup, pts[idx], tan[idx])
-                        turned |= now is not None and now.dot(d) < 0
-                    if d is not None:
-                        corners[(side, endkey)] = d
+                corners[(side, end)] = d
+                if version < 2:
+                    now = self._border_continuation(sup, pts[idx], tan[idx])
+                    turned |= now is not None and now.dot(d) < 0
         if turned:
             self.report(obj, GenSurfError(
                 "blend-corner-turned",
                 "a side edge of the blend turns back into its support; "
                 "right-click the Blend and choose Upgrade to current "
-                "algorithm", ["Borders"], severity=WARNING))
+                "algorithm", [c.option for c in self.corners],
+                severity=WARNING))
         zone = max(2, n // 5)
 
         def border_for(side, i):
             import math as _math
-            if (side, "start") in corners and i < zone:
+            if (side, "Start") in corners and i < zone:
                 w = 0.5 * (1 + _math.cos(_math.pi * i / zone))
-                return (corners[(side, "start")], w)
-            if (side, "end") in corners and i > n - 1 - zone:
+                return (corners[(side, "Start")], w)
+            if (side, "End") in corners and i > n - 1 - zone:
                 w = 0.5 * (1 + _math.cos(_math.pi * (n - 1 - i) / zone))
-                return (corners[(side, "end")], w)
+                return (corners[(side, "End")], w)
             return None
 
         sections = []

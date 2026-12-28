@@ -213,6 +213,8 @@ class _ReloadWorkbench:
         "gensurf.ui.loft_panel",
         "gensurf.ui.extract_panel",
         "gensurf.ui.spline_panel",
+        "gensurf.ui.overlay",
+        "gensurf.ui.blend_panel",
         "gensurf.ui.developable_panel",
         "gensurf.ui.selection_manager",
     )

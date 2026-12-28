@@ -46,7 +46,8 @@ groups that bring related operators together:
     section, matched automatically, with a twist warning; sections
     matched by length, by parameter, or at vertices, tangent breaks or
     curvature breaks); Fill (true per-edge G0 / G1 / G2,
-    passing points); Blend (G0 / G1 / G2 per side, with tension);
+    passing points); Blend (G0 / G1 / G2 per side, with tension; each of
+    its four corners in line with the support or free);
     Developable Surface (the panel between two rails that can be cut from
     a flat sheet, with its flat shape and bending lines).
 - **Edit**
@@ -91,7 +92,7 @@ G2 Blend between two extruded surfaces.
 ![GenSurf workbench with the demo model](docs/images/gensurf-overview.png)
 
 Editing the Blend: picked curves and supports, G2 continuity on both
-sides, tension.
+sides, and side edges in line with the supports at all four corners.
 
 ![Blend task panel](docs/images/gensurf-blend-panel.png)
 

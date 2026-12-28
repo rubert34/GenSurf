@@ -3,6 +3,8 @@ whichever way the curves and edges were drawn."""
 
 import itertools
 import math
+import os
+import shutil
 
 import pytest
 
@@ -214,8 +216,11 @@ def test_sweep_spine_must_lie_on_the_surface_all_along(doc):
 # -- Blend: side edges at the supports' corners ------------------------------
 
 
-@pytest.mark.parametrize("borders", ["Align to supports", "Natural"])
-def test_blend_is_tangent_up_to_its_corners(doc, borders):
+_CORNERS = ("AlignStart1", "AlignEnd1", "AlignStart2", "AlignEnd2")
+
+
+@pytest.mark.parametrize("aligned", [True, False])
+def test_blend_is_tangent_up_to_its_corners(doc, aligned):
     """The side edges turned back into the support where its face uses
     the border edge backwards."""
     from gensurf.features import make_blend_surface
@@ -235,7 +240,8 @@ def test_blend_is_tangent_up_to_its_corners(doc, borders):
     blend.Curve1, blend.Support1 = rim(low, 20), (low, "Face1")
     blend.Curve2, blend.Support2 = rim(high, 60), (high, "Face1")
     blend.Continuity1 = blend.Continuity2 = "G1 Tangent"
-    blend.Borders = borders
+    for name in _CORNERS:
+        setattr(blend, name, aligned)
     assert_recomputes(doc)
     face = blend.Shape.Faces[0]
     for r, z in ((100, 20), (120, 60)):
@@ -247,10 +253,64 @@ def test_blend_is_tangent_up_to_its_corners(doc, borders):
             lean = face.Surface.normal(u, v).z  # the supports are upright
             assert abs(math.degrees(math.asin(lean))) < 0.05
 
-    if borders == "Align to supports":
+    if aligned:
         blend.GenSurfAlgo = 1
         assert_recomputes(doc)
         assert _keys(blend) == ["blend-corner-turned"]
+
+
+def _bend_at(blend, side, end):
+    """Angle between a side edge of the blend and the border of the
+    support that meets it at one corner."""
+    curve = getattr(blend, f"Curve{side}")
+    support = getattr(blend, f"Support{side}")[0].Shape
+    edge = curve[0].Shape.getElement(curve[1][0])
+    first = blend.Curve1[0].Shape.getElement(blend.Curve1[1][0])
+    start = first.valueAt(first.FirstParameter)
+    if first.Orientation == "Reversed":
+        start = first.valueAt(first.LastParameter)
+    ends = sorted((v.Point for v in edge.Vertexes),
+                  key=lambda p: (p - start).Length)
+    corner = ends[0 if end == "Start" else 1]
+
+    def leaving(shape):
+        out = []
+        for e in shape.Edges:
+            for u, sign in ((e.FirstParameter, 1), (e.LastParameter, -1)):
+                if (e.valueAt(u) - corner).Length < 1e-3:
+                    d = e.tangentAt(u) * sign
+                    along = edge.tangentAt(edge.Curve.parameter(corner))
+                    out.append((abs(d.dot(along)), d))
+        return min(out, key=lambda o: o[0])[1]
+    return math.degrees(leaving(blend.Shape).getAngle(
+        leaving(support) * -1))
+
+
+@pytest.mark.parametrize("on", [(), (0,), (1,), (2,), (3,), (0, 3),
+                                (0, 1, 2, 3)])
+def test_each_corner_of_a_blend_is_aligned_by_itself(on, tmp_path):
+    path = str(tmp_path / "demo.FCStd")
+    shutil.copyfile(os.path.join(os.path.dirname(__file__), "data",
+                                 "GenSurf_Demo.FCStd"), path)
+    doc = App.openDocument(path)
+    try:
+        blend = doc.getObject("Blend")
+        for k, name in enumerate(_CORNERS):
+            setattr(blend, name, k in on)
+        assert_recomputes(doc)
+        assert blend.Shape.isValid()
+        for k, (side, end) in enumerate(((1, "Start"), (1, "End"),
+                                         (2, "Start"), (2, "End"))):
+            bend = _bend_at(blend, side, end)
+            if k in on:
+                assert bend < 0.05
+            else:
+                assert bend > 10.0
+        assert [(c.side, c.end) for c in blend.Proxy.corners] == [
+            (1, "Start"), (1, "End"), (2, "Start"), (2, "End")]
+        assert all(c.border is not None for c in blend.Proxy.corners)
+    finally:
+        App.closeDocument(doc.Name)
 
 
 def test_blend_between_curves_that_meet(doc):

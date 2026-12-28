@@ -83,8 +83,11 @@ def _grab(name):
     painter = QtGui.QPainter(pix)
     for glw in _gl_widgets():
         rect = QtCore.QRect(glw.mapTo(mw, QtCore.QPoint(0, 0)), glw.size())
-        painter.drawImage(rect, _render_view(int(rect.width() * dpr),
-                                             int(rect.height() * dpr)))
+        if mw.isVisible():  # with what a panel draws in the view
+            painter.drawPixmap(rect.topLeft(), glw.grab())
+        else:
+            painter.drawImage(rect, _render_view(int(rect.width() * dpr),
+                                                 int(rect.height() * dpr)))
     dock = _task_dock()
     if dock is not None and dock.isVisible():
         painter.drawPixmap(dock.mapTo(mw, QtCore.QPoint(0, 0)), dock.grab())
@@ -133,6 +136,9 @@ class Shots:
         Gui.activateWorkbench("GenerativeSurfacesWorkbench")
         _tidy_window()
         self.doc = App.openDocument(path)
+        # the demo was saved before the side edges could be aligned
+        for name in ("AlignStart1", "AlignEnd1", "AlignStart2", "AlignEnd2"):
+            setattr(self.doc.getObject("Blend"), name, True)
         for obj in self.doc.Objects:
             obj.touch()
         self.doc.recompute()
@@ -156,10 +162,20 @@ class Shots:
         QtCore.QTimer.singleShot(1000, lambda: _grab("gensurf-overview.png"))
 
     def blend_panel(self):
-        from gensurf.ui.task_panels import FeatureTaskPanel
+        from pivy import coin
+        from gensurf.ui.blend_panel import BlendTaskPanel
         _show_task_dock(True)
-        self.panel = FeatureTaskPanel(self.doc.getObject("Blend"))
+        self.panel = BlendTaskPanel(self.doc.getObject("Blend"))
         Gui.Control.showDialog(self.panel)
+        # move the model out from under the panel
+        camera = Gui.ActiveDocument.ActiveView.getCameraNode()
+        size = camera.height.getValue()
+        x, y, z = camera.orientation.getValue().multVec(
+            coin.SbVec3f(1, 0, 0)).getValue()
+        at = camera.position.getValue().getValue()
+        camera.position = [c + 0.33 * size * d
+                           for c, d in zip(at, (x, y, z))]
+        camera.height = 1.1 * size
         QtCore.QTimer.singleShot(1000,
                                  lambda: _grab("gensurf-blend-panel.png"))
 

@@ -94,12 +94,31 @@ def test_new_feature_gets_current_algorithm_version(doc, monkeypatch):
     assert not obj.Proxy.upgrade_algorithm(obj)  # already current
 
 
-def test_blend_saved_before_borders_keeps_natural_sides(tmp_path):
+_CORNERS = ("AlignStart1", "AlignEnd1", "AlignStart2", "AlignEnd2")
+
+
+def test_blend_saved_before_alignment_keeps_free_sides(tmp_path):
     doc = _open_copy("GenSurf_Demo.FCStd", tmp_path)
     try:
-        assert doc.getObject("Blend").Borders == "Natural"
+        blend = doc.getObject("Blend")
+        assert [getattr(blend, n) for n in _CORNERS] == [False] * 4
     finally:
         App.closeDocument(doc.Name)
+
+
+@pytest.mark.parametrize("saved, now", [("Align to supports", True),
+                                        ("Natural", False)])
+def test_blend_with_one_option_for_all_corners(doc, saved, now):
+    from gensurf.features import make_blend_surface
+    blend = make_blend_surface(doc)
+    for name in _CORNERS:
+        blend.removeProperty(name)
+    blend.addProperty("App::PropertyEnumeration", "Borders", "Blend", "")
+    blend.Borders = ["Align to supports", "Natural"]
+    blend.Borders = saved
+    blend.Proxy.onDocumentRestored(blend)
+    assert [getattr(blend, n) for n in _CORNERS] == [now] * 4
+    assert not hasattr(blend, "Borders")
 
 
 # -- migration mechanisms (synthetic tables) --------------------------------

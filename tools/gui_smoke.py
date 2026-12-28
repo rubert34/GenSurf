@@ -219,7 +219,7 @@ def developable_panel():
     QtWidgets.QApplication.processEvents()
     if panel.verdict.text() != "Flattens exactly" or \
             scene.getNumChildren() != nodes + 1 or \
-            not panel.lines.lines.getNumChildren():
+            not panel.lines.content.getNumChildren():
         raise RuntimeError(f"{panel.verdict.text()!r}, no lines drawn")
     whole = obj.Shape.Area
     for button in panel.form.findChildren(QtWidgets.QPushButton):
@@ -247,6 +247,47 @@ def developable_panel():
     if len(doc.Objects) != before:
         raise RuntimeError("undo left something behind")
     return "exact, stop, flat shape on and off, lines, double-click, undo"
+
+
+def blend_corners():
+    """Blend: a button for each of the four corners, and their names in
+    the 3D view; Cancel puts everything back."""
+    from pivy import coin  # noqa: F401 — the 3D view needs it loaded
+    from gensurf.ui.view_provider import open_feature_dialog
+    path = os.path.join(tempfile.mkdtemp(prefix="gensurf-blend-"),
+                        "demo.FCStd")
+    shutil.copyfile(os.path.join(REPO, "tests", "data",
+                                 "GenSurf_Demo.FCStd"), path)
+    doc = App.openDocument(path)
+    try:
+        QtWidgets.QApplication.processEvents()  # deferred repairs run here
+        blend = doc.getObject("Blend")
+        scene = Gui.getDocument(doc.Name).ActiveView.getSceneGraph()
+        nodes = scene.getNumChildren()
+        open_feature_dialog(blend)
+        panel = _active_panel()
+        names = ("AlignStart1", "AlignEnd1", "AlignStart2", "AlignEnd2")
+        buttons = [panel.form.findChild(QtWidgets.QPushButton, n)
+                   for n in names]
+        if None in buttons or any(b.isChecked() for b in buttons):
+            raise RuntimeError(f"buttons {buttons}")
+        if scene.getNumChildren() != nodes + 1 or \
+                panel.overlay.content.getNumChildren() != 4:
+            raise RuntimeError("the corners are not named in the 3D view")
+        for k, button in enumerate(buttons):
+            before = blend.Shape.Area
+            button.click()
+            if [getattr(blend, n) for n in names] != \
+                    [i <= k for i in range(4)] or blend.Shape.Area == before:
+                raise RuntimeError(f"{names[k]} did nothing")
+        panel.reject()
+        if any(getattr(blend, n) for n in names) or \
+                scene.getNumChildren() != nodes:
+            raise RuntimeError("Cancel left something behind")
+    finally:
+        App.closeDocument(doc.Name)
+        shutil.rmtree(os.path.dirname(path), ignore_errors=True)
+    return "four buttons, four names, cancel"
 
 
 def edit_existing(obj):
@@ -536,6 +577,8 @@ def run():
         check("spline points and tangents", spline_points_and_tangents)
         check("sweep ruled mode and length", sweep_ruled_mode_and_length)
         check("developable surface", developable_panel)
+        check("blend corners", blend_corners)
+        App.setActiveDocument("Smoke")
         for name, _type_id, text, _tip in commands._FEATURES:
             check(f"command {text}",
                   lambda n=name: create_with_command(n))

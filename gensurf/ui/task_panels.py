@@ -69,15 +69,40 @@ def choose(obj, name, value):
         hook(obj)
 
 
-def _buttons(obj, name, chosen):
-    """A choice between few values, as buttons side by side."""
+def _button_row():
     holder = QtWidgets.QWidget()
     row = QtWidgets.QHBoxLayout(holder)
     row.setContentsMargins(0, 0, 0, 0)
     row.setSpacing(2)
-    holder.setStyleSheet(  # the chosen one stands out in every theme
+    holder.setStyleSheet(  # what is on stands out in every theme
         "QPushButton:checked { background: palette(highlight); "
         "color: palette(highlighted-text); }")
+    return holder, row
+
+
+def _toggles(obj, options, error_cb):
+    """Several on/off options as buttons side by side."""
+    holder, row = _button_row()
+
+    def switch(name, on):
+        try:
+            setattr(obj, name, on)
+            obj.Document.recompute()
+        except Exception as err:
+            error_cb(error_text(err))
+    for name, text in options:
+        button = QtWidgets.QPushButton(text)
+        button.setObjectName(name)
+        button.setCheckable(True)
+        button.setChecked(bool(getattr(obj, name)))
+        button.toggled.connect(lambda on, n=name: switch(n, on))
+        row.addWidget(button)
+    return holder
+
+
+def _buttons(obj, name, chosen):
+    """A choice between few values, as buttons side by side."""
+    holder, row = _button_row()
     group = QtWidgets.QButtonGroup(holder)
     group.setExclusive(True)
     for value in obj.getEnumerationsOfProperty(name) or []:
@@ -195,12 +220,21 @@ def build_params_box(obj, skip_names, error_cb):
     """Parameter group box for every non-link property of a feature.
     Shared by the declarative panel and custom (table) panels."""
     rows, lengths = [], {}
+    toggles = {option[0]: row for row in getattr(obj.Proxy, "TOGGLES", ())
+               for option in row[2]}
+    labels = {}
     for ptype, name, _group, doc, _default in \
             getattr(obj.Proxy, "PROPERTIES", ()):
         if name in skip_names or not hasattr(obj, name) or \
                 name in getattr(obj.Proxy, "RESULTS", ()):
             continue
         if ptype.startswith("App::PropertyLink") or ptype.endswith("List"):
+            continue
+        if name in toggles:
+            label, doc, options = toggles[name]
+            if name == options[0][0]:  # the row stands for all of them
+                labels[name] = label
+                rows.append((name, doc, _toggles(obj, options, error_cb)))
             continue
         w = make_param_widget(obj, ptype, name, error_cb)
         if w is not None:
@@ -225,7 +259,7 @@ def build_params_box(obj, skip_names, error_cb):
     form.setFieldGrowthPolicy(QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
     for name, doc, w in rows:
         w.setToolTip(doc)
-        form.addRow(_camel_label(name), w)
+        form.addRow(labels.get(name) or _camel_label(name), w)
     return box
 
 
