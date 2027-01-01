@@ -172,6 +172,10 @@ class _FeatureCommand:
         if not slots:
             return
         picks = [(o, sub) for o, sub in selected() if o is not obj]
+        if hasattr(obj.Proxy, "adopt"):   # it knows what fits them
+            if picks:
+                obj.Proxy.adopt(obj, picks)
+            return
 
         def matches(expect, picked, sub):
             if not (sub and expect):
@@ -220,7 +224,9 @@ _FEATURES = (
     ("GenSurf_Plane", "GenSurf::DatumPlane",
      QT_TRANSLATE_NOOP("GenSurf_Plane", "Plane GS"),
      QT_TRANSLATE_NOOP("GenSurf_Plane",
-                       "Offset datum plane from a planar support")),
+                       "Datum plane: offset, parallel, at an angle, midway, "
+                       "through points, lines or a curve, across a curve, "
+                       "tangent, equation, best fit")),
     ("GenSurf_Circle", "GenSurf::Circle",
      QT_TRANSLATE_NOOP("GenSurf_Circle", "Circle GS"),
      QT_TRANSLATE_NOOP("GenSurf_Circle",

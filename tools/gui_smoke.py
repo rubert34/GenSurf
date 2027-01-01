@@ -617,6 +617,46 @@ def smooth_fillet():
         App.closeDocument(doc.Name)
 
 
+def plane_definitions():
+    """Plane: what was selected chooses the definition; the panel shows
+    the inputs of that one only."""
+    from freecad.GenSurf.ui import commands
+    doc = App.newDocument("SmokePlane")
+    try:
+        box = doc.addObject("Part::Feature", "Box")
+        box.Shape = Part.makeBox(40, 30, 20)
+        doc.recompute()
+        Gui.Selection.clearSelection()
+        for name in ("Vertex1", "Vertex3", "Vertex8"):
+            Gui.Selection.addSelection(doc.Name, "Box", name)
+        commands._COMMANDS["GenSurf_Plane"].Activated()
+        panel = _active_panel()
+        plane = panel.obj
+
+        def shown():
+            return [w.title() for w in panel.form.findChildren(
+                QtWidgets.QGroupBox) if w.isVisibleTo(panel.form)]
+        if plane.PlaneType != "Three Points" or len(plane.Shape.Faces) != 1:
+            raise RuntimeError(f"from three points: {plane.PlaneType}")
+        if shown() != ["Definition", "Point", "Second point", "Third point",
+                       "Parameters"]:
+            raise RuntimeError(f"shown: {shown()}")
+        choice = panel._choice.findChild(QtWidgets.QComboBox)
+        choice.setCurrentText("Offset")
+        if panel.armed != "Support" or shown() != [
+                "Definition", "Plane or flat face", "Parameters"]:
+            raise RuntimeError(f"Offset: {panel.armed}, {shown()}")
+        Gui.Selection.addSelection(doc.Name, "Box", "Face6")
+        choice.setCurrentText("Equation")
+        if panel.armed is not None or not plane.Shape.Faces:
+            raise RuntimeError("Equation needs no pick")
+        number = choice.count()
+        panel.accept()
+        return f"{number} definitions"
+    finally:
+        App.closeDocument(doc.Name)
+
+
 def position_without_support():
     """Blend and Loft: without a support there is only Position, and a
     support alone changes nothing; the options of a support come with
@@ -1028,6 +1068,7 @@ def run():
         check("developable surface", developable_panel)
         check("blend corners", blend_corners)
         check("smooth fillet", smooth_fillet)
+        check("plane definitions", plane_definitions)
         check("position without a support", position_without_support)
         check("moving tools", moving_tools)
         App.setActiveDocument("Smoke")

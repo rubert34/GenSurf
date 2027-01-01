@@ -19,6 +19,7 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui, QtWidgets
 
+from freecad.GenSurf.features.base import GSFeature
 from freecad.GenSurf.features.picks import split_path
 from freecad.GenSurf.ui.numbers import count_field, property_field, show
 from freecad.GenSurf.ui.picking import (
@@ -368,6 +369,14 @@ class FeatureTaskPanel(Panel):
         self.form.setWindowTitle(obj.Label or obj.Name)
         layout = QtWidgets.QVBoxLayout(self.form)
 
+        first = getattr(obj.Proxy, "FIRST", ())
+        self._choice = build_params_box(
+            obj, {spec[1] for spec in obj.Proxy.PROPERTIES} - set(first),
+            lambda m: self.hint.setText(m), self._changed) if first else None
+        if self._choice is not None:   # it decides what comes below it
+            self._choice.setTitle("Definition")
+            layout.addWidget(self._choice)
+
         for prop, label, expect, optional, multiple in self.slots:
             box = QtWidgets.QGroupBox(label)
             row = QtWidgets.QHBoxLayout(box)
@@ -392,7 +401,7 @@ class FeatureTaskPanel(Panel):
         self.hint = QtWidgets.QLabel("")
         self.hint.setWordWrap(True)
 
-        slot_props = {s[0] for s in self.slots}
+        slot_props = {s[0] for s in self.slots} | set(first)
         self._params = build_params_box(
             self.obj, slot_props, lambda m: self.hint.setText(m),
             self._changed)
@@ -472,9 +481,12 @@ class FeatureTaskPanel(Panel):
             f"Click in the 3D view or the model tree: {label}{extra}")
 
     def _arm_first_empty(self):
-        hidden = unused(self.obj)
-        for prop, _label, _expect, optional, _m in self.slots:
-            if prop not in hidden and not optional and \
+        hidden, proxy = unused(self.obj), self.obj.Proxy
+        needed = {s[0] for s in self.slots if not s[3]}
+        if type(proxy).required is not GSFeature.required:
+            needed &= set(proxy.required(self.obj))
+        for prop, _label, _expect, _optional, _m in self.slots:
+            if prop not in hidden and prop in needed and \
                     not getattr(self.obj, prop, None):
                 self._arm(prop)
                 return

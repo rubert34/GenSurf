@@ -20,7 +20,8 @@ groups that bring related operators together:
   right-click menu of every set): new curves, sketches and surfaces land
   in the active set, marked with a check in the tree; with no active set
   they go to the top level of the document.
-- **Curves** — Point GS, Line GS and Plane GS, plus four groups:
+- **Curves** — Point GS, Line GS and Plane GS (twelve definitions, several
+  planes at once), plus four groups:
   - *Curve shapes:* Circle GS (five definitions, arc limits), Spline
     (point table, per-point tangents from a line, a curve, a face or
     typed numbers, and tensions), Helix GS (pitch / revolutions /

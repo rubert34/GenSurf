@@ -26,6 +26,18 @@ current names of the operators.
   choose "Upgrade to current algorithm".
 - Reposition (GenSurf Transform): moves elements from one coordinate system
   to another, or from one datum plane to another.
+- Plane has twelve definitions instead of one: Offset, Parallel (through a
+  point), At an Angle, Midway (between two planes), Three Points, Two Lines,
+  Point and Line, Flat Curve, Best Fit (closest to any points and curves),
+  Across a Curve, Tangent, and Equation.
+  - Select something first and the tool picks the definition that fits it.
+    The panel shows the inputs of that definition only.
+  - *Planes*: several at once. Each a step further for Offset and At an
+    Angle; shared out evenly between two planes or along a curve.
+  - Tangent goes through a point beside a cylinder or a cone, or lies
+    parallel to a plane. *Opposite* gives the other plane that fits.
+  - It says how far the points of Best Fit are from the plane, and where two
+    lines pass each other instead of meeting.
 - Edge Fillet and Surface Fillet have a second kind of fillet: *Continuity*,
   Curvature. Its sides continue the curvature of the faces, so that a
   reflection runs over them without a kink, and its middle is still a true
@@ -112,6 +124,9 @@ current names of the operators.
   code, `package.xml` and the whole test suite on FreeCAD 26.3.
 
 ### Fixed
+- Plane: an offset from a face of a solid goes outwards. It went inwards for
+  half of the faces of a box. Planes in existing files stay as they are until
+  you right-click them and choose "Upgrade to current algorithm".
 - Zebra: ragged stripes along the edges of patches that end in a point.
 - Blend bulged near its ends where a side edge was aligned and the supports'
   borders are not square to the curve, and with Position too. What the
