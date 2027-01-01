@@ -156,6 +156,19 @@ _PANELS = {
 }
 
 
+#: VIEW of a feature class -> (module, class)
+_VIEWS = {
+    None: ("view_provider", "GSViewProvider"),
+    "comb": ("comb_view", "CombViewProvider"),
+}
+
+
+def provider_of(obj):
+    """The view provider class for a feature."""
+    module, name = _VIEWS[getattr(obj.Proxy, "VIEW", None)]
+    return getattr(import_module(f"freecad.GenSurf.ui.{module}"), name)
+
+
 def open_feature_dialog(obj, created=False):
     """Show the task panel of a GenSurf feature. Its whole session is one
     undo step; for a new feature the caller has opened it."""
@@ -195,13 +208,19 @@ def ensure_view_providers(doc):
         if vo is None:
             continue
         proxy = getattr(vo, "Proxy", None)
+        kind = provider_of(obj) if getattr(obj, "GSType", "") in FEATURES \
+            else None
+        if isinstance(proxy, GSViewProvider) and kind is not None \
+                and not isinstance(proxy, kind):
+            kind(vo)   # saved before its kind of feature had its own
+            continue
         if isinstance(proxy, (GSViewProvider, SetViewProvider)) \
                 and proxy.vobj is None:
             proxy.vobj = vo  # restored without attach()
             vo.signalChangeIcon()
         if hasattr(proxy, "getIcon"):
             continue
-        if getattr(obj, "GSType", "") in FEATURES:
-            GSViewProvider(vo)
+        if kind is not None:
+            kind(vo)
         elif is_set(obj):
             SetViewProvider(vo)

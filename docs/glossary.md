@@ -91,7 +91,7 @@ so.
 | **Align sides** | In Blend and Loft: the side edges of the surface go on in the direction of the supports' borders, and with Curvature in their bend too, instead of straight for the other side. |
 | **Heal** | Repair surfaces: fix invalid geometry, remove tiny edges, merge faces lying on the same surface. |
 | **Zebra** | Black and white stripes on surfaces that show how they flow into each other; a way of looking, not an object. *Reflection*: as if the surface were a mirror between long lights, so the stripes move as the model turns. *Fixed*: each stripe is where the surface leans by the same angle to a direction, so they stay in place. Where two surfaces meet, offset stripes mean an angle, a kink means tangent, and stripes that flow on mean curvature continuous. |
-| **Curvature Comb** | A display of curvature along a curve as spikes normal to it, whose lengths are proportional to the curvature. |
+| **Curvature Comb** | A comb of teeth along a line: each points away from the centre of the bend and is as long as the line is curved there. On a surface the line is one of the surface's own, or a section by a plane. *Step*: how much the curvature changes where two pieces meet, as a share of the larger one; 0% is curvature continuous, 100% a bend that meets a straight. |
 | **Solution** | When a construction has several valid results (e.g. fillets on either side), the one to keep. |
 | **Mitred / rounded corner** | How a sweep turns a corner of its rail: both sides run on until they meet in a sharp edge, like a picture frame, or a rounded piece closes the outside of the bend. |
 | **Station** | One of the positions along a rail where a sweep or loft builds its section before the sections are joined. |

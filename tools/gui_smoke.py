@@ -400,6 +400,48 @@ def untrim_face_and_edges():
     return "everything, holes, outline, one corner"
 
 
+def comb_on_a_surface(folder):
+    """Comb: drawn with its object, hidden with it, there after opening."""
+    from freecad.GenSurf.ui import commands
+    doc = App.newDocument("SmokeComb")
+    path = os.path.join(folder, "comb.FCStd")
+
+    def drawn(comb):
+        return comb.ViewObject.Proxy.drawing.content.getNumChildren()
+    try:
+        ball = doc.addObject("Part::Feature", "Ball")
+        ball.Shape = Part.makeSphere(10)
+        doc.recompute()
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(doc.Name, ball.Name, "Face1")
+        commands._COMMANDS["GenSurf_CurvatureComb"].Activated()
+        panel = _active_panel()
+        comb = panel.obj
+        doc.recompute()
+        press = {b.text(): b for b in
+                 panel.form.findChildren(QtWidgets.QPushButton)}
+        shown = [press[t].isVisibleTo(panel.form) for t in ("U", "Distance")]
+        comb.Sections = "Planes"
+        doc.recompute()
+        if shown != [True, False] or not comb.Labels or drawn(comb) < 3:
+            raise RuntimeError(f"{shown} {comb.Labels} {drawn(comb)}")
+        panel.accept()
+        name = comb.Name
+        doc.saveAs(path)
+        App.closeDocument(doc.Name)
+        doc = App.openDocument(path)
+        QtWidgets.QApplication.processEvents()
+        again = doc.getObject(name)
+        if drawn(again) < 3:
+            raise RuntimeError("nothing drawn after opening the file")
+    finally:
+        Gui.Selection.clearSelection()
+        if Gui.Control.activeDialog():
+            Gui.Control.closeDialog()
+        App.closeDocument(doc.Name)
+    return "teeth, labels, reopened"
+
+
 def zebra_stripes():
     """Zebra: on for everything, follows changes, leaves nothing behind."""
     from freecad.GenSurf.ui import zebra
@@ -1114,6 +1156,8 @@ def run():
         check("smooth fillet", smooth_fillet)
         check("plane definitions", plane_definitions)
         check("untrim", untrim_face_and_edges)
+        check("comb on a surface", lambda: comb_on_a_surface(tmp))
+        App.setActiveDocument("Smoke")
         check("position without a support", position_without_support)
         check("moving tools", moving_tools)
         App.setActiveDocument("Smoke")

@@ -196,10 +196,8 @@ class Shots:
             curve.ViewObject.LineWidth = 3
             curve.ViewObject.LineColor = (0.85, 0.85, 0.9)
             comb = make_curvature_comb(self.doc)
-            comb.Curve = (curve, [])
+            comb.Elements = [(curve, [""])]
             comb.Samples = 80
-            comb.ViewObject.LineColor = (1.0, 0.55, 0.1)
-            comb.ViewObject.LineWidth = 1.5
         self.doc.recompute()
         _show_task_dock(False)
         Gui.Selection.clearSelection()

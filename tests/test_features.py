@@ -3939,34 +3939,3 @@ def test_split_fuzzy_tolerance(doc):
     sp.Tolerance = "0.01 mm"
     assert_recomputes(doc)  # must split cleanly with fuzzy
     assert math.isclose(sp.Shape.Area, 200.0, rel_tol=1e-3)
-
-
-# -- CurvatureComb --------------------------------------------------------
-
-
-def test_curvature_comb_on_arc(doc):
-    from freecad.GenSurf.features import make_curvature_comb
-    arc_obj = doc.addObject("Part::Feature", "CmbA")
-    arc_obj.Shape = Part.ArcOfCircle(
-        Part.Circle(App.Vector(0, 0, 0), App.Vector(0, 0, 1), 10),
-        0, math.pi).toShape()
-    cb = make_curvature_comb(doc)
-    cb.Curve = (arc_obj, "")
-    cb.Scale = 20.0   # teeth length = k * scale = 2.0
-    assert_recomputes(doc)
-    # constant curvature: every tooth is 2 mm, pointing outward
-    teeth = [e for e in cb.Shape.Edges
-             if abs(e.Length - 2.0) < 1e-6]
-    assert len(teeth) >= 40
-    # tooth tips lie on radius 12 (normal points to center, negated -> out)
-    tip_r = [max(v.Point.Length for v in e.Vertexes) for e in teeth]
-    assert all(abs(r - 12.0) < 1e-6 for r in tip_r)
-
-
-def test_curvature_comb_rejects_straight_line(doc):
-    from freecad.GenSurf.features import make_curvature_comb
-    ln = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="CmbL")
-    cb = make_curvature_comb(doc)
-    cb.Curve = (ln, "")
-    with pytest.raises(GSFeatureError):
-        cb.Proxy.execute(cb)

@@ -1,86 +1,290 @@
-"""Curvature Comb — porcupine analysis of a curve.
+"""Curvature Comb — how much curves and surfaces bend, as a comb of teeth.
 
-At each sample the comb tooth points along the negated principal normal
-with length proportional to the local curvature; the envelope connects
-the tooth tips. Kinks, flat spots and curvature reversals become
-immediately visible — the standard styling-quality check.
+Each tooth is as long as the line is bent there and points away from the
+centre of the bend. On curves and edges it is their own curvature; on
+surfaces that along lines over them: the surface's own lines, sections by
+planes, or the border.
 
-The comb is ordinary parametric geometry (a compound of tooth edges and
-the envelope polyline), so it updates with the curve, prints nowhere,
-and needs no custom display code. Scale = 0 picks an automatic scale
-(half the curve length at the maximum curvature).
+The comb follows the model. Its shape is the lines alone; the teeth are
+kept as numbers that the 3D view draws, so they are never in the way of a
+pick and never exported.
 """
+
+import numpy as np
 
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, resolve_linksub, curve_wires,
-                   oriented_edge_walk, make_feature, KERNEL_ERRORS)
+from .base import (WARNING, GenSurfError, GSFeature, curve_wires,
+                   direction_from_link, make_feature, resolve_linksub)
+from .comb_engine import comb_of, of_edge, own_lines, sections
+from .moves import length_text
+from .picks import shape_of
 from .registry import register
+
+OWN, PLANES, SPINE, BORDER = SECTIONS = (
+    "Surface lines", "Planes", "Across spine", "Border")
+NUMBER, DISTANCE = PLACES = ("Number", "Distance")
+PICKED = "Picked"
+_AXES = {"X": (1, 0, 0), "Y": (0, 1, 0), "Z": (0, 0, 1)}
+_MOST = 200        # lines in one direction
+_LONGEST = 3.0     # times the usual tooth: longer ones are cut short
+
+
+def _vectors(rows):
+    return [App.Vector(*row) for row in rows]
 
 
 class CurvatureComb(GSFeature):
     TYPE_ID = "GenSurf::CurvatureComb"
-    REQUIRED_LINKS = ("Curve",)
+    VIEW = "comb"
+    REQUIRED_LINKS = ("Elements",)
     INPUT_SLOTS = (
-        ("Curve", "Curve to analyze", ("Edge", "Wire"), False),
+        ("Elements", "Curves, edges or surfaces", ("Edge", "Wire", "Face"),
+         False, True),
+        ("DirectionRef", "Across: straight edge, axis, flat face or plane",
+         ("Edge", "Face"), False),
+        ("Spine", "Spine: the planes are square to it", ("Edge", "Wire"),
+         False),
     )
+    ENUMS = {"Sections": SECTIONS, "Lines": ("Both", "U", "V"),
+             "Across": ("X", "Y", "Z", PICKED), "Spread": PLACES}
+    SEGMENTED = ("Lines", "Across", "Spread")
     PROPERTIES = (
-        ("App::PropertyLinkSub", "Curve", "Comb",
-         "Curve whose curvature is displayed", None),
+        ("App::PropertyLinkSubList", "Elements", "Comb",
+         "Curves and edges with their own curvature; surfaces along lines "
+         "over them", None),
+        ("App::PropertyEnumeration", "Sections", "Comb",
+         "The lines on surfaces. Surface lines: those it is made of. "
+         "Planes: side by side. Across spine: planes square to a curve. "
+         "Border: the edges", None),
+        ("App::PropertyEnumeration", "Lines", "Comb",
+         "Which of the surface's own lines", None),
+        ("App::PropertyEnumeration", "Across", "Comb",
+         "The planes are square to this direction", None),
+        ("App::PropertyLinkSub", "DirectionRef", "Comb",
+         "Straight edge, axis, flat face or plane that gives the direction",
+         None),
+        ("App::PropertyLinkSub", "Spine", "Comb",
+         "The planes are square to this curve", None),
+        ("App::PropertyEnumeration", "Spread", "Comb",
+         "Number: that many, evenly. Distance: at whole multiples of a "
+         "distance, counted from the origin, or from the start of the spine",
+         None),
+        ("App::PropertyInteger", "Number", "Comb",
+         "How many lines; in each direction for surface lines", 10),
+        ("App::PropertyLength", "Distance", "Comb",
+         "From one plane to the next", "10 mm"),
         ("App::PropertyInteger", "Samples", "Comb",
-         "Comb teeth per curve", 50),
+         "Teeth on the longest line; the others have them as close", 50),
+        ("App::PropertyFloat", "Size", "Comb",
+         "Length of the teeth; 100 suits most shapes", 100.0),
+        ("App::PropertyBool", "KeepScale", "Comb",
+         "The same curvature keeps the same length when the shape changes. "
+         "Otherwise the teeth are fitted to the shape again", False),
         ("App::PropertyFloat", "Scale", "Comb",
-         "Tooth length scale (0 = automatic)", 0.0),
+         "Length of a tooth in mm where the radius is 1 mm", 0.0),
+        ("App::PropertyBool", "Marks", "Comb",
+         "Show the smallest radius, the largest step between two pieces, "
+         "and where lines start to bend the other way", True),
     )
+    #: what the 3D view draws
+    DRAWN = (("App::PropertyVectorList", "Teeth"),     # start, tip, start …
+             ("App::PropertyIntegerList", "Counts"),   # teeth of each line
+             ("App::PropertyIntegerList", "CutShort"),  # which teeth
+             ("App::PropertyVectorList", "Turns"),
+             ("App::PropertyVectorList", "Places"),    # of the labels
+             ("App::PropertyStringList", "Labels"))
+
+    #: what the last build found out, for the panel
+    finding = ""
+
+    def ensure_properties(self, obj, restored=False):
+        super().ensure_properties(obj, restored)
+        for kind, name in self.DRAWN:
+            if not hasattr(obj, name):
+                obj.addProperty(kind, name, "Comb", "", 8)
+                obj.setEditorMode(name, 2)   # worked out, and hidden
+
+    # -- the panel ----------------------------------------------------------
+
+    def required(self, obj):
+        names = ["Elements"]
+        if self._has_faces(obj):
+            if obj.Sections == PLANES and obj.Across == PICKED:
+                names.append("DirectionRef")
+            if obj.Sections == SPINE:
+                names.append("Spine")
+        return tuple(names)
+
+    @staticmethod
+    def _has_faces(obj):
+        for source, subs in obj.Elements or ():
+            for sub in subs or ("",):
+                name = sub.rpartition(".")[2]
+                if name.startswith("Face") or not name and getattr(
+                        getattr(source, "Shape", None), "Faces", ()):
+                    return True
+        return False
+
+    def unused(self, obj):
+        every = {"Sections", "Lines", "Across", "DirectionRef", "Spine",
+                 "Spread", "Number", "Distance"}
+        used = set() if obj.Elements and not self._has_faces(obj) else {
+            OWN: {"Sections", "Lines", "Number"},
+            PLANES: {"Sections", "Across", "DirectionRef", "Spread",
+                     "Number", "Distance"},
+            SPINE: {"Sections", "Spine", "Spread", "Number", "Distance"},
+            BORDER: {"Sections"}}[obj.Sections]
+        names = every - used
+        if obj.Across != PICKED:
+            names.add("DirectionRef")
+        if obj.Sections != OWN:
+            names.add("Distance" if obj.Spread == NUMBER else "Number")
+        names.add("Size" if obj.KeepScale else "Scale")
+        return names
+
+    # -- the comb -----------------------------------------------------------
 
     def build(self, obj):
-        shape = resolve_linksub(obj.Curve)
-        wires = curve_wires(shape)
-        n = min(max(int(obj.Samples), 8), 500)
+        faces, edges = [], []
+        for source, subs in obj.Elements:
+            for sub in subs or ("",):
+                shape = shape_of(source, sub)
+                if shape.Faces:
+                    faces += shape.Faces
+                else:
+                    edges += [e for wire in curve_wires(shape)
+                              for e in wire.OrderedEdges]
+        edges = [e for e in edges if e.Length > 1e-7]
+        groups, turn = [[of_edge(e) for e in edges]] if edges else [], 180.0
+        if faces:
+            whole = Part.makeCompound(faces)
+            least = 1e-5 * whole.BoundBox.DiagonalLength
+            if obj.Sections == BORDER:
+                groups.append([of_edge(e) for e in self._borders(whole)])
+            elif obj.Sections == OWN:
+                turn = 45.0
+                axes = {"U": (0,), "V": (1,)}.get(obj.Lines, (0, 1))
+                groups.append(own_lines(faces, axes, self._count(obj, 2),
+                                        least))
+            else:
+                groups += sections(faces, self._planes(obj, whole), least)
+        comb = comb_of([g for g in groups if g],
+                       min(max(obj.Samples, 5), 1000), turn)
+        if comb is None:
+            raise GenSurfError("comb-no-lines", "no plane meets the surface: "
+                               "choose another direction, or a smaller "
+                               "distance", ("Across", "Distance"))
+        self._draw(obj, comb)
+        return Part.makeCompound([
+            s.curve.toShape(s.first, s.last)
+            for line in comb.lines for s in line])
 
-        teeth, tips = [], []
-        for wire in wires:
-            per_edge = max(4, n // max(1, len(wire.Edges)))
-            for edge, samples in zip(
-                    (getattr(wire, "OrderedEdges", None) or wire.Edges),
-                    oriented_edge_walk(wire, per_edge)):
-                u0, u1 = edge.FirstParameter, edge.LastParameter
-                for i, (p, _tan) in enumerate(samples):
-                    t = u0 + (u1 - u0) * i / per_edge
-                    try:
-                        k = edge.curvatureAt(t)
-                        nrm = App.Vector(edge.normalAt(t))
-                    except KERNEL_ERRORS:
-                        k, nrm = 0.0, None  # straight: no defined normal
-                    tips.append((p, k, nrm))
+    @staticmethod
+    def _borders(whole):
+        """The edges of faces, each once, without the seams of tubes."""
+        edges = []
+        for face in whole.Faces:
+            for edge in face.Edges:
+                if not (edge.Degenerated or edge.isSeam(face) or
+                        any(edge.isSame(e) for e in edges)):
+                    edges.append(edge)
+        return edges
 
-        max_k = max((k for _p, k, _n in tips), default=0.0)
-        if max_k < 1e-12:
-            raise GSFeatureError(
-                "the curve has no curvature to display (straight line)")
-        scale = obj.Scale
-        total = sum(w.Length for w in wires)
-        if scale <= 0:
-            scale = 0.5 * total / max_k  # auto: longest tooth = L/2
+    @staticmethod
+    def _count(obj, least=1):
+        return min(max(obj.Number, least), _MOST)
 
-        tip_pts, prev = [], None
-        for p, k, nrm in tips:
-            tip = p if (nrm is None or k < 1e-12) else p - nrm * (k * scale)
-            if prev is None or (tip - p).Length > 1e-9:
-                if (tip - p).Length > 1e-9:
-                    teeth.append(Part.makeLine(p, tip))
-            tip_pts.append(tip)
-            prev = tip
+    def _planes(self, obj, whole):
+        """(normal, point) of each plane."""
+        if obj.Sections == SPINE:
+            return self._square_to(obj, curve_wires(
+                resolve_linksub(obj.Spine)))
+        way = App.Vector(*_AXES[obj.Across]) if obj.Across in _AXES \
+            else direction_from_link(obj.DirectionRef).normalize()
+        turned = whole.copy()
+        turned.Placement = App.Placement(App.Vector(), App.Rotation(
+            way, App.Vector(0, 0, 1))).multiply(turned.Placement)
+        box = turned.optimalBoundingBox(True, False)
+        return [(way, way * at) for at in self._steps(
+            obj, box.ZMin, box.ZMax)]
 
-        envelope = []
-        for a, b in zip(tip_pts, tip_pts[1:]):
-            if (b - a).Length > 1e-9:
-                envelope.append(Part.makeLine(a, b))
+    def _steps(self, obj, low, high):
+        if obj.Spread == NUMBER:
+            n = self._count(obj)
+            return [low + (high - low) * (i + 0.5) / n for i in range(n)]
+        step = obj.Distance.getValueAs("mm").Value
+        if step < 1e-6:
+            raise GenSurfError("comb-distance", "the distance has to be "
+                               "more than zero", ("Distance",))
+        first, last = np.ceil(low / step - 1e-9), np.floor(
+            high / step + 1e-9)
+        if last - first >= _MOST:
+            self.report(obj, GenSurfError(
+                "comb-many", f"that would be {int(last - first) + 1} planes: "
+                f"only the first {_MOST} are shown", ("Distance",),
+                severity=WARNING))
+            last = first + _MOST - 1
+        return [step * k for k in np.arange(first, last + 1)]
 
-        if not teeth and not envelope:
-            raise GSFeatureError("comb is degenerate")
-        return Part.makeCompound(teeth + envelope)
+    def _square_to(self, obj, wires):
+        edges = [e for wire in wires for e in wire.OrderedEdges]
+        ends = np.cumsum([0.0] + [e.Length for e in edges])
+        planes = []
+        for at in self._steps(obj, 0.0, ends[-1]):
+            i = min(int(np.searchsorted(ends, at, "right")) - 1,
+                    len(edges) - 1)
+            edge, rest = edges[i], min(at - ends[i], edges[i].Length)
+            if edge.Orientation == "Reversed":
+                rest = edge.Length - rest
+            t = edge.getParameterByLength(rest)
+            planes.append((edge.tangentAt(t), edge.valueAt(t)))
+        return planes
+
+    def _draw(self, obj, comb):
+        share = max(obj.Size, 1.0) / 100.0
+        if not (obj.KeepScale and obj.Scale > 0):
+            obj.Scale = comb.scale() * share
+        longest = _LONGEST * 0.15 * comb.size * (
+            1.0 if obj.KeepScale else share)
+        teeth, counts, short = [], [], []
+        for starts, tips, cut in comb.teeth(obj.Scale, longest):
+            short += [len(teeth) // 2 + int(i) for i in np.flatnonzero(cut)]
+            counts.append(len(starts))
+            for pair in zip(starts, tips):
+                teeth += _vectors(pair)
+        obj.Teeth, obj.Counts, obj.CutShort = teeth, counts, short
+        turns = [] if comb.flat else comb.turning_points()
+        places, labels, notes = [], [], []
+        if comb.flat:
+            notes.append("No curvature: straight or flat everywhere")
+        else:
+            radius = length_text(1.0 / comb.peak[0])
+            places.append(comb.peak[1])
+            labels.append(f"R {radius}")
+            notes.append(f"Smallest radius {radius}")
+        joints = comb.smooth_joints()
+        if joints:
+            angle = max(j.angle for j in joints)
+            worst = max(joints, key=lambda j: j.step)
+            where = "1 place" if len(joints) == 1 else \
+                f"{len(joints)} places"
+            notes.append(f"Pieces meet at {where}: at most {angle:.2f}° and "
+                         f"{100 * worst.step:.1f}% of curvature apart")
+            if worst.step > 0.01:
+                places.append(worst.point)
+                labels.append(f"{100 * worst.step:.0f}%")
+        if turns:
+            notes.append(f"Starts to bend the other way {len(turns)} times"
+                         if len(turns) > 1 else
+                         "Starts to bend the other way once")
+        if short:
+            notes.append("Red teeth are cut short")
+        obj.Turns = _vectors(turns) if obj.Marks else []
+        obj.Places = _vectors(places) if obj.Marks else []
+        obj.Labels = labels if obj.Marks else []
+        self.finding = "\n".join(notes)
 
 
 def make_curvature_comb(doc, name="CurvatureComb"):

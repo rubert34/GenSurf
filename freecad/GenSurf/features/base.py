@@ -528,8 +528,8 @@ def make_feature(doc, proxy_cls, name, into_active=True):
     obj = doc.addObject("Part::FeaturePython", name)
     proxy_cls(obj)
     if App.GuiUp:
-        from freecad.GenSurf.ui.view_provider import GSViewProvider
-        GSViewProvider(obj.ViewObject)
+        from freecad.GenSurf.ui.view_provider import provider_of
+        provider_of(obj)(obj.ViewObject)
     if into_active:
         insert_into_active_set(obj)
     return obj

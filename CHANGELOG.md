@@ -103,6 +103,19 @@ current names of the operators.
     to the border as the cutter itself would, so a small plane or cylinder
     cuts like a large one; where that leads nowhere, it goes straight ahead.
   - A cutter that does nothing is named and left out.
+- Curvature Comb works on surfaces too, and on several elements at once.
+  - *Sections*: the surface's own lines (U, V or both), planes side by side,
+    planes square to a spine, or the border. A number of them, or one at
+    every whole multiple of a distance.
+  - A section runs on from face to face, also where faces are not joined,
+    and the panel says by how much direction and curvature differ where
+    pieces meet. The largest step is marked in the 3D view, and so are the
+    smallest radius and the places where a line starts to bend the other
+    way.
+  - *Keep Scale*: the teeth keep their scale when the shape changes, to
+    compare before and after.
+  - The teeth cannot be picked any more and are not exported: they are no
+    longer part of the shape. Existing combs follow when they recompute.
 - Zebra (GenSurf Inspect): black and white stripes on the selected surfaces,
   or on everything visible, to see how smoothly they flow into each other.
   - A view, switched on and off with its button; nothing is added to the

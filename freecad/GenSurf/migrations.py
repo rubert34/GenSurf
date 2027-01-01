@@ -237,7 +237,20 @@ def _several_moved(obj, _saved_type):
     obj.removeProperty("Source")
 
 
+def _several_combed(obj, _saved_type):
+    """Before 0.35 a comb was of one curve."""
+    if not hasattr(obj, "Curve"):
+        return
+    link = obj.Curve
+    obj.addProperty("App::PropertyLinkSubList", "Elements", "Comb", "")
+    obj.Elements = [(link[0], list(link[1]) or [""])] if link else []
+    obj.addProperty("App::PropertyBool", "KeepScale", "Comb", "")
+    obj.KeepScale = obj.Scale > 0
+    obj.removeProperty("Curve")
+
+
 CUSTOM_STEPS = {
+    "GenSurf::CurvatureComb": [_several_combed],
     "GenSurf::BlendSurface": [_blend_corners],
     "GenSurf::Extract": [_extract_rows],
     "GenSurf::Split": [_several_cutters],

@@ -77,7 +77,8 @@ groups that bring related operators together:
   and off like a view; the stripes follow while you go on working. They
   are drawn on a fine mesh of their own, with the direction of the surface
   taken from its mathematics, so a kink in a stripe is a kink in the
-  surface. Curvature Comb.
+  surface. Curvature Comb: on curves, on a surface's own lines, or on
+  sections by planes; it says how large the step is where pieces meet.
 
 A tool whose name FreeCAD already uses ends with "GS", for GenSurf: Loft
 GS is not the Loft of FreeCAD's Part workbench.

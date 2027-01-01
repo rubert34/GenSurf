@@ -10,12 +10,10 @@ RED = (0.82, 0.27, 0.24)
 GREY = (0.55, 0.55, 0.55)
 
 
-class Overlay:
-    def __init__(self, document):
-        self.root = self.scene = None
-        view = getattr(Gui.getDocument(document.Name), "ActiveView", None)
-        if not hasattr(view, "getSceneGraph"):
-            return
+class Drawing:
+    """Lines and labels under one node, which cannot be picked."""
+
+    def __init__(self):
         from pivy import coin
         self.coin = coin
         self.root = coin.SoSeparator()
@@ -26,8 +24,6 @@ class Overlay:
         self.content = coin.SoSeparator()
         for node in (pick, light, self.content):
             self.root.addChild(node)
-        self.scene = view.getSceneGraph()
-        self.scene.addChild(self.root)
 
     def _group(self, color, points):
         coin = self.coin
@@ -42,26 +38,33 @@ class Overlay:
         return group
 
     def clear(self):
-        if self.root is not None:
-            self.content.removeAllChildren()
+        self.content.removeAllChildren()
 
     def lines(self, segments, color, width=1.0):
-        """segments: [(start, end)]"""
-        if self.root is None or not segments:
+        """segments: lists of points, each a line through them"""
+        if not segments:
             return
         coin = self.coin
         group = self._group(color, [p for s in segments for p in s])
         style = coin.SoDrawStyle()
         style.lineWidth = width
         lines = coin.SoLineSet()
-        lines.numVertices.setValues(0, len(segments), [2] * len(segments))
+        lines.numVertices.setValues(0, len(segments),
+                                    [len(s) for s in segments])
         group.addChild(style)
         group.addChild(lines)
 
+    def dots(self, points, color, size=6.0):
+        if not points:
+            return
+        group = self._group(color, points)
+        style = self.coin.SoDrawStyle()
+        style.pointSize = size
+        group.addChild(style)
+        group.addChild(self.coin.SoPointSet())
+
     def label(self, point, text, color):
         """A dot with a few words next to it, in front of everything."""
-        if self.root is None:
-            return
         coin = self.coin
         group = self._group(color, [point])
         style = coin.SoDrawStyle()
@@ -93,10 +96,22 @@ class Overlay:
                 found.set(value)
         return words
 
+
+class Overlay(Drawing):
+    """A drawing in the 3D view of a document, until it is removed."""
+
+    def __init__(self, document):
+        super().__init__()
+        view = getattr(Gui.getDocument(document.Name), "ActiveView", None)
+        self.scene = view.getSceneGraph() \
+            if hasattr(view, "getSceneGraph") else None
+        if self.scene is not None:
+            self.scene.addChild(self.root)
+
     def remove(self):
-        if self.root is not None:
+        if self.scene is not None:
             self.scene.removeChild(self.root)
-            self.root = None
+            self.scene = None
 
 
 class Recomputed:
