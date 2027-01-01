@@ -19,6 +19,7 @@ import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
+from .picks import shape_of, whole_of
 from .registry import register
 
 _PROP = ("Connected", "Whole boundary", "Tangent", "None")
@@ -191,7 +192,7 @@ class BoundaryCurves(GSFeature):
         linked, subs = link
         if not subs or not subs[0]:
             raise GSFeatureError("limits must be vertex picks")
-        v = linked.Shape.getElement(subs[0])
+        v = shape_of(linked, subs[0])
         if v.ShapeType != "Vertex":
             raise GSFeatureError("limits must be vertex picks")
         return App.Vector(v.Point)
@@ -281,7 +282,7 @@ class BoundaryCurves(GSFeature):
         linked, subs = obj.Edge
         if not subs or not subs[0]:
             raise GSFeatureError("pick an EDGE of the surface")
-        picked = linked.Shape.getElement(subs[0])
+        picked = shape_of(linked, subs[0])
         if picked.ShapeType != "Edge":
             raise GSFeatureError(f"pick an edge, not a {picked.ShapeType}")
 
@@ -291,7 +292,7 @@ class BoundaryCurves(GSFeature):
                       picked.valueAt(picked.LastParameter))]
             picked_idx = 0
         else:
-            free = free_boundary_edges(linked.Shape)
+            free = free_boundary_edges(whole_of(linked, subs[0]))
             chain = _group_containing(free, picked)
             picked_idx = next(i for i, (e, _a, _b) in enumerate(chain)
                               if picked.isSame(e))

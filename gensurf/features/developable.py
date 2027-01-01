@@ -29,6 +29,7 @@ import math
 from .base import GSFeature, GenSurfError, INFO, WARNING, make_feature
 from .developable_engine import FAN, SPREAD, STOP, panel
 from .flat_shape import Unrolled
+from .picks import reading
 from .registry import register
 from .sweep_common import rail_wire
 
@@ -83,9 +84,10 @@ class Developable(GSFeature):
 
     def solve(self, obj):
         self._panel = self._flat = None
-        self._panel = panel(rail_wire(obj.Rail1, "rail 1"),
-                            rail_wire(obj.Rail2, "rail 2"),
-                            obj.Start, obj.End,
+        with reading(obj):  # the flat shape asks for the panel as well
+            rails = (rail_wire(obj.Rail1, "rail 1"),
+                     rail_wire(obj.Rail2, "rail 2"))
+        self._panel = panel(*rails, obj.Start, obj.End,
                             meet=self.algo_version(obj) >= 2)
         self._flat = Unrolled(self._panel)
         return self._panel

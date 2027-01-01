@@ -20,6 +20,7 @@ import Part
 
 from .base import (GSFeature, GSFeatureError, CONTINUITY, make_feature,
                    KERNEL_ERRORS)
+from .picks import shape_of, whole_of
 from .registry import register
 
 def _end_of_curve(shape, extremity_point):
@@ -121,12 +122,12 @@ class BridgeCurve(GSFeature):
             raise GSFeatureError(
                 "pick an END POINT (vertex) of the curve, not the whole "
                 "object")
-        picked = linked.Shape.getElement(subs[0])
+        picked = shape_of(linked, subs[0])
         if picked.ShapeType != "Vertex":
             raise GSFeatureError("the pick must be a vertex")
         from .base import resolve_linksub
         curve_shape = resolve_linksub(curve_link) if curve_link \
-            else linked.Shape
+            else whole_of(linked, subs[0])
         return _end_of_curve(curve_shape, picked.Point)
 
     def build(self, obj):
@@ -170,9 +171,9 @@ class BridgeCurve(GSFeature):
         if obj.TrimElements:
             from .base import resolve_linksub
             s1 = resolve_linksub(obj.Curve1) if obj.Curve1 \
-                else obj.Point1[0].Shape
+                else whole_of(obj.Point1[0], *obj.Point1[1][:1])
             s2 = resolve_linksub(obj.Curve2) if obj.Curve2 \
-                else obj.Point2[0].Shape
+                else whole_of(obj.Point2[0], *obj.Point2[1][:1])
             edges = [e.copy() for e in s1.Edges] + [bridge] + \
                 [e.copy() for e in s2.Edges]
             try:

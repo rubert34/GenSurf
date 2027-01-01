@@ -10,6 +10,7 @@ import Part
 from FreeCAD import Units
 
 from .base import GSFeature, GSFeatureError, resolve_linksub, make_feature
+from .picks import place_of
 from .registry import register
 
 
@@ -41,7 +42,7 @@ class DatumPlane(GSFeature):
         import FreeCAD as App
         linked, _subs = obj.Support
         if getattr(linked, "TypeId", "") == "App::Plane":
-            pl = linked.Placement
+            pl = place_of(linked)
             normal = pl.Rotation.multVec(App.Vector(0, 0, 1))
             return pl.Base, normal, pl.Base
 

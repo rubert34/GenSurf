@@ -1,24 +1,38 @@
 """Fill — an n-sided patch bounded by a closed loop of curves, with
 per-edge continuity.
 
-OCC entry point: BRepOffsetAPI_MakeFilling — the constrained-filling
-solver, driven with true per-edge continuity orders: G0 Position, G1
-Tangent and G2 Curvature constraints are imposed against each edge's
-own support surface. Optional passing points pull the patch through
-them.
+Two solvers can build the patch:
 
-Fallback: if MakeFilling fails on a given input, the previous
-GeomPlate plate-surface path (with sampled continuation-row
-approximation of G1/G2) is used instead.
+* the kernel's constrained filling (BRepOffsetAPI_MakeFilling), which
+  takes each edge's support surface. Very close for Position and Tangent.
+  For Curvature it is not: in tests the patch left the edge bending the
+  opposite way, and its own error figures did not show it;
+* the kernel's plate solver (GeomPlate), led by rows of points that carry
+  each support on past the edge: one row for Tangent, two for Curvature.
+
+Since version 2 each patch is measured against its supports
+(``continuity``), the better one is kept, and what it still misses is
+reported. Version 1 takes the constrained filling whenever it works.
 """
 
 import FreeCAD as App
 import Part
 from Part import GeomPlate
 
-from .base import (GSFeature, GSFeatureError, resolve_linksublist,
-                   make_feature, curve_wires, KERNEL_ERRORS)
+from .base import (GSFeature, GenSurfError, GSFeatureError, WARNING,
+                   resolve_linksublist, make_feature, curve_wires,
+                   KERNEL_ERRORS)
+from .continuity import CURVATURE, TANGENT, breaks
+from .picks import shape_of, whole_of
 from .registry import register
+
+#: version 2: spacing of the rows, in edge lengths; order of the plate's
+#: energy (the kernel's manual advises two more than the constraints');
+#: how closely the plate becomes a B-spline surface
+_REACH = 0.01
+_PLATE = {"Degree": 4}
+_FITTED = {"Tol3d": 1e-4, "MaxDistance": 1e-4, "MaxSegments": 40,
+           "MaxDegree": 8, "Continuity": "C2"}
 
 
 def _fit_plane(points):
@@ -38,8 +52,8 @@ def _fit_plane(points):
     return Part.Plane(centroid, normal)
 
 
-def _owner_face(linked, edge):
-    for f in linked.Shape.Faces:
+def _owner_face(linked, sub, edge):
+    for f in whole_of(linked, sub).Faces:
         if any(edge.isSame(e) for e in f.Edges):
             return f
     raise GSFeatureError(
@@ -47,14 +61,14 @@ def _owner_face(linked, edge):
         f"({linked.Label} pick has no owning face)")
 
 
-def _support_rows(edge, face, order, n=15):
+def _support_rows(edge, face, order, n=15, reach=0.02, least=0.05):
     """Constraint rows continuing the support past the edge: one row for
     tangency (G1), two following the osculating cross-section for
     curvature (G2). Rows cover the central 90% of the edge to avoid
     fighting the corner constraints."""
     from .extend import _osculating_continue
 
-    eps = max(edge.Length * 0.02, 0.05)
+    eps = max(edge.Length * reach, least)
     surf = face.Surface
     rows = {1: [], 2: []}
     f0, f1 = edge.FirstParameter, edge.LastParameter
@@ -98,6 +112,7 @@ def _surface_point(surface, near):
 
 class Fill(GSFeature):
     TYPE_ID = "GenSurf::Fill"
+    ALGO_VERSION = 2  # 2: the patch is measured, and the better one kept
     REQUIRED_LINKS = ()  # boundary may live in any of the three slots
     INPUT_SLOTS = (
         ("Boundary", "Boundary — Position (curves / sketch edges)",
@@ -122,30 +137,30 @@ class Fill(GSFeature):
 
     @staticmethod
     def _constrained_picks(links, order):
-        """Yield (edge, owner_face, order) for support-bound slots."""
+        """Yield (edge, owner_face, order, (object name, sub-element))
+        for support-bound slots."""
         for entry in links or []:
             linked, subs = entry
             for sub in (subs if subs else ("",)):
-                shape = linked.Shape.getElement(sub) if sub \
-                    else linked.Shape
+                shape = shape_of(linked, sub)
                 # use the RAW edges: wrapping through Part.Wire heals
                 # them and breaks the isSame ownership match below
                 edges = [shape] if shape.ShapeType == "Edge" \
                     else shape.Edges
                 for e in edges:
-                    yield e, _owner_face(linked, e), order
+                    yield (e, _owner_face(linked, sub, e), order,
+                           (linked.Name, sub))
 
     def _collect(self, obj):
-        """(plain_edges, [(edge, support_face, order)], points) or None
-        while the boundary is empty."""
+        """(plain_edges, [(edge, support_face, order, pick)], points) or
+        None while the boundary is empty."""
         plain, constrained = [], []
         for shape in resolve_linksublist(obj.Boundary or []):
             for w in curve_wires(shape):
                 plain.extend(w.Edges)
         for links, order in ((obj.BoundaryTangent, 1),
                              (obj.BoundaryCurvature, 2)):
-            for e, face, o in self._constrained_picks(links, order):
-                constrained.append((e, face, o))
+            constrained.extend(self._constrained_picks(links, order))
         if not plain and not constrained:
             App.Console.PrintWarning(
                 "[GenSurf] Fill: waiting for boundary curves\n")
@@ -178,7 +193,7 @@ class Fill(GSFeature):
         mf = Part.BRepOffsetAPI.MakeFilling()
         for e in plain:
             mf.add(Constraint=e, Order=0, IsBound=True)
-        for e, face, order in constrained:
+        for e, face, order, _pick in constrained:
             mf.add(Constraint=e, Support=face, Order=order, IsBound=True)
         for p in points:
             mf.add(p)
@@ -191,51 +206,106 @@ class Fill(GSFeature):
             raise GSFeatureError("fill produced no valid patch")
         return result
 
-    def build(self, obj):
-        collected = self._collect(obj)
-        if collected is None:
-            return None  # idle: boundary not picked yet
-        plain, constrained, points = collected
-        wire = self._check_loop(plain + [c[0] for c in constrained])
-
-        # primary path: the real constrained-filling solver
-        try:
-            return self._build_filling(plain, constrained, points)
-        except (*KERNEL_ERRORS, GSFeatureError) as err:
-            App.Console.PrintWarning(
-                f"[GenSurf] Fill: MakeFilling failed ({err}) — falling "
-                "back to the plate solver\n")
-
-        # fallback: GeomPlate with sampled continuation rows
-        edges = list(wire.Edges)
-        support_rows = []
-        for e, face, o in constrained:
-            support_rows.extend(_support_rows(e, face, o))
-
-        plane = _fit_plane(wire.discretize(Number=100))
-        builder = GeomPlate.BuildPlateSurface(plane)
-        for e in edges:
-            builder.add(GeomPlate.CurveConstraint(
-                e.Curve.trim(e.FirstParameter, e.LastParameter), 0))
-        for row in support_rows:
-            builder.add(GeomPlate.CurveConstraint(
-                row.trim(row.FirstParameter, row.LastParameter), 0))
+    @staticmethod
+    def _build_plate(wire, constrained, points, version):
+        """The plate solver, led by rows that continue the supports."""
+        rows = []
+        for e, face, order, _pick in constrained:
+            rows.extend(_support_rows(e, face, order) if version < 2 else
+                        _support_rows(e, face, order, reach=_REACH,
+                                      least=1e-3))
+        builder = GeomPlate.BuildPlateSurface(
+            _fit_plane(wire.discretize(Number=100)),
+            **(_PLATE if version >= 2 else {}))
+        for curve in [e.Curve.trim(*e.ParameterRange) for e in wire.Edges] \
+                + [r.trim(r.FirstParameter, r.LastParameter) for r in rows]:
+            builder.add(GeomPlate.CurveConstraint(curve, 0))
         for p in points:
             builder.add(GeomPlate.PointConstraint(p, 0))
-
         try:
             builder.perform()
         except KERNEL_ERRORS as err:
             raise GSFeatureError(f"plate solver failed: {err}")
         if not builder.isDone():
             raise GSFeatureError("plate solver did not converge")
-
-        approx = builder.surface().makeApprox()
+        approx = builder.surface().makeApprox(
+            **(_FITTED if version >= 2 else {}))
         face = Part.Face(approx, wire)
         face.validate()  # computes the boundary pcurves
         if face.isNull() or not face.isValid() or face.Area < 1e-12:
             raise GSFeatureError("fill produced no valid patch")
         return face
+
+    @staticmethod
+    def _misses(patch, constrained):
+        """[(how far past its limit, angle, curvature ratio, order, pick)]
+        for the supported edges, the worst first."""
+        out = []
+        for e, face, order, pick in constrained:
+            angle, ratio = breaks(e, face, patch.Faces[0])
+            past = angle / TANGENT
+            if order == 2:
+                past = max(past, ratio / CURVATURE)
+            out.append((past, angle, ratio, order, pick))
+        return sorted(out, key=lambda miss: -miss[0])
+
+    def _report_misses(self, obj, misses):
+        """Say so where the patch is not what was asked for."""
+        past = [m for m in misses if m[0] > 1.0]
+        if not past:
+            return
+        _past, angle, ratio, order, pick = past[0]
+        where = f"{obj.Document.getObject(pick[0]).Label}.{pick[1]}"
+        many = f" ({len(past)} edges; the worst is {where})" \
+            if len(past) > 1 else f" ({where})"
+        if angle > TANGENT:
+            key, text = "fill-not-tangent", \
+                f"the patch meets its neighbour at {angle:.2g}° instead of " \
+                "tangent"
+        else:
+            key, text = "fill-not-curvature", \
+                "the patch is tangent, but its curvature differs from its " \
+                f"neighbour's by up to {100 * ratio:.0f} %"
+        self.report(obj, GenSurfError(
+            key, text + many,
+            sorted({"BoundaryTangent" if m[3] == 1 else "BoundaryCurvature"
+                    for m in past}),
+            [m[4] for m in past], WARNING))
+
+    def build(self, obj):
+        collected = self._collect(obj)
+        if collected is None:
+            return None  # idle: boundary not picked yet
+        plain, constrained, points = collected
+        wire = self._check_loop(plain + [c[0] for c in constrained])
+        version = self.algo_version(obj)
+
+        def filling():
+            return self._build_filling(plain, constrained, points)
+
+        def plate():
+            return self._build_plate(wire, constrained, points, version)
+
+        solvers = [filling, plate]
+        if version >= 2 and any(c[2] == 2 for c in constrained):
+            solvers.reverse()  # the likely better one first
+        best, problem = None, None
+        for solver in solvers:
+            try:
+                patch = solver()
+                misses = self._misses(patch, constrained)
+            except (*KERNEL_ERRORS, GSFeatureError) as err:
+                problem = err
+                continue
+            if best is None or misses[0][0] < best[1][0][0]:
+                best = patch, misses
+            if version < 2 or not misses or misses[0][0] <= 1.0:
+                break
+        if best is None:
+            raise problem if isinstance(problem, GSFeatureError) \
+                else GSFeatureError(f"fill failed: {problem}")
+        self._report_misses(obj, best[1])
+        return best[0]
 
 
 def make_fill(doc, name="Fill"):

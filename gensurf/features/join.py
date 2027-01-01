@@ -22,6 +22,7 @@ import Part
 
 from .base import (GSFeature, GSFeatureError, resolve_linksublist,
                    make_feature, KERNEL_ERRORS)
+from .picks import shape_of
 from .registry import register
 from .extract import _faces_smooth
 
@@ -72,8 +73,7 @@ class Join(GSFeature):
             linked, subs = entry
             for sub in (subs if subs else ("",)):
                 try:
-                    shape = linked.Shape.getElement(sub) if sub \
-                        else linked.Shape
+                    shape = shape_of(linked, sub)
                     if shape.Faces:
                         faces.extend(shape.Faces)
                     elif shape.Edges:

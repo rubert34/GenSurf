@@ -14,6 +14,7 @@ from a document saved before the property existed get 1. When a
 builder's mathematics changes, bump ``ALGO_VERSION`` and keep the old
 code path for objects whose ``GenSurfAlgo`` is lower;
 ``upgrade_algorithm`` moves an object to the current version on request.
+``GenSurfPlaces`` does the same for how picks are read (see ``picks``).
 
 Restoring a document runs ``gensurf.migrations.migrate`` first (renamed
 types, properties and enumeration values), then adds any property the
@@ -24,6 +25,8 @@ import FreeCAD as App
 import Part
 
 from gensurf import migrations
+from . import picks
+from .picks import PLACES, PLACES_PROPERTY
 
 ALGO_PROPERTY = "GenSurfAlgo"
 
@@ -126,6 +129,12 @@ class GSFeature:
                 "Version of the geometry algorithm this feature uses")
             setattr(obj, ALGO_PROPERTY, 1 if restored else self.ALGO_VERSION)
             obj.setEditorMode(ALGO_PROPERTY, 2)
+        if not hasattr(obj, PLACES_PROPERTY):
+            obj.addProperty(
+                "App::PropertyInteger", PLACES_PROPERTY, "GenerativeSurfaces",
+                "How picks inside moved containers are read")
+            setattr(obj, PLACES_PROPERTY, 1 if restored else PLACES)
+            obj.setEditorMode(PLACES_PROPERTY, 2)
         legacy = migrations.legacy_defaults(self.TYPE_ID) if restored else {}
         for ptype, name, group, doc, default in self.PROPERTIES:
             if not hasattr(obj, name):
@@ -159,15 +168,23 @@ class GSFeature:
     def onDocumentRestored(self, obj):
         migrations.migrate(obj, self)
         self.ensure_properties(obj, restored=True)
+        self._arrangement = picks.arrangement(obj)
 
     def upgrade_algorithm(self, obj):
         """Switch an object to the current algorithm version. Its
         geometry may change; the caller recomputes."""
-        if getattr(obj, ALGO_PROPERTY, self.ALGO_VERSION) < self.ALGO_VERSION:
-            setattr(obj, ALGO_PROPERTY, self.ALGO_VERSION)
-            obj.touch()
-            return True
-        return False
+        if not self.can_upgrade(obj):
+            return False
+        setattr(obj, ALGO_PROPERTY, self.ALGO_VERSION)
+        setattr(obj, PLACES_PROPERTY, PLACES)
+        obj.touch()
+        return True
+
+    def can_upgrade(self, obj):
+        """Would upgrade_algorithm change how obj is built?"""
+        return getattr(obj, ALGO_PROPERTY, self.ALGO_VERSION) \
+            < self.ALGO_VERSION or self._left_behind or \
+            bool(picks.overlooked(obj))
 
     @staticmethod
     def algo_version(obj):
@@ -207,8 +224,42 @@ class GSFeature:
         else:
             App.Console.PrintMessage(line)
 
+    #: where the inputs were at the last build
+    _arrangement = None
+    #: the last build did not follow an input that had been moved
+    _left_behind = False
+    #: build() sets obj.Placement: that is where the result goes
+    PLACED = False
+
+    def _settled(self, obj, shape):
+        """The result with its position in its geometry. FreeCAD gives a
+        new shape the Placement of the object, which would undo the one
+        that a face or an edge of a moved object carries."""
+        place = shape.Placement
+        if self.PLACED or place.isIdentity():
+            return shape
+        if getattr(obj, PLACES_PROPERTY, 1) < 2:
+            self._left_behind = not place.isSame(obj.Placement, 1e-9)
+            return shape
+        if shape.ShapeType == "Vertex":
+            return Part.Vertex(shape.Point)
+        shape = shape.copy()
+        shape.Placement = App.Placement()
+        shape.transformShape(place.toMatrix(), True)
+        return shape
+
+    def mustExecute(self, obj):
+        """Moving a container changes nothing in the objects it holds, so
+        FreeCAD does not see that what is built from them is out of
+        date."""
+        return self._arrangement is not None and \
+            getattr(obj, PLACES_PROPERTY, 1) >= 2 and \
+            self._arrangement != picks.arrangement(obj)
+
     def execute(self, obj):
         self._issues = []
+        self._arrangement = picks.arrangement(obj)
+        self._left_behind = False
         missing = [n for n in self.REQUIRED_LINKS if not getattr(obj, n, None)]
         if missing:
             issue = GenSurfError(
@@ -221,12 +272,23 @@ class GSFeature:
 
         was_empty = obj.Shape.isNull() if getattr(obj, "Shape", None) else True
         try:
-            shape = self.build(obj)
+            with picks.reading(obj):
+                shape = self.build(obj)
+            if shape is not None and not shape.isNull():
+                shape = self._settled(obj, shape)
         except GenSurfError as err:
             err.severity = ERROR  # raised = no geometry
             self._issues.append(err)
             self._print(obj, err)
             raise
+        moved = picks.overlooked(obj)
+        if moved or self._left_behind:
+            self.report(obj, GenSurfError(
+                "move-ignored",
+                f"built as if {' and '.join(moved) or 'the input'} had not "
+                "been moved, like the version that saved this file did; "
+                "right-click the feature and choose \"Upgrade to current "
+                "algorithm\" to follow", severity=WARNING))
         for issue in list(self._issues):
             self._print(obj, issue)
         if shape is None:
@@ -265,7 +327,7 @@ def plane_from_link(link):
         return None
     linked, subs = link
     if getattr(linked, "TypeId", "") == "App::Plane":
-        pl = linked.Placement
+        pl = picks.place_of(linked)
         return pl.Base, pl.Rotation.multVec(App.Vector(0, 0, 1))
     try:
         shape = resolve_linksub(link)
@@ -289,7 +351,7 @@ def axis_from_link(link):
     import Part
     linked, _subs = link
     if getattr(linked, "TypeId", "") == "App::Line":
-        pl = linked.Placement
+        pl = picks.place_of(linked)
         return pl.Base, pl.Rotation.multVec(App.Vector(1, 0, 0))
     shape = resolve_linksub(link)
     if shape.ShapeType == "Wire" and len(shape.Edges) == 1:
@@ -400,27 +462,13 @@ def resolve_linksub(link, expect=None):
     obj, subs = link
     if getattr(obj, "Shape", None) is None:
         raise GSFeatureError(f"{obj.Name} carries no geometry")
-    def _one(sub):
-        """Resolve one subname: Part.getShape follows App::Link chains
-        and container placements (TNP-safer); getElement is the
-        fallback."""
-        import Part
-        try:
-            s = Part.getShape(obj, sub, needSubElement=True)
-            if s is not None and not s.isNull():
-                return s
-        except Exception:
-            pass
-        return obj.Shape.getElement(sub)
-
     try:
         if not subs:
-            shape = obj.Shape
+            shape = picks.shape_of(obj)
+        elif len(subs) == 1:
+            shape = picks.shape_of(obj, subs[0])
         else:
-            shape = _one(subs[0]) if len(subs) == 1 else None
-            if shape is None:
-                import Part
-                shape = Part.makeCompound([_one(s) for s in subs])
+            shape = Part.makeCompound([picks.shape_of(obj, s) for s in subs])
     except Exception:
         raise GSFeatureError(
             f"sub-element {subs} of {obj.Name} no longer exists — "
@@ -439,10 +487,7 @@ def resolve_linksublist(links, expect=None):
         obj, subs = entry
         subs = subs if subs else ("",)
         for sub in subs:
-            if sub:
-                shape = obj.Shape.getElement(sub)
-            else:
-                shape = obj.Shape
+            shape = picks.shape_of(obj, sub)
             if expect and shape.ShapeType not in expect:
                 raise GSFeatureError(
                     f"expected {' or '.join(expect)}, got "

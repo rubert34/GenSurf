@@ -25,6 +25,7 @@ import numpy as np
 
 from .base import GSFeature, GenSurfError, WARNING, make_feature
 from .developable_engine import WAITS_1, WAITS_2
+from .picks import whole_of
 from .registry import register
 
 
@@ -276,6 +277,7 @@ def _edge(points, tolerance):
 
 class FlatShape(GSFeature):
     TYPE_ID = "GenSurf::FlatShape"
+    PLACED = True
     REQUIRED_LINKS = ("Source",)
     PROPERTIES = (
         ("App::PropertyLink", "Source", "Flat",
@@ -309,7 +311,7 @@ class FlatShape(GSFeature):
                 shapes.append(Part.LineSegment(start, end).toShape())
         shape = shapes[0] if len(shapes) == 1 else Part.makeCompound(shapes)
         if not obj.Positioned:
-            obj.Placement = self._beside(source.Shape, flat.size())
+            obj.Placement = self._beside(whole_of(source), flat.size())
             obj.Positioned = True
         shape.Placement = obj.Placement  # wherever the user moved it
         return shape

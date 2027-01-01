@@ -17,6 +17,7 @@ import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
+from .picks import shape_of, split_path, whole_of
 from .registry import register
 from .extract import _edges_shared_vertex, _edges_smooth, _propagate
 
@@ -28,23 +29,27 @@ def edges_on_one_object(links, what):
     the same document object."""
     if not links:
         raise GSFeatureError(f"{what}: pick at least one edge")
-    owner = links[0][0]
+    source, path = links[0][0], None
     edges = []
     for linked, subs in links:
-        if linked is not owner:
+        if linked is not source:
             raise GSFeatureError(
                 f"{what}: all edges must belong to the same surface "
-                f"({owner.Label} vs {linked.Label})")
+                f"({source.Label} vs {linked.Label})")
         for sub in (subs if subs else ("",)):
             if not sub:
                 raise GSFeatureError(
                     f"{what}: pick individual edges, not whole objects")
-            shape = owner.Shape.getElement(sub)
+            if path not in (None, split_path(sub)[0]):
+                raise GSFeatureError(
+                    f"{what}: all edges must belong to the same surface")
+            path = split_path(sub)[0]
+            shape = shape_of(source, sub)
             if shape.ShapeType != "Edge":
                 raise GSFeatureError(
                     f"{what}: expected an edge, got {shape.ShapeType}")
             edges.append(shape)
-    return owner.Shape, edges
+    return whole_of(source, path), edges
 
 
 def propagate_tangent(shape, edges):

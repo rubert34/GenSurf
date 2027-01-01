@@ -15,6 +15,7 @@ import FreeCAD as App
 import Part
 
 from .base import GSFeature, GSFeatureError, resolve_linksub, make_feature
+from .picks import place_of
 from .registry import register
 
 
@@ -42,10 +43,10 @@ class Scale(GSFeature):
         linked, _subs = obj.Reference
         tid = getattr(linked, "TypeId", "")
         if tid == "App::Plane":
-            pl = linked.Placement
+            pl = place_of(linked)
             return "Plane", pl.Base, pl.Rotation.multVec(App.Vector(0, 0, 1))
         if tid == "App::Line":
-            pl = linked.Placement
+            pl = place_of(linked)
             return "Line", pl.Base, pl.Rotation.multVec(App.Vector(1, 0, 0))
 
         shape = resolve_linksub(obj.Reference)

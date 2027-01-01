@@ -8,7 +8,7 @@ from conftest import assert_recomputes
 from gensurf.features import (
     make_datum_plane, make_projected_curve, make_extruded_surface,
 )
-from gensurf.features.base import GSFeatureError
+from gensurf.features.base import WARNING, GSFeatureError
 
 
 def _support_face(doc):
@@ -1526,6 +1526,96 @@ def _probe_fill_z(feature, x, y):
     dist, pairs, _ = feature.Shape.distToShape(probe)
     assert dist < 1e-5
     return pairs[0][0].z
+
+
+def _hole(doc, height, n=11, size=80.0):
+    """Four patches of one smooth surface around a square hole, and the
+    boundary picks of the hole."""
+    at = [-size / 2 + size * i / (n - 1) for i in range(n)]
+    whole = Part.BSplineSurface()
+    whole.interpolate([[App.Vector(x, y, height(x, y)) for y in at]
+                       for x in at])
+    a, b, picks = 0.35, 0.65, []
+    for k, limits in enumerate(((0, a, a, b), (b, 1, a, b),
+                                (a, b, 0, a), (a, b, b, 1))):
+        part = whole.copy()
+        part.segment(*limits)
+        side = doc.addObject("Part::Feature", f"side{k}")
+        side.Shape = part.toShape()
+        middle = whole.value(0.5, 0.5)
+        edge = min(range(4), key=lambda i: (
+            side.Shape.Edges[i].CenterOfMass - middle).Length)
+        picks.append((side, [f"Edge{edge + 1}"]))
+    return whole, picks
+
+
+_SHAPES = {
+    "bump": lambda x, y: 6 * math.sin(x / 18) * math.cos(y / 23),
+    "sphere": lambda x, y: math.sqrt(90 ** 2 - x * x - y * y),
+    "saddle": lambda x, y: x * y / 40,
+    "flat": lambda x, y: 0.0,
+}
+
+
+@pytest.mark.parametrize("name", sorted(_SHAPES))
+def test_fill_reaches_the_curvature_of_its_supports(doc, name):
+    """The kernel's own curvature mode left the edges bending the other
+    way (a ratio of 1)."""
+    from gensurf.features import make_fill
+    from gensurf.features.continuity import breaks
+    whole, picks = _hole(doc, _SHAPES[name])
+    fl = make_fill(doc)
+    fl.BoundaryCurvature = picks
+    doc.recompute()
+    assert fl.Shape.isValid() and not fl.Proxy.issues()
+    for side, (edge,) in picks:
+        angle, ratio = breaks(side.Shape.getElement(edge),
+                              side.Shape.Faces[0], fl.Shape.Faces[0])
+        assert angle < 0.1 and ratio < 0.06
+    # and the hole is filled with what was cut out of it, nearly
+    middle = Part.Vertex(whole.value(0.5, 0.5))
+    assert fl.Shape.distToShape(middle)[0] < 0.1
+
+
+def test_fill_says_when_it_misses(doc):
+    """Two edges that want the patch to leave in opposite directions at
+    the corner they share."""
+    from gensurf.features import make_fill
+    flat = doc.addObject("Part::Feature", "flat")
+    flat.Shape = Part.makePlane(30, 30, App.Vector(-30, 0, 0))
+    wall = doc.addObject("Part::Feature", "wall")
+    wall.Shape = Part.Face(Part.makePolygon([
+        App.Vector(*p) for p in ((0, 0, 0), (30, 0, 0), (30, 0, 30),
+                                 (0, 0, 30), (0, 0, 0))]))
+    rest = doc.addObject("Part::Feature", "rest")
+    rest.Shape = Part.makePolygon([App.Vector(*p) for p in (
+        (30, 0, 0), (30, 30, 0), (0, 30, 0))])
+
+    def edge(source, x, y):
+        return f"Edge{1 + min(range(4), key=lambda i: (source.Shape.Edges[i].CenterOfMass - App.Vector(x, y, 0)).Length)}"  # noqa: E501
+    fl = make_fill(doc)
+    fl.Boundary = [(rest, ["Edge1", "Edge2"])]
+    fl.BoundaryTangent = [(flat, [edge(flat, 0, 15)]),
+                          (wall, [edge(wall, 15, 0)])]
+    doc.recompute()
+    assert fl.Shape.isValid()
+    (issue,) = fl.Proxy.issues()
+    assert issue.key == "fill-not-tangent" and issue.severity == WARNING
+    assert issue.faulty_properties == ("BoundaryTangent",)
+    assert issue.sub_elements
+
+
+def test_fill_saved_earlier_keeps_its_patch(doc):
+    from gensurf.features import make_fill
+    _whole, picks = _hole(doc, _SHAPES["sphere"])
+    fl = make_fill(doc)
+    fl.GenSurfAlgo = 1
+    fl.BoundaryCurvature = picks
+    doc.recompute()
+    assert [i.key for i in fl.Proxy.issues()] == ["fill-not-curvature"]
+    assert fl.Proxy.upgrade_algorithm(fl)
+    doc.recompute()
+    assert not fl.Proxy.issues()
 
 
 def test_fill_open_boundary_errors(doc):

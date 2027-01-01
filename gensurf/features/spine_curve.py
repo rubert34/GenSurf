@@ -16,6 +16,7 @@ import Part
 
 from .base import (GSFeature, GSFeatureError, plane_from_link,
                    make_feature, KERNEL_ERRORS)
+from .picks import shape_of
 from .registry import register
 from .point import _vertex_point
 
@@ -27,16 +28,11 @@ def _section_frame(entry):
     planar = plane_from_link((linked, subs))
     if planar is not None:
         position, normal = planar
-        shape = getattr(linked, "Shape", None)
-        if shape is not None and subs and subs[0]:
-            shape = shape.getElement(subs[0])
-        if shape is not None and not shape.isNull() \
-                and getattr(shape, "Faces", None):
-            position = shape.Faces[0].CenterOfMass
+        if linked.TypeId != "App::Plane":  # which has no middle
+            position = shape_of(linked, *subs[:1]).Faces[0].CenterOfMass
         return App.Vector(position), App.Vector(normal)
 
-    shape = linked.Shape.getElement(subs[0]) if subs and subs[0] \
-        else linked.Shape
+    shape = shape_of(linked, *subs[:1])
     edges = shape.Edges
     if not edges:
         raise GSFeatureError(

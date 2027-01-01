@@ -51,6 +51,7 @@ from . import loft_rails, loft_sections, skinning
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    resolve_linksublist, make_feature, curve_wires,
                    KERNEL_ERRORS)
+from .picks import shape_of
 from .registry import register
 
 _MAX_STATIONS = 64
@@ -207,8 +208,7 @@ class Loft(GSFeature):
                 flat.append((linked, sub))
         for (linked, sub), row in zip(flat, rows or []):
             if row == k:
-                shape = linked.Shape.getElement(sub) if sub \
-                    else linked.Shape
+                shape = shape_of(linked, sub)
                 if shape.ShapeType != "Face":
                     faces = shape.Faces
                     if len(faces) != 1:
@@ -652,7 +652,7 @@ class Loft(GSFeature):
         seams = {}
         flat = Loft._entries_flat(obj.SeamPoints)
         for (linked, sub), row in zip(flat, obj.SeamPointRows or []):
-            shape = linked.Shape.getElement(sub) if sub else linked.Shape
+            shape = shape_of(linked, sub)
             if len(shape.Vertexes) != 1:
                 raise GenSurfError(
                     "seam-not-a-point",

@@ -18,6 +18,7 @@ import Part
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    make_feature, resolve_linksub, direction_from_ref,
                    KERNEL_ERRORS)
+from .picks import shape_of
 from .registry import register
 
 _TYPES = ("Point-Point", "Point-Direction", "Tangent to curve",
@@ -28,8 +29,7 @@ def _vertex_point(link, what):
     if not link:
         raise GSFeatureError(f"{what}: pick a point (vertex)")
     linked, subs = link
-    shape = linked.Shape.getElement(subs[0]) if subs and subs[0] \
-        else linked.Shape
+    shape = shape_of(linked, *subs[:1])
     if shape.ShapeType != "Vertex":
         if len(shape.Vertexes) == 1:
             shape = shape.Vertexes[0]

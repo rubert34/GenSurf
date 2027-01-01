@@ -26,6 +26,7 @@ import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
+from .picks import shape_of, split_path, whole_of
 from .registry import register
 
 #: propagation labels, by the integer stored per row
@@ -141,14 +142,14 @@ class Extract(GSFeature):
         props = list(obj.Propagations or [])
         thresholds = list(obj.Thresholds or [])
 
-        captured = []          # (source_obj, shape) pairs
-        sources = {}           # name -> (source_obj, has_faces, has_edges)
+        captured = []          # (source key, shape) pairs
+        sources = {}           # key -> (whole shape, has_faces, has_edges)
         for r, (linked, sub) in enumerate(rows):
             if not sub:
                 raise GSFeatureError(
                     f"row {r + 1}: pick a sub-element (face or edge), "
                     "not a whole object")
-            picked = linked.Shape.getElement(sub)
+            picked = shape_of(linked, sub)
             mode = props[r] if r < len(props) and \
                 0 <= props[r] < len(PROPAGATION) else 0
             tol = math.radians(thresholds[r] if r < len(thresholds)
@@ -156,12 +157,12 @@ class Extract(GSFeature):
                                else _DEFAULT_THRESHOLD) + 1e-9
 
             if picked.ShapeType == "Face":
-                found = _propagate([picked], linked.Shape.Faces,
+                found = _propagate([picked], whole_of(linked, sub).Faces,
                                    _faces_adjacent, _faces_smooth,
                                    mode, tol)
                 flags = (True, False)
             elif picked.ShapeType == "Edge":
-                found = _propagate([picked], linked.Shape.Edges,
+                found = _propagate([picked], whole_of(linked, sub).Edges,
                                    _edges_shared_vertex, _edges_smooth,
                                    mode, tol)
                 flags = (False, True)
@@ -170,21 +171,22 @@ class Extract(GSFeature):
                     f"row {r + 1}: cannot extract a {picked.ShapeType} — "
                     "pick a face or edge")
 
-            prev = sources.get(linked.Name, (linked, False, False))
-            sources[linked.Name] = (linked, prev[1] or flags[0],
-                                    prev[2] or flags[1])
+            key = linked.Name, split_path(sub)[0]
+            prev = sources.get(key, (None, False, False))
+            sources[key] = (whole_of(linked, sub), prev[1] or flags[0],
+                            prev[2] or flags[1])
             for shp in found:
                 if not any(shp.isSame(c) for _s, c in captured):
-                    captured.append((linked, shp))
+                    captured.append((key, shp))
 
         if obj.Complementary:
             result = []
-            for _name, (src, has_f, has_e) in sources.items():
-                pool = (src.Shape.Faces if has_f else []) + \
-                       (src.Shape.Edges if has_e else [])
+            for key, (whole, has_f, has_e) in sources.items():
+                pool = (whole.Faces if has_f else []) + \
+                       (whole.Edges if has_e else [])
                 for shp in pool:
                     taken = any(shp.isSame(c) for s, c in captured
-                                if s is src)
+                                if s == key)
                     if not taken:
                         result.append(shp)
             if not result:

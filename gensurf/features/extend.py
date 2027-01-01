@@ -23,6 +23,7 @@ import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
+from .picks import shape_of, whole_of
 from .registry import register
 
 _SPLINE_TYPES = ("BSplineCurve", "BezierCurve")
@@ -467,7 +468,7 @@ class Extend(GSFeature):
             raise GSFeatureError(
                 "pick a curve end point or a surface boundary edge "
                 "(a sub-element, not the whole object)")
-        picked = linked.Shape.getElement(subs[0])
+        picked = shape_of(linked, subs[0])
         target = obj.Length.getValueAs("mm").Value
         if abs(target) < 1e-9:
             raise GSFeatureError("extension length is zero")
@@ -476,7 +477,7 @@ class Extend(GSFeature):
         # boundary's owning object
         from .base import resolve_linksub
         element = resolve_linksub(obj.Element) if obj.Element \
-            else linked.Shape
+            else whole_of(linked, subs[0])
 
         mode = getattr(obj, "Mode", "Natural")
         if picked.ShapeType == "Vertex":
