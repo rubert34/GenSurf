@@ -40,7 +40,7 @@ def _sheer(doc):
 
 
 def _sweep(kind, doc, mode, rails, **settings):
-    from gensurf import features
+    from freecad.GenSurf import features
     sweep = getattr(features, f"make_sweep_{kind}")(doc)
     sweep.Mode = mode
     for k, rail in enumerate(rails):
@@ -70,7 +70,7 @@ def _profile(doc):
     (0, 7), (1e-6, 7), (45, 7), (120, 7), (121, 11), (240, 11), (300, 15),
     (360, 15)])
 def test_arcs_are_exact(degrees, poles):
-    from gensurf.features import sweep_engine
+    from freecad.GenSurf.features import sweep_engine
     span = math.radians(degrees)
     centre = V(3, 4, 5)
     arc, = sweep_engine.arcs([(centre, V(10, 0, 0), V(0, 0, 1), span)])
@@ -85,7 +85,7 @@ def test_arcs_are_exact(degrees, poles):
 
 
 def test_conics_are_exact():
-    from gensurf.features import sweep_engine
+    from freecad.GenSurf.features import sweep_engine
     half = sweep_engine.conic(V(0, 0, 0), V(0, 0, 5), 0.0, V(10, 0, 0))
     w = math.sqrt(0.5)
     quarter = sweep_engine.conic(V(5, 0, 0), V(5, 5, 0) * w, w, V(0, 5, 0))
@@ -150,7 +150,7 @@ def test_arc_keeps_its_radius_between_stations(doc):
 
 
 def test_conic_is_tangent_to_both_surfaces(doc):
-    from gensurf.features import make_sweep_conic
+    from freecad.GenSurf.features import make_sweep_conic
     keel, sheer = _keel(doc), _sheer(doc)
     floor = _obj(doc, keel.Shape.Edges[0].extrude(V(-80, 0, 20)))
     wall = _obj(doc, sheer.Shape.Edges[0].extrude(V(15, 0, 90)))
@@ -227,7 +227,7 @@ def test_ring_has_no_kink_at_its_seam(doc):
 
 def test_closed_rail_ends_where_it_starts(doc):
     """The measured length stopped 0.0005 mm short on this loop."""
-    from gensurf.features.loft_sections import Section
+    from freecad.GenSurf.features.loft_sections import Section
     loop = _spline(doc, (60, 0, 0), (0, 50, 25), (-70, 0, -10),
                    (0, -45, 30), closed=True)
     path = Section.from_wire(Part.Wire(loop.Shape.Edges))
@@ -357,7 +357,7 @@ def test_tube_corner_next_to_a_curved_leg(doc, corners):
 def test_corner_after_a_spline_is_exact(doc):
     """The spline's measured length put the corner 4 microns off, and the
     next leg started with a side step."""
-    from gensurf.features.sweep_engine import Rails
+    from freecad.GenSurf.features.sweep_engine import Rails
     bs = Part.BSplineCurve()
     bs.interpolate([V(0, 0, 0), V(20, 14, 0), V(40, 0, 0)])
     rail = Part.Wire([bs.toShape(),
@@ -373,8 +373,8 @@ def test_corner_after_a_spline_is_exact(doc):
 def test_many_corners(doc):
     """On short legs the direction after a corner was read from the leg
     before it, so the corner was not seen."""
-    from gensurf.features import sweep_corners
-    from gensurf.features.sweep_engine import Rails
+    from freecad.GenSurf.features import sweep_corners
+    from freecad.GenSurf.features.sweep_engine import Rails
     rail = Part.makePolygon(
         [V(50 * math.cos(i / 20), 50 * math.sin(i / 20), 0)
          for i in range(101)])
@@ -443,7 +443,7 @@ def test_drafted_strips_turn_a_corner(doc, angle, slope):
 
 
 def test_conic_turns_a_corner(doc):
-    from gensurf.features import make_sweep_conic
+    from freecad.GenSurf.features import make_sweep_conic
     sheet = Part.Face(Part.makePolygon([
         V(-9, -9, 0), V(90, -9, 0), V(90, 90, 0), V(-9, 90, 0),
         V(-9, -9, 0)]))
@@ -510,7 +510,7 @@ def test_rails_may_meet_at_an_end(doc, kind, mode, settings):
 
 
 def test_radius_too_small_says_where(doc):
-    from gensurf.features.base import GenSurfError
+    from freecad.GenSurf.features.base import GenSurfError
     sweep = _sweep("circle", doc, "2 rails + radius",
                    [_keel(doc), _sheer(doc)], Radius=50)
     with pytest.raises(GenSurfError, match="% of their length"):
@@ -666,7 +666,7 @@ def test_a_folded_profile_keeps_its_edges_sharp(doc):
 
 
 def test_lines_and_arcs_stay_with_the_exact_kernel_sweep(doc):
-    from gensurf.features.base import ALGO_PROPERTY
+    from freecad.GenSurf.features.base import ALGO_PROPERTY
     rail = _obj(doc, Part.Arc(V(0, 0, 0), V(60, 25, 0),
                               V(120, 0, 0)).toShape())
     profile, _x = _small_profile(doc, rail)
@@ -679,7 +679,7 @@ def test_lines_and_arcs_stay_with_the_exact_kernel_sweep(doc):
 
 
 def test_an_old_profile_sweep_keeps_its_shape(doc):
-    from gensurf.features.base import ALGO_PROPERTY
+    from freecad.GenSurf.features.base import ALGO_PROPERTY
     rail = _winding(doc)
     profile, _x = _small_profile(doc, rail)
     sweep = _sweep("explicit", doc, "1 rail", [rail],
@@ -693,7 +693,7 @@ def test_an_old_profile_sweep_keeps_its_shape(doc):
 
 
 def test_a_rail_along_the_direction_is_explained(doc):
-    from gensurf.features.base import GenSurfError
+    from freecad.GenSurf.features.base import GenSurfError
     rail = _spline(doc, (0, 0, 0), (20, 0, 30), (0, 0, 60), (-20, 0, 30))
     flat = _obj(doc, Part.makeLine(V(0, 0, 0), V(0, 8, 0)))
     sweep = _sweep("explicit", doc, "Rail + direction", [rail],

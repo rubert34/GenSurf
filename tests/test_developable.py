@@ -7,9 +7,9 @@ import FreeCAD as App
 import Part
 import pytest
 
-from gensurf.features.base import GenSurfError
-from gensurf.features.developable_engine import SPREAD, STOP, panel
-from gensurf.features.flat_shape import Unrolled
+from freecad.GenSurf.features.base import GenSurfError
+from freecad.GenSurf.features.developable_engine import SPREAD, STOP, panel
+from freecad.GenSurf.features.flat_shape import Unrolled
 
 V = App.Vector
 SHEER = [(0, 0, 900), (1000, 560, 760), (2000, 850, 670), (3000, 930, 640),
@@ -303,7 +303,7 @@ def _object(doc, wire, name="Rail"):
 
 
 def _surface(doc, wire1, wire2):
-    from gensurf.features import make_developable
+    from freecad.GenSurf.features import make_developable
     obj = make_developable(doc)
     obj.Rail1 = (_object(doc, wire1), "")
     obj.Rail2 = (_object(doc, wire2), "")
@@ -315,8 +315,8 @@ def _keys(obj):
 
 
 def test_the_flat_shape_follows_and_stays_where_it_is_put(doc):
-    from gensurf.features import make_flat_shape
-    from gensurf.features.flat_shape import flat_shape_of
+    from freecad.GenSurf.features import make_flat_shape
+    from freecad.GenSurf.features.flat_shape import flat_shape_of
     obj = _surface(doc, _spline(SHEER), _spline(CHINE))
     flat = make_flat_shape(doc, obj)
     doc.recompute()
@@ -372,7 +372,7 @@ def test_one_open_and_one_closed_rail_is_refused(doc):
 
 
 def test_saved_and_reopened(doc, tmp_path):
-    from gensurf.features import make_flat_shape
+    from freecad.GenSurf.features import make_flat_shape
     obj = _surface(doc, _spline(SHEER), _spline(CHINE))
     flat = make_flat_shape(doc, obj)
     doc.recompute()

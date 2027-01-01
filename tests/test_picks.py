@@ -6,7 +6,7 @@ import FreeCAD as App
 import Part
 import pytest
 
-from gensurf import features as gs
+from freecad.GenSurf import features as gs
 
 V = App.Vector
 UP = App.Placement(V(40, -25, 80), App.Rotation(V(1, 2, 3), 50))
@@ -184,10 +184,10 @@ def _offset_on_surface(doc, p):
     return obj
 
 
-TOOLS = (_offset_on_surface, _loft, _blend, _developable, _join, _extract, _boundary, _extend,
-         _fill, _bridge, _edge_fillet, _split, _point, _plane, _rotate,
-         _scale, _sweep, _one_face, _one_edge, _symmetry, _translate,
-         _revolve, _project, _intersect)
+TOOLS = (_offset_on_surface, _loft, _blend, _developable, _join, _extract,
+         _boundary, _extend, _fill, _bridge, _edge_fillet, _split, _point,
+         _plane, _rotate, _scale, _sweep, _one_face, _one_edge, _symmetry,
+         _translate, _revolve, _project, _intersect)
 
 
 def _place(doc):

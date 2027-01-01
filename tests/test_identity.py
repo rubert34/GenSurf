@@ -3,7 +3,7 @@
 Fails when a file of the repository (its path or its text) names a
 commercial CAD product or vendor, or uses a term GenSurf has replaced
 with its own (see docs/glossary.md). One exception:
-gensurf/migrations.py and CHANGELOG.md may use replaced terms, because
+freecad/GenSurf/migrations.py and CHANGELOG.md may use replaced terms, because
 they hold the map from old names to new ones and its history.
 
 The lists are stored ROT13-encoded so that this file passes its own
@@ -18,7 +18,7 @@ import subprocess
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 #: files allowed to use replaced terms (never vendor names)
-TERM_EXCEPTIONS = {"gensurf/migrations.py", "CHANGELOG.md"}
+TERM_EXCEPTIONS = {"freecad/GenSurf/migrations.py", "CHANGELOG.md"}
 
 BINARY = (".fcstd", ".png", ".jpg", ".jpeg", ".gif", ".zip", ".pdf",
           ".ico", ".pyc")

@@ -6,10 +6,10 @@ import FreeCAD as App
 import Part
 import pytest
 
-from gensurf.features import (make_offset_surface, make_split,
+from freecad.GenSurf.features import (make_offset_surface, make_split,
                               make_surface_fillet, make_trim)
-from gensurf.features.base import GenSurfError
-from gensurf.features.cutting import Cut
+from freecad.GenSurf.features.base import GenSurfError
+from freecad.GenSurf.features.cutting import Cut
 
 V = App.Vector
 
@@ -196,7 +196,7 @@ def test_trim_sheet_by_a_solid(doc):
 def test_trim_cuts_once(doc, monkeypatch):
     """One cut serves both elements: it is the slow part on dense
     surfaces."""
-    from gensurf.features import cutting, trim as module
+    from freecad.GenSurf.features import cutting, trim as module
     made = []
 
     class Counting(cutting.Cut):
@@ -447,7 +447,7 @@ def test_surface_fillet_refusals_name_the_reason(doc):
 
 
 def test_an_old_surface_fillet_keeps_its_first_face(doc):
-    from gensurf.features.base import ALGO_PROPERTY
+    from freecad.GenSurf.features.base import ALGO_PROPERTY
     flat = Part.makePlane(10, 10)
     shell = Part.makeShell([flat, flat.translated(V(0, 10, 0))])
     fillet = _fillet(doc, shell, _wall(5, (0, 10)), 1)
@@ -464,8 +464,8 @@ def test_an_old_surface_fillet_keeps_its_first_face(doc):
 
 def test_a_refused_offset_is_explained(doc, monkeypatch):
     """FreeCAD has two kinds of kernel error; both get GenSurf's message."""
-    from gensurf.features import offset_surface
-    from gensurf.features.base import KERNEL_ERRORS
+    from freecad.GenSurf.features import offset_surface
+    from freecad.GenSurf.features.base import KERNEL_ERRORS
 
     class Failing:
         ShapeType = "Face"

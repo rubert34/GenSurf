@@ -4,7 +4,7 @@ import Part
 import pytest
 
 from conftest import assert_recomputes
-from gensurf.features import (GenSurfError, GSFeatureError, GSFeature,
+from freecad.GenSurf.features import (GenSurfError, GSFeatureError, GSFeature,
                               ERROR, WARNING, INFO, make_feature)
 
 
@@ -66,7 +66,7 @@ def test_execute_keeps_geometry_and_reports_warnings(doc):
 
 
 def test_missing_inputs_are_an_info_issue_naming_them(doc):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     loft = make_loft(doc)
     assert_recomputes(doc)  # incomplete, not broken
     issue, = loft.Proxy.issues()
@@ -75,7 +75,7 @@ def test_missing_inputs_are_an_info_issue_naming_them(doc):
 
 
 def test_existing_errors_are_routed_too(doc):
-    from gensurf.features import make_extruded_surface
+    from freecad.GenSurf.features import make_extruded_surface
     import FreeCAD as App
     prof = doc.addObject("Part::Feature", "Prof")
     prof.Shape = Part.makeLine(App.Vector(0, 0, 0), App.Vector(10, 0, 0))

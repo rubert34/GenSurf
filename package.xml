@@ -4,14 +4,25 @@
   <description>A generative surfacing workbench: construction sets, construction curves and parametric surfaces, with continuity control.</description>
   <version>0.34.0</version>
   <date>2026-12-28</date>
+  <author email="rubert34@users.noreply.github.com">rubert34</author>
   <maintainer email="rubert34@users.noreply.github.com">rubert34</maintainer>
   <license file="LICENSE">LGPL-2.1-or-later</license>
+  <url type="repository" branch="main">https://github.com/rubert34/GenSurf</url>
+  <url type="readme">https://github.com/rubert34/GenSurf/blob/main/README.md</url>
+  <url type="bugtracker">https://github.com/rubert34/GenSurf/issues</url>
+  <icon>freecad/GenSurf/resources/icons/GenSurf_Workbench.svg</icon>
+  <tag>surface</tag>
+  <tag>surfacing</tag>
+  <tag>curve</tag>
+  <tag>developable</tag>
+  <freecadmin>26.3.0</freecadmin>
+  <pythonmin>3.11</pythonmin>
+  <depend type="python">numpy</depend>
   <content>
     <workbench>
       <classname>GenerativeSurfacesWorkbench</classname>
       <subdirectory>./</subdirectory>
-      <icon>resources/icons/GenSurf_Workbench.svg</icon>
+      <icon>freecad/GenSurf/resources/icons/GenSurf_Workbench.svg</icon>
     </workbench>
   </content>
-  <freecadmin>26.3</freecadmin>
 </package>

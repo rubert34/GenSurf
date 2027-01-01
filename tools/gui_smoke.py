@@ -89,7 +89,7 @@ def _active_panel():
 
 
 def _apply_and_cancel(panel):
-    from gensurf.ui.qt_compat import standard_buttons
+    from freecad.GenSurf.ui.qt_compat import standard_buttons
     if not standard_buttons() & QtWidgets.QDialogButtonBox.Apply.value:
         raise RuntimeError("Apply button missing")
     panel.getStandardButtons()
@@ -105,7 +105,7 @@ def toolbars():
     no other toolbar holds a GenSurf command (FreeCAD merges toolbars of
     the same title, so a title check alone passed while the commands sat
     in FreeCAD's own, possibly hidden, toolbar)."""
-    from gensurf.ui import commands
+    from freecad.GenSurf.ui import commands
     mw = Gui.getMainWindow()
     found = {}
     for tb in mw.findChildren(QtWidgets.QToolBar):
@@ -128,7 +128,7 @@ def toolbars():
 
 
 def create_with_command(name):
-    from gensurf.ui import commands
+    from freecad.GenSurf.ui import commands
     doc = App.ActiveDocument
     before = len(doc.Objects)
     commands._COMMANDS[name].Activated()
@@ -145,7 +145,7 @@ def create_with_command(name):
 def names_unlike_freecad():
     """No GenSurf tool is named like a tool of FreeCAD's own workbenches,
     and one that carries the suffix shows it in the tree too."""
-    from gensurf.ui import commands
+    from freecad.GenSurf.ui import commands
 
     def plain(text):
         return text.replace("&", "").rstrip(".\u2026 ").lower()
@@ -182,7 +182,7 @@ def number_fields():
     """Units, more than two decimals, formulas, no rebuild at every key,
     and a number that was typed but not entered when OK is clicked."""
     from PySide6.QtTest import QTest
-    from gensurf.ui import commands
+    from freecad.GenSurf.ui import commands
     doc = App.ActiveDocument
     commands._COMMANDS["GenSurf_Sphere"].Activated()
     panel = _active_panel()
@@ -225,7 +225,7 @@ def number_fields():
 def sketches_stay():
     """Only a sketch that is drawn now joins the active set: not those of
     a file that is opened, nor pasted, imported or redone ones."""
-    from gensurf.containers import get_active_set, make_construction_set
+    from freecad.GenSurf.containers import get_active_set, make_construction_set
     doc = App.newDocument("SmokeSketches")
     folder = tempfile.mkdtemp(prefix="gensurf-sketches-")
     try:
@@ -262,8 +262,8 @@ def sketches_stay():
 
 def picks_keep_their_place():
     """A pick in a moved container, and one through a link to it."""
-    from gensurf.ui import commands
-    from gensurf.ui.picking import resolve
+    from freecad.GenSurf.ui import commands
+    from freecad.GenSurf.ui.picking import resolve
     doc = App.ActiveDocument
     part = doc.addObject("App::Part", "SmokePart")
     line = doc.addObject("Part::Feature", "SmokeLine")
@@ -305,7 +305,7 @@ def picks_keep_their_place():
 
 def nothing_left_half_done():
     """An error while a tool starts takes everything back."""
-    from gensurf.ui import commands, task_panels
+    from freecad.GenSurf.ui import commands, task_panels
     doc = App.ActiveDocument
     before = [o.Name for o in doc.Objects]
     kept = task_panels.FeatureTaskPanel._arm_first_empty
@@ -331,7 +331,7 @@ def nothing_left_half_done():
 
 def sweep_ruled_mode_and_length():
     """Sweep Ruled panel: the length field follows the chosen mode."""
-    from gensurf.ui import commands
+    from freecad.GenSurf.ui import commands
     commands._COMMANDS["GenSurf_SweepRuled"].Activated()
     QtWidgets.QApplication.processEvents()
     panel = _active_panel()
@@ -350,8 +350,8 @@ def developable_panel():
     """Developable Surface: end buttons, flat shape on and off, lines on
     the surface, Cancel; the flat shape opens the same panel."""
     from pivy import coin  # noqa: F401 — the 3D view needs it loaded
-    from gensurf.features.flat_shape import flat_shape_of
-    from gensurf.ui import commands
+    from freecad.GenSurf.features.flat_shape import flat_shape_of
+    from freecad.GenSurf.ui import commands
     doc = App.ActiveDocument
     rails = []
     for name, points in (
@@ -409,7 +409,7 @@ def blend_corners():
     """Blend: a button for each of the four corners, and their names in
     the 3D view; Cancel puts everything back."""
     from pivy import coin  # noqa: F401 — the 3D view needs it loaded
-    from gensurf.ui.view_provider import open_feature_dialog
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
     path = os.path.join(tempfile.mkdtemp(prefix="gensurf-blend-"),
                         "demo.FCStd")
     shutil.copyfile(os.path.join(REPO, "tests", "data",
@@ -447,7 +447,7 @@ def blend_corners():
 
 
 def edit_existing(obj):
-    from gensurf.ui.view_provider import open_feature_dialog
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
     open_feature_dialog(obj, created=False)
     QtWidgets.QApplication.processEvents()
     panel = _active_panel()
@@ -460,8 +460,8 @@ def loft_seams_and_directions():
     Seam / Direction columns and the twist warning in the hint line;
     Cancel restores the Loft."""
     import Part
-    from gensurf.features import make_loft
-    from gensurf.ui.view_provider import open_feature_dialog
+    from freecad.GenSurf.features import make_loft
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
     doc = App.ActiveDocument
     squares = []
     for z in (0, 10):
@@ -515,8 +515,8 @@ def spline_points_and_tangents():
     tangent from a curve (double-click flow), Reverse, tension, Cancel
     restores the Spline."""
     import Part
-    from gensurf.features import make_spline
-    from gensurf.ui.view_provider import open_feature_dialog
+    from freecad.GenSurf.features import make_spline
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
     doc = App.ActiveDocument
     pts = []
     for i, p in enumerate([(10, 0, 0), (15, 8, 0), (25, 5, 0)]):
@@ -615,8 +615,8 @@ def spline_points_and_tangents():
 
 
 def construction_sets():
-    from gensurf.containers import get_active_set, make_construction_set
-    from gensurf.ui import commands
+    from freecad.GenSurf.containers import get_active_set, make_construction_set
+    from freecad.GenSurf.ui import commands
     doc = App.ActiveDocument
     commands._COMMANDS["GenSurf_ConstructionSet"].Activated()
     first = get_active_set(doc)
@@ -674,7 +674,7 @@ def reopen_without_attach(path):
     """A file whose view providers never get attach() (reported from a
     FreeCAD test build): every callback FreeCAD makes still works, and
     the providers are completed once the document is open."""
-    from gensurf.ui import view_provider as vp
+    from freecad.GenSurf.ui import view_provider as vp
     classes = (vp.GSViewProvider, vp.SetViewProvider)
     errors, kept = [], []
 
@@ -720,7 +720,7 @@ def reopen_without_attach(path):
 
 
 def run():
-    from gensurf.ui import commands, view_provider
+    from freecad.GenSurf.ui import commands, view_provider
     Gui.activateWorkbench("GenerativeSurfacesWorkbench")
     view_provider.Gui = SPY  # panels are shown through this module
     tmp = tempfile.mkdtemp(prefix="gensurf-smoke-")

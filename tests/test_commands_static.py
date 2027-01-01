@@ -8,15 +8,15 @@ appears once in the toolbars, and the toolbars are the task groups.
 import ast
 import os
 
-from gensurf.features import FEATURES
+from freecad.GenSurf.features import FEATURES
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ICONS = os.path.join(ROOT, "resources", "icons")
+ICONS = os.path.join(ROOT, "freecad", "GenSurf", "resources", "icons")
 
 
 def _constants():
     """{name: value, as source} of what commands.py defines."""
-    path = os.path.join(ROOT, "gensurf", "ui", "commands.py")
+    path = os.path.join(ROOT, "freecad", "GenSurf", "ui", "commands.py")
     with open(path, encoding="utf-8") as f:
         tree = ast.parse(f.read())
     values = {}

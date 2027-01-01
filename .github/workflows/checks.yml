@@ -1,0 +1,58 @@
+# The code checks and the whole test suite, on the FreeCAD that GenSurf
+# supports. "Actions" are pinned to exact versions.
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  code:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install ruff bandit lxml
+      - name: Unused and broken code
+        run: ruff check --select E9,F freecad gensurf tests tools
+      - name: Security
+        run: bandit -q -r -l freecad gensurf
+      - name: package.xml follows FreeCAD's rules
+        run: |
+          curl -fsSL -o schema.xml https://raw.githubusercontent.com/FreeCAD/Addon-Reports/HEAD/src/freecad/addons/static_analyzer/package-schema.rng.xml
+          python - <<'PY'
+          from lxml import etree
+          schema = etree.RelaxNG(etree.parse("schema.xml"))
+          schema.assertValid(etree.parse("package.xml"))
+          PY
+
+  tests:
+    runs-on: ubuntu-24.04
+    env:
+      FREECAD: FreeCAD_26.3-Linux-x86_64.AppImage
+      SHA256: e2028091b1e4168ce75f62f49e9a6694932f7865911a712efed1368ee96c39b2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: freecad
+        with:
+          path: ~/freecad.AppImage
+          key: ${{ env.SHA256 }}
+      - name: Get FreeCAD
+        if: steps.freecad.outputs.cache-hit != 'true'
+        run: curl -fsSL -o ~/freecad.AppImage "https://github.com/FreeCAD/FreeCAD/releases/download/26.3/$FREECAD"
+      - name: Unpack it
+        run: |
+          echo "$SHA256  $HOME/freecad.AppImage" | sha256sum --check
+          chmod +x ~/freecad.AppImage
+          cd ~ && ./freecad.AppImage --appimage-extract > /dev/null
+          squashfs-root/usr/bin/python -m pip install --quiet --target ~/pytest pytest
+      - name: Tests
+        run: >
+          PYTHONPATH=$HOME/pytest FREECAD_LIB=$HOME/squashfs-root/usr/lib
+          ~/squashfs-root/usr/bin/python -m pytest -q tests

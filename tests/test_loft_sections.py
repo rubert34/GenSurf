@@ -33,7 +33,7 @@ def _circle(doc, z, seam_deg=0.0, radius=10, name="Ci"):
 
 
 def _loft(doc, *sections):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     loft = make_loft(doc)
     loft.Sections = [(s, "") for s in sections]
     return loft
@@ -182,7 +182,7 @@ def test_end_support_path_matches_seams_too(doc):
 
 
 def test_version_1_keeps_plain_loft_and_flags_seam_settings(doc):
-    from gensurf.features.base import WARNING
+    from freecad.GenSurf.features.base import WARNING
     s0, s1 = _square(doc, 0), _square(doc, 10, start=1)
     loft = _loft(doc, s0, s1)
     loft.GenSurfAlgo = 1
@@ -269,7 +269,7 @@ def test_version_2_keeps_edge_to_edge_rule(doc):
 
 
 def test_at_vertices_needs_as_many_segments(doc):
-    from gensurf.features.base import GenSurfError
+    from freecad.GenSurf.features.base import GenSurfError
     loft = _loft(doc, _square(doc, 0), _circle(doc, 10))
     loft.Matching = "At vertices"
     doc.recompute()
@@ -326,7 +326,7 @@ def test_tangent_breaks_inside_one_bspline(doc):
 def test_matching_applies_on_the_sampled_paths(doc):
     """Rails and end supports sample the sections: At vertices still
     pairs the corners there."""
-    from gensurf.features import loft_sections
+    from freecad.GenSurf.features import loft_sections
     rect = _rectangle(doc, 0, 20, 10)
     square = _square(doc, 10)
     sections = loft_sections.prepare([rect.Shape.Wires[0],

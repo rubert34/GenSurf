@@ -1,12 +1,27 @@
-"""gensurf — core package of the Generative Surfaces workbench.
+"""The old name of GenSurf's code, which moved to ``freecad.GenSurf`` in
+0.35.
 
-Everything under this package except `gensurf.ui` must be importable
-headless (freecadcmd / pytest), with no FreeCADGui dependency.
+A FreeCAD file stores where the code of each of its features is. Files
+saved by earlier versions name this package, or modules that have been
+renamed since, so importing it makes every old name lead to the current
+code. Macros that import ``gensurf`` keep working too. Nothing else uses
+this package; FreeCAD loads it only when such a file or macro does.
 """
 
-import os
+import sys
 
-__version__ = "0.34.0"
+import FreeCAD as App
 
-# Root of the addon (the folder containing package.xml).
-ADDON_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from freecad import GenSurf
+from freecad.GenSurf import containers, features, migrations  # noqa: F401
+
+if App.GuiUp:
+    from freecad.GenSurf import ui  # noqa: F401
+    from freecad.GenSurf.ui import view_provider  # noqa: F401
+
+__version__ = GenSurf.__version__
+
+for _name, _module in list(sys.modules.items()):
+    if _name.startswith(GenSurf.__name__ + "."):
+        sys.modules[__name__ + _name[len(GenSurf.__name__):]] = _module
+migrations.install_legacy_modules()

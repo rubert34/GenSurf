@@ -49,6 +49,12 @@ current names of the operators.
 - Number fields in the panels are FreeCAD's own: they take other units
   ("1 in"), sums and formulas, and keep all the decimals you type. The
   feature is rebuilt once a number is entered, not at every key.
+- FreeCAD starts faster with GenSurf installed: the tools load when the
+  workbench is first used or a file needs them, not at every start.
+- The code moved from `gensurf` to `freecad.GenSurf`, the layout FreeCAD
+  recommends. Files from earlier versions open as before, and macros that
+  import `gensurf` keep working. A file saved with this version does not
+  rebuild in an earlier GenSurf.
 - Blend: the option `Borders` (all corners or none) became the four options
   `AlignStart1`, `AlignEnd1`, `AlignStart2` and `AlignEnd2`. Existing files
   keep their shape; scripts that set `Borders` need the new names.

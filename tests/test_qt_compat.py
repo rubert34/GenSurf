@@ -9,7 +9,7 @@ import pytest
 
 QtWidgets = pytest.importorskip("PySide.QtWidgets")
 
-from gensurf.ui.qt_compat import is_apply, standard_buttons  # noqa: E402
+from freecad.GenSurf.ui.qt_compat import is_apply, standard_buttons  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -29,7 +29,7 @@ def test_is_apply_accepts_ints_and_enums():
 
 
 def test_ui_code_never_casts_qt_enums_with_int():
-    ui = os.path.join(ROOT, "gensurf", "ui")
+    ui = os.path.join(ROOT, "freecad", "GenSurf", "ui")
     pattern = re.compile(r"int\(\s*Qt\w*\.")
     offenders = []
     for name in os.listdir(ui):

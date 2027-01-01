@@ -7,9 +7,9 @@ import FreeCAD as App
 import Part
 import pytest
 
-from gensurf.features import make_loft, make_spline
-from gensurf.features import spline as model
-from gensurf.features.smooth_spline import through
+from freecad.GenSurf.features import make_loft, make_spline
+from freecad.GenSurf.features import spline as model
+from freecad.GenSurf.features.smooth_spline import through
 
 V = App.Vector
 WAVY = [V(0, 0, 0), V(30, 20, 0), V(60, 10, 5), V(100, 30, 0)]

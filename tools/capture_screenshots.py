@@ -163,7 +163,7 @@ class Shots:
 
     def blend_panel(self):
         from pivy import coin
-        from gensurf.ui.blend_panel import BlendTaskPanel
+        from freecad.GenSurf.ui.blend_panel import BlendTaskPanel
         _show_task_dock(True)
         self.doc.openTransaction("Edit")
         self.panel = BlendTaskPanel(self.doc.getObject("Blend"))
@@ -188,7 +188,7 @@ class Shots:
 
     def comb(self):
         """Combs on the two character curves, surfaces hidden."""
-        from gensurf.features import make_curvature_comb
+        from freecad.GenSurf.features import make_curvature_comb
         for name in ("Extrude", "Extrude001", "Blend"):
             self.doc.getObject(name).ViewObject.Visibility = False
         for name in ("Spline", "Spline001"):

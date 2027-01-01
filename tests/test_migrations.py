@@ -16,10 +16,10 @@ import zipfile
 import FreeCAD as App
 import pytest
 
-import gensurf.features  # noqa: F401  (registers types, installs aliases)
-from gensurf import migrations
-from gensurf.containers import SET_TYPE_ID
-from gensurf.features import FEATURES
+import freecad.GenSurf.features  # noqa: F401  (registers types, installs aliases)
+from freecad.GenSurf import migrations
+from freecad.GenSurf.containers import SET_TYPE_ID
+from freecad.GenSurf.features import FEATURES
 from helpers.shape_fingerprint import fingerprint, differences
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
@@ -81,8 +81,8 @@ def test_restored_features_are_algorithm_version_1(tmp_path):
 
 
 def test_new_feature_gets_current_algorithm_version(doc, monkeypatch):
-    from gensurf.features.offset_surface import OffsetSurface
-    from gensurf.features import make_offset_surface
+    from freecad.GenSurf.features.offset_surface import OffsetSurface
+    from freecad.GenSurf.features import make_offset_surface
     monkeypatch.setattr(OffsetSurface, "ALGO_VERSION", 3)
     obj = make_offset_surface(doc)
     assert obj.GenSurfAlgo == 3
@@ -109,7 +109,7 @@ def test_blend_saved_before_alignment_keeps_free_sides(tmp_path):
 @pytest.mark.parametrize("saved, now", [("Align to supports", True),
                                         ("Natural", False)])
 def test_blend_with_one_option_for_all_corners(doc, saved, now):
-    from gensurf.features import make_blend_surface
+    from freecad.GenSurf.features import make_blend_surface
     blend = make_blend_surface(doc)
     for name in _CORNERS:
         blend.removeProperty(name)
@@ -125,7 +125,7 @@ def test_blend_with_one_option_for_all_corners(doc, saved, now):
 
 
 def test_property_rename_carries_value_and_expression(doc, monkeypatch):
-    from gensurf.features import make_offset_surface
+    from freecad.GenSurf.features import make_offset_surface
     obj = make_offset_surface(doc)
     # fake an object saved when "Offset" was called "Gap"
     obj.removeProperty("Offset")
@@ -146,7 +146,7 @@ def test_property_rename_carries_value_and_expression(doc, monkeypatch):
 
 
 def test_enum_value_rename_and_list_sync(doc, monkeypatch):
-    from gensurf.features import make_blend_surface
+    from freecad.GenSurf.features import make_blend_surface
     obj = make_blend_surface(doc)
     obj.Continuity1 = ["Old A", "Old B", "G2 Curvature"]
     obj.Continuity1 = "Old B"
@@ -162,7 +162,7 @@ def test_enum_value_rename_and_list_sync(doc, monkeypatch):
 
 
 def test_type_rename_updates_gstype_and_proxy(doc, monkeypatch):
-    from gensurf.features import make_offset_surface
+    from freecad.GenSurf.features import make_offset_surface
     obj = make_offset_surface(doc)
     obj.GSType = "GenSurf::OldOffset"
     obj.Proxy.Type = "GenSurf::OldOffset"
@@ -179,8 +179,8 @@ def test_old_proxy_module_path_resolves(doc, tmp_path, monkeypatch):
     """A document whose proxy names a module that no longer exists opens
     through the alias module registered for it."""
     import sys
-    from gensurf.features import make_offset_surface
-    from gensurf.features.offset_surface import OffsetSurface
+    from freecad.GenSurf.features import make_offset_surface
+    from freecad.GenSurf.features.offset_surface import OffsetSurface
     name = make_offset_surface(doc).Name
     path = str(tmp_path / "old.FCStd")
     doc.saveAs(path)
@@ -192,7 +192,7 @@ def test_old_proxy_module_path_resolves(doc, tmp_path, monkeypatch):
             data = src.read(item.filename)
             if item.filename == "Document.xml":
                 data = data.replace(
-                    b'module="gensurf.features.offset_surface" '
+                    b'module="freecad.GenSurf.features.offset_surface" '
                     b'class="OffsetSurface"',
                     b'module="gensurf.features.gone_offset" '
                     b'class="GoneOffset"')
@@ -201,10 +201,10 @@ def test_old_proxy_module_path_resolves(doc, tmp_path, monkeypatch):
 
     monkeypatch.setitem(
         migrations.LEGACY_PROXIES, "gensurf.features.gone_offset",
-        {"GoneOffset": "gensurf.features.offset_surface:OffsetSurface"})
+        {"GoneOffset": "freecad.GenSurf.features.offset_surface:OffsetSurface"})
     monkeypatch.delitem(sys.modules, "gensurf.features.gone_offset",
                         raising=False)
-    migrations.install_legacy_modules("gensurf.features.")
+    migrations.install_legacy_modules()
     try:
         reopened = App.openDocument(patched)
         try:

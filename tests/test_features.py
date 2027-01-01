@@ -5,10 +5,10 @@ import Part
 import pytest
 
 from conftest import assert_recomputes
-from gensurf.features import (
+from freecad.GenSurf.features import (
     make_datum_plane, make_projected_curve, make_extruded_surface,
 )
-from gensurf.features.base import WARNING, GSFeatureError
+from freecad.GenSurf.features.base import WARNING, GSFeatureError
 
 
 def _support_face(doc):
@@ -270,7 +270,7 @@ def test_extrude_reference_rejects_curved_edge(doc):
 def test_feature_chain_in_active_set(doc):
     """support -> datum plane -> line -> projection onto plane's face,
     all auto-inserted into the active construction set."""
-    from gensurf.containers import get_active_set
+    from freecad.GenSurf.containers import get_active_set
 
     support = _support_face(doc)
     plane = make_datum_plane(doc)
@@ -299,7 +299,7 @@ def test_feature_chain_in_active_set(doc):
 
 
 def test_offset_planar_face(doc):
-    from gensurf.features import make_offset_surface
+    from freecad.GenSurf.features import make_offset_surface
     support = _support_face(doc)
     off = make_offset_surface(doc)
     off.Source = (support, ["Face1"])
@@ -314,7 +314,7 @@ def test_offset_planar_face(doc):
 
 def test_offset_curved_surface_from_feature(doc):
     """Chain: sketch arc -> extruded surface -> offset (radius grows)."""
-    from gensurf.features import make_offset_surface
+    from freecad.GenSurf.features import make_offset_surface
     sk = _sketch_with_arc(doc)  # radius 5 arc
     ext = make_extruded_surface(doc)
     ext.Profile = (sk, [])
@@ -341,7 +341,7 @@ def test_offset_curved_surface_from_feature(doc):
 
 
 def test_offset_rejects_curve_input(doc):
-    from gensurf.features import make_offset_surface
+    from freecad.GenSurf.features import make_offset_surface
     line = _line_edge(doc, (0, 0, 0), (10, 0, 0))
     off = make_offset_surface(doc)
     off.Source = (line, [])
@@ -355,7 +355,7 @@ def test_offset_rejects_curve_input(doc):
 def _blend_setup(doc):
     """Two parallel horizontal edges at different heights, each the
     boundary of a planar support extending away from the gap."""
-    from gensurf.features import make_extruded_surface
+    from freecad.GenSurf.features import make_extruded_surface
 
     e1 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="E1")
     supA = doc.addObject("Part::Feature", "SupA")
@@ -380,7 +380,7 @@ def _blend_z_at(blend, x, y):
 
 
 def test_blend_position_position_is_ruled(doc):
-    from gensurf.features import make_blend_surface
+    from freecad.GenSurf.features import make_blend_surface
     e1, _supA, e2, _supB = _blend_setup(doc)
     blend = make_blend_surface(doc)
     blend.Curve1 = (e1, [])
@@ -393,7 +393,7 @@ def test_blend_position_position_is_ruled(doc):
 
 
 def test_blend_tangency_flattens_ends(doc):
-    from gensurf.features import make_blend_surface
+    from freecad.GenSurf.features import make_blend_surface
     e1, supA, e2, supB = _blend_setup(doc)
     blend = make_blend_surface(doc)
     blend.Curve1 = (e1, [])
@@ -416,7 +416,7 @@ def test_blend_tangency_flattens_ends(doc):
 
 
 def test_blend_curvature_builds_and_hugs_harder(doc):
-    from gensurf.features import make_blend_surface
+    from freecad.GenSurf.features import make_blend_surface
     e1, supA, e2, supB = _blend_setup(doc)
     blend = make_blend_surface(doc)
     blend.Curve1 = (e1, [])
@@ -457,7 +457,7 @@ def test_blend_g2_matches_support_curvature(doc, continuity,
                                             curvature_gap):
     """Measured, not assumed: across the edge it leaves, a G2 blend has
     the support's normal curvature; a G1 blend only its tangent plane."""
-    from gensurf.features import make_blend_surface
+    from freecad.GenSurf.features import make_blend_surface
     cyl = doc.addObject("Part::Feature", "Cyl")
     cyl.Shape = Part.makeCylinder(20, 30, App.Vector(0, 0, 0),
                                   App.Vector(0, 0, 1), 90).Faces[0]
@@ -483,7 +483,7 @@ def test_blend_g2_matches_support_curvature(doc, continuity,
         assert lo <= (kb - kc).Length <= hi
 
 def test_blend_tangency_without_support_errors(doc):
-    from gensurf.features import make_blend_surface
+    from freecad.GenSurf.features import make_blend_surface
     e1, _supA, e2, _supB = _blend_setup(doc)
     blend = make_blend_surface(doc)
     blend.Curve1 = (e1, [])
@@ -494,7 +494,7 @@ def test_blend_tangency_without_support_errors(doc):
 
 
 def test_blend_auto_orient_prevents_twist(doc):
-    from gensurf.features import make_blend_surface
+    from freecad.GenSurf.features import make_blend_surface
     e1 = _line_edge(doc, (0, 0, 0), (10, 0, 0))
     # second edge deliberately parametrized right-to-left
     e2 = _line_edge(doc, (10, 10, 0), (0, 10, 0), name="Rev")
@@ -510,7 +510,7 @@ def test_blend_tension_shapes_tangent_blend(doc):
     """With tangency constraints, higher tension makes the blend hug the
     support longer (position-only blends are correctly tension-invariant:
     chord-aligned derivatives keep the section on the chord)."""
-    from gensurf.features import make_blend_surface
+    from freecad.GenSurf.features import make_blend_surface
     e1, supA, e2, supB = _blend_setup(doc)
     blend = make_blend_surface(doc)
     blend.Curve1 = (e1, [])
@@ -578,7 +578,7 @@ def test_datum_plane_from_datum_plane_chain(doc):
 
 
 def test_revolve_full_cylinder(doc):
-    from gensurf.features import make_revolved_surface
+    from freecad.GenSurf.features import make_revolved_surface
     profile = _line_edge(doc, (5, 0, 0), (5, 0, 8))  # parallel to Z at x=5
     axis = _line_edge(doc, (0, 0, -10), (0, 0, 10), name="Axis")
     rev = make_revolved_surface(doc)
@@ -593,7 +593,7 @@ def test_revolve_full_cylinder(doc):
 
 
 def test_revolve_partial_with_two_angles(doc):
-    from gensurf.features import make_revolved_surface
+    from freecad.GenSurf.features import make_revolved_surface
     profile = _line_edge(doc, (5, 0, 0), (5, 0, 8))
     axis = _line_edge(doc, (0, 0, 0), (0, 0, 1), name="Axis")
     rev = make_revolved_surface(doc)
@@ -612,7 +612,7 @@ def test_revolve_partial_with_two_angles(doc):
 
 
 def test_revolve_from_datum_axis(doc):
-    from gensurf.features import make_revolved_surface
+    from freecad.GenSurf.features import make_revolved_surface
     ax = doc.addObject("App::Line", "ZAxis")
     ax.Placement = App.Placement(
         App.Vector(0, 0, 0), App.Rotation(App.Vector(0, 1, 0), -90))
@@ -626,7 +626,7 @@ def test_revolve_from_datum_axis(doc):
 
 
 def test_revolve_rejects_curved_axis(doc):
-    from gensurf.features import make_revolved_surface
+    from freecad.GenSurf.features import make_revolved_surface
     profile = _line_edge(doc, (5, 0, 0), (5, 0, 8))
     arc = doc.addObject("Part::Feature", "ArcAxis")
     arc.Shape = Part.makeCircle(4)
@@ -641,7 +641,7 @@ def test_revolve_rejects_curved_axis(doc):
 
 
 def test_blend_reverse_tangent_flips_departure(doc):
-    from gensurf.features import make_blend_surface
+    from freecad.GenSurf.features import make_blend_surface
     e1, supA, e2, supB = _blend_setup(doc)
     blend = make_blend_surface(doc)
     blend.Curve1 = (e1, [])
@@ -674,7 +674,7 @@ def _vertical_cut_face(doc, x=10.0):
 
 
 def test_split_surface_by_face(doc):
-    from gensurf.features import make_split
+    from freecad.GenSurf.features import make_split
     support = _support_face(doc)  # 20x20 at z=0
     cutter = _vertical_cut_face(doc)
     sp = make_split(doc)
@@ -696,7 +696,7 @@ def test_split_surface_by_face(doc):
 def test_split_surface_by_datum_plane_ignores_patch_size(doc):
     """A tiny datum plane must still cut the whole element (conceptually
     infinite)."""
-    from gensurf.features import make_split
+    from freecad.GenSurf.features import make_split
     support = _support_face(doc)
     yz = doc.addObject("App::Plane", "YZ")
     yz.Placement = App.Placement(
@@ -709,7 +709,7 @@ def test_split_surface_by_datum_plane_ignores_patch_size(doc):
 
 
 def test_split_curve_by_plane(doc):
-    from gensurf.features import make_split
+    from freecad.GenSurf.features import make_split
     line = _line_edge(doc, (0, 5, 0), (20, 5, 0))
     cutter = _vertical_cut_face(doc)
     sp = make_split(doc)
@@ -727,7 +727,7 @@ def test_split_curve_by_plane(doc):
 
 
 def test_split_surface_by_curve_on_it(doc):
-    from gensurf.features import make_split
+    from freecad.GenSurf.features import make_split
     support = _support_face(doc)
     curve = _line_edge(doc, (0, 10, 0), (20, 10, 0))  # lies on the face
     sp = make_split(doc)
@@ -743,7 +743,7 @@ def test_split_surface_by_curve_on_it(doc):
 
 
 def test_split_no_intersection_errors(doc):
-    from gensurf.features import make_split
+    from freecad.GenSurf.features import make_split
     support = _support_face(doc)
     far = doc.addObject("Part::Feature", "Far")
     far.Shape = Part.makeLine(
@@ -760,7 +760,7 @@ def test_split_no_intersection_errors(doc):
 
 
 def test_trim_two_crossing_surfaces(doc):
-    from gensurf.features import make_trim
+    from freecad.GenSurf.features import make_trim
     horiz = _support_face(doc)  # z=0, x/y in [0,20]
     # vertical band whose seam fully traverses both elements
     vert = doc.addObject("Part::Feature", "Vert")
@@ -783,7 +783,7 @@ def test_trim_two_crossing_surfaces(doc):
 
 
 def test_trim_two_crossing_curves(doc):
-    from gensurf.features import make_trim
+    from freecad.GenSurf.features import make_trim
     l1 = _line_edge(doc, (0, 0, 0), (20, 0, 0), name="L1")
     l2 = _line_edge(doc, (10, -10, 0), (10, 10, 0), name="L2")
     tr = make_trim(doc)
@@ -805,7 +805,7 @@ def test_trim_two_crossing_curves(doc):
 def test_trim_parametric_chain(doc):
     """Trim survives upstream edits: move the vertical cutter, the trim
     follows."""
-    from gensurf.features import make_trim
+    from freecad.GenSurf.features import make_trim
     horiz = _support_face(doc)
     vert = doc.addObject("Part::Feature", "Vert")
 
@@ -832,7 +832,7 @@ def test_trim_parametric_chain(doc):
 
 
 def test_translate_by_vector_and_reference(doc):
-    from gensurf.features import make_translate
+    from freecad.GenSurf.features import make_translate
     line = _line_edge(doc, (0, 0, 0), (10, 0, 0))
     tr = make_translate(doc)
     tr.Source = (line, [])
@@ -852,7 +852,7 @@ def test_translate_by_vector_and_reference(doc):
 
 
 def test_rotate_about_edge_axis(doc):
-    from gensurf.features import make_rotate
+    from freecad.GenSurf.features import make_rotate
     line = _line_edge(doc, (10, 0, 0), (20, 0, 0))
     axis = _line_edge(doc, (0, 0, 0), (0, 0, 5), name="Axis")
     rot = make_rotate(doc)
@@ -868,7 +868,7 @@ def test_rotate_about_edge_axis(doc):
 
 
 def test_scale_uniform_about_point(doc):
-    from gensurf.features import make_scale
+    from freecad.GenSurf.features import make_scale
     support = _support_face(doc)  # 20x20 at origin
     pt = doc.addObject("Part::Feature", "Pt")
     pt.Shape = Part.Vertex(App.Vector(0, 0, 0))
@@ -883,7 +883,7 @@ def test_scale_uniform_about_point(doc):
 
 
 def test_scale_along_plane_normal(doc):
-    from gensurf.features import make_scale
+    from freecad.GenSurf.features import make_scale
     # slanted edge: z should double (z=0 plane reference), x unchanged
     line = _line_edge(doc, (0, 0, 0), (10, 0, 5))
     plane_face = _support_face(doc)
@@ -899,7 +899,7 @@ def test_scale_along_plane_normal(doc):
 
 
 def test_scale_radially_from_line(doc):
-    from gensurf.features import make_scale
+    from freecad.GenSurf.features import make_scale
     # scale from the Z axis: (3,4,7) -> (6,8,7)
     edge = _line_edge(doc, (3, 4, 0), (3, 4, 7))
     zaxis = _line_edge(doc, (0, 0, -5), (0, 0, 5), name="ZAxis")
@@ -916,7 +916,7 @@ def test_scale_radially_from_line(doc):
 
 
 def test_scale_from_datum_plane_and_mirror(doc):
-    from gensurf.features import make_scale
+    from freecad.GenSurf.features import make_scale
     yz = doc.addObject("App::Plane", "YZ")
     yz.Placement = App.Placement(
         App.Vector(0, 0, 0), App.Rotation(App.Vector(0, 1, 0), 90))
@@ -931,7 +931,7 @@ def test_scale_from_datum_plane_and_mirror(doc):
 
 
 def test_scale_rejects_curved_reference(doc):
-    from gensurf.features import make_scale
+    from freecad.GenSurf.features import make_scale
     line = _line_edge(doc, (0, 0, 0), (10, 0, 0))
     arc = doc.addObject("Part::Feature", "Arc")
     arc.Shape = Part.makeCircle(5)
@@ -944,7 +944,7 @@ def test_scale_rejects_curved_reference(doc):
 
 def test_transform_chain_stays_parametric(doc):
     """extrude -> translate -> rotate chain follows upstream edits."""
-    from gensurf.features import make_translate, make_rotate
+    from freecad.GenSurf.features import make_translate, make_rotate
     line = _line_edge(doc, (0, 0, 0), (10, 0, 0))
     ext = make_extruded_surface(doc)
     ext.Profile = (line, [])
@@ -980,7 +980,7 @@ def _pick_vertex_sub(obj, point):
 
 
 def test_extend_line_at_end(doc):
-    from gensurf.features import make_extend
+    from freecad.GenSurf.features import make_extend
     line = _line_edge(doc, (0, 0, 0), (10, 0, 0))
     ex = make_extend(doc)
     ex.Boundary = (line, [_pick_vertex_sub(line, (10, 0, 0))])
@@ -1000,7 +1000,7 @@ def test_extend_line_at_end(doc):
 
 
 def test_extend_arc_stays_on_circle(doc):
-    from gensurf.features import make_extend
+    from freecad.GenSurf.features import make_extend
     arc_obj = doc.addObject("Part::Feature", "Arc")
     arc_obj.Shape = Part.ArcOfCircle(
         Part.Circle(App.Vector(0, 0, 0), App.Vector(0, 0, 1), 10),
@@ -1031,7 +1031,7 @@ def _spline_obj(doc):
 
 
 def test_extend_spline_polynomial_continuation(doc):
-    from gensurf.features import make_extend
+    from freecad.GenSurf.features import make_extend
     sp = _spline_obj(doc)
     orig = sp.Shape.Length
     ex = make_extend(doc)
@@ -1084,7 +1084,7 @@ def test_extend_spline_polynomial_continuation(doc):
 
 
 def test_extend_plane_face(doc):
-    from gensurf.features import make_extend
+    from freecad.GenSurf.features import make_extend
     support = _support_face(doc)  # 20x20
     # find a boundary edge at x = 20 (to extend in +X)
     edge_idx = None
@@ -1106,7 +1106,7 @@ def test_extend_plane_face(doc):
 
 
 def test_extend_cylinder_band_both_directions(doc):
-    from gensurf.features import make_extend
+    from freecad.GenSurf.features import make_extend
     band_obj = doc.addObject("Part::Feature", "Band")
     band_obj.Shape = Part.ArcOfCircle(
         Part.Circle(App.Vector(0, 0, 0), App.Vector(0, 0, 1), 10),
@@ -1142,7 +1142,7 @@ def test_extend_cylinder_band_both_directions(doc):
 
 
 def test_extend_bspline_surface(doc):
-    from gensurf.features import make_extend
+    from freecad.GenSurf.features import make_extend
 
     def wirez(z, bump):
         c = Part.BSplineCurve()
@@ -1175,7 +1175,7 @@ def test_extend_bspline_surface(doc):
 
 
 def test_extend_closed_direction_errors(doc):
-    from gensurf.features import make_extend
+    from freecad.GenSurf.features import make_extend
     cyl_obj = doc.addObject("Part::Feature", "Cyl")
     cyl_obj.Shape = Part.makeCylinder(5, 10).Faces[0]  # full lateral face
     # top circular rim: extending "around" is impossible; extending past
@@ -1190,7 +1190,7 @@ def test_extend_closed_direction_errors(doc):
 
 
 def test_extend_whole_object_pick_rejected(doc):
-    from gensurf.features import make_extend
+    from freecad.GenSurf.features import make_extend
     line = _line_edge(doc, (0, 0, 0), (10, 0, 0))
     ex = make_extend(doc)
     ex.Boundary = (line, [])
@@ -1201,7 +1201,7 @@ def test_extend_whole_object_pick_rejected(doc):
 def test_extend_modes_on_arc(doc):
     """Same arc, three modes: Natural stays on the circle, Tangent goes
     straight, Curvature (of a circle) equals Natural."""
-    from gensurf.features import make_extend
+    from freecad.GenSurf.features import make_extend
     arc_obj = doc.addObject("Part::Feature", "Arc")
     arc_obj.Shape = Part.ArcOfCircle(
         Part.Circle(App.Vector(0, 0, 0), App.Vector(0, 0, 1), 10),
@@ -1237,7 +1237,7 @@ def test_extend_modes_on_arc(doc):
 def test_extend_surface_tangent_mode(doc):
     """Cylinder band extended past its straight rim in Tangent mode:
     the ribbon is flat, leaving the cylinder."""
-    from gensurf.features import make_extend
+    from freecad.GenSurf.features import make_extend
     band_obj = doc.addObject("Part::Feature", "Band")
     band_obj.Shape = Part.ArcOfCircle(
         Part.Circle(App.Vector(0, 0, 0), App.Vector(0, 0, 1), 10),
@@ -1263,7 +1263,7 @@ def test_extend_surface_tangent_mode(doc):
 def test_extend_surface_curvature_mode_follows_cylinder(doc):
     """Curvature mode on a cylinder rim: the osculating continuation IS
     the cylinder, so points stay at radius 10 (approx)."""
-    from gensurf.features import make_extend
+    from freecad.GenSurf.features import make_extend
     band_obj = doc.addObject("Part::Feature", "Band")
     band_obj.Shape = Part.ArcOfCircle(
         Part.Circle(App.Vector(0, 0, 0), App.Vector(0, 0, 1), 10),
@@ -1294,7 +1294,7 @@ def _loft_sections(doc):
 
 
 def test_loft_basic_loft(doc):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     s0, s1, s2 = _loft_sections(doc)
     ms = make_loft(doc)
     ms.Sections = [(s0, ""), (s1, ""), (s2, "")]
@@ -1308,7 +1308,7 @@ def test_loft_basic_loft(doc):
 
 
 def test_loft_needs_two(doc):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     s0 = _line_edge(doc, (0, 0, 0), (10, 0, 0))
     ms = make_loft(doc)
     ms.Sections = [(s0, "")]
@@ -1317,7 +1317,7 @@ def test_loft_needs_two(doc):
 
 
 def test_loft_ruled(doc):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     s0, s1, s2 = _loft_sections(doc)
     ms = make_loft(doc)
     ms.Sections = [(s0, ""), (s1, ""), (s2, "")]
@@ -1330,7 +1330,7 @@ def test_loft_ruled(doc):
 
 
 def test_loft_auto_orient(doc):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     s0 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="S0")
     s1r = _line_edge(doc, (10, 0, 5), (0, 0, 5), name="S1r")  # reversed
     ms = make_loft(doc)
@@ -1343,7 +1343,7 @@ def test_loft_auto_orient(doc):
 def test_loft_two_rails(doc):
     """Two arcs lofted while following two bulging rails: the surface
     must pass through the sections AND hug the rails."""
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     s0 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="S0")
     s1 = _line_edge(doc, (0, 0, 10), (10, 0, 10), name="S1")
 
@@ -1378,7 +1378,7 @@ def test_loft_two_rails(doc):
 
 
 def test_loft_one_rail_translates(doc):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     s0 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="S0")
     s1 = _line_edge(doc, (0, 0, 10), (10, 0, 10), name="S1")
     # S-shaped rail attached to the x=0 ends
@@ -1397,7 +1397,7 @@ def test_loft_one_rail_translates(doc):
 
 
 def test_loft_rail_must_touch(doc):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     s0 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="S0")
     s1 = _line_edge(doc, (0, 0, 10), (10, 0, 10), name="S1")
     g = _line_edge(doc, (50, 50, 0), (50, 50, 10), name="Gfar")
@@ -1409,7 +1409,7 @@ def test_loft_rail_must_touch(doc):
 
 
 def test_loft_three_rails_rejected(doc):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     s0 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="S0")
     s1 = _line_edge(doc, (0, 0, 10), (10, 0, 10), name="S1")
     gs = [_line_edge(doc, (x, 0, 0), (x, 0, 10), name=f"G{x}")
@@ -1435,7 +1435,7 @@ def _quad_boundary(doc, lift=3.0):
 
 
 def test_fill_nonplanar_quad(doc):
-    from gensurf.features import make_fill
+    from freecad.GenSurf.features import make_fill
     lines = _quad_boundary(doc)
     fl = make_fill(doc)
     fl.Boundary = [(o, "") for o in lines]
@@ -1448,7 +1448,7 @@ def test_fill_nonplanar_quad(doc):
 
 
 def test_fill_pick_order_irrelevant(doc):
-    from gensurf.features import make_fill
+    from freecad.GenSurf.features import make_fill
     lines = _quad_boundary(doc)
     fl = make_fill(doc)
     fl.Boundary = [(lines[2], ""), (lines[0], ""),
@@ -1458,7 +1458,7 @@ def test_fill_pick_order_irrelevant(doc):
 
 
 def test_fill_circle_gives_disk(doc):
-    from gensurf.features import make_fill
+    from freecad.GenSurf.features import make_fill
     circ = doc.addObject("Part::Feature", "Circ")
     circ.Shape = Part.makeCircle(5)
     fl = make_fill(doc)
@@ -1468,7 +1468,7 @@ def test_fill_circle_gives_disk(doc):
 
 
 def test_fill_passing_point_bulges(doc):
-    from gensurf.features import make_fill
+    from freecad.GenSurf.features import make_fill
     lines = _quad_boundary(doc, lift=0.0)  # flat square boundary
     pt = doc.addObject("Part::Feature", "P")
     pt.Shape = Part.Vertex(App.Vector(5, 5, 4))
@@ -1488,7 +1488,7 @@ def test_fill_passing_point_bulges(doc):
 def test_fill_tangent_boundary_flattens(doc):
     """Quad with a lifted far edge; near edge belongs to a flat support
     strip. G1 on the near edge must flatten the patch's departure."""
-    from gensurf.features import make_fill
+    from freecad.GenSurf.features import make_fill
 
     # support strip: z=0 plane, y in [-8, 0], carrying edge y=0
     sup = doc.addObject("Part::Feature", "Sup")
@@ -1561,8 +1561,8 @@ _SHAPES = {
 def test_fill_reaches_the_curvature_of_its_supports(doc, name):
     """The kernel's own curvature mode left the edges bending the other
     way (a ratio of 1)."""
-    from gensurf.features import make_fill
-    from gensurf.features.continuity import breaks
+    from freecad.GenSurf.features import make_fill
+    from freecad.GenSurf.features.continuity import breaks
     whole, picks = _hole(doc, _SHAPES[name])
     fl = make_fill(doc)
     fl.BoundaryCurvature = picks
@@ -1580,7 +1580,7 @@ def test_fill_reaches_the_curvature_of_its_supports(doc, name):
 def test_fill_says_when_it_misses(doc):
     """Two edges that want the patch to leave in opposite directions at
     the corner they share."""
-    from gensurf.features import make_fill
+    from freecad.GenSurf.features import make_fill
     flat = doc.addObject("Part::Feature", "flat")
     flat.Shape = Part.makePlane(30, 30, App.Vector(-30, 0, 0))
     wall = doc.addObject("Part::Feature", "wall")
@@ -1606,7 +1606,7 @@ def test_fill_says_when_it_misses(doc):
 
 
 def test_fill_saved_earlier_keeps_its_patch(doc):
-    from gensurf.features import make_fill
+    from freecad.GenSurf.features import make_fill
     _whole, picks = _hole(doc, _SHAPES["sphere"])
     fl = make_fill(doc)
     fl.GenSurfAlgo = 1
@@ -1619,7 +1619,7 @@ def test_fill_saved_earlier_keeps_its_patch(doc):
 
 
 def test_fill_open_boundary_errors(doc):
-    from gensurf.features import make_fill
+    from freecad.GenSurf.features import make_fill
     l1 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="L1")
     l2 = _line_edge(doc, (10, 0, 0), (10, 10, 0), name="L2")
     fl = make_fill(doc)
@@ -1629,7 +1629,7 @@ def test_fill_open_boundary_errors(doc):
 
 
 def test_fill_from_closed_sketch(doc):
-    from gensurf.features import make_fill
+    from freecad.GenSurf.features import make_fill
     sk = doc.addObject("Sketcher::SketchObject", "Sk")
     pts = [App.Vector(0, 0, 0), App.Vector(8, 0, 0),
            App.Vector(8, 8, 0), App.Vector(0, 8, 0)]
@@ -1646,7 +1646,7 @@ def test_fill_from_closed_sketch(doc):
 
 
 def test_extend_surface_corner_gives_clear_error(doc):
-    from gensurf.features import make_extend
+    from freecad.GenSurf.features import make_extend
     support = _support_face(doc)
     ex = make_extend(doc)
     ex.Boundary = (support, ["Vertex1"])  # a corner of the face
@@ -1658,7 +1658,7 @@ def test_extend_surface_corner_gives_clear_error(doc):
 def test_extend_explicit_element_face(doc):
     """Explicit Element face pick works even when the boundary edge is
     shared (here: trivial single face, sanity of the path)."""
-    from gensurf.features import make_extend
+    from freecad.GenSurf.features import make_extend
     support = _support_face(doc)
     edge_idx = next(i for i, e in enumerate(support.Shape.Edges, 1)
                     if all(abs(v.X - 20.0) < 1e-9 for v in e.Vertexes))
@@ -1687,7 +1687,7 @@ def _loft_support_setup(doc):
 
 
 def test_loft_tangent_first_support(doc):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     sup, s0, s1, s2 = _loft_support_setup(doc)
 
     plain = make_loft(doc)
@@ -1712,7 +1712,7 @@ def test_loft_tangent_first_support(doc):
 
 
 def test_loft_curvature_first_support(doc):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     sup, s0, s1, s2 = _loft_support_setup(doc)
     ms = make_loft(doc)
     ms.Sections = [(s0, ""), (s1, ""), (s2, "")]
@@ -1727,7 +1727,7 @@ def test_loft_curvature_first_support(doc):
 
 
 def test_loft_both_end_supports(doc):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     sup, s0, s1, s2 = _loft_support_setup(doc)
     sup2 = doc.addObject("Part::Feature", "MSup2")
     sup2.Shape = Part.makeLine(
@@ -1745,7 +1745,7 @@ def test_loft_both_end_supports(doc):
 
 
 def test_loft_continuity_needs_support(doc):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     _sup, s0, s1, _s2 = _loft_support_setup(doc)
     ms = make_loft(doc)
     ms.Sections = [(s0, ""), (s1, "")]
@@ -1755,7 +1755,7 @@ def test_loft_continuity_needs_support(doc):
 
 
 def test_loft_supports_with_rails_rejected(doc):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     sup, s0, s1, _s2 = _loft_support_setup(doc)
     g = _line_edge(doc, (0, 0, 0), (0, 0, 5), name="MG")
     ms = make_loft(doc)
@@ -1787,7 +1787,7 @@ def _loft_rail_support_setup(doc):
 
 
 def test_loft_rail_support_tangent(doc):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     s0, s1, gb, gt, sup = _loft_rail_support_setup(doc)
 
     plain = make_loft(doc)
@@ -1826,7 +1826,7 @@ def test_loft_rail_support_tangent(doc):
 
 
 def test_loft_rail_support_curvature_builds(doc):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     s0, s1, gb, gt, sup = _loft_rail_support_setup(doc)
     ms = make_loft(doc)
     ms.Sections = [(s0, ""), (s1, "")]
@@ -1840,7 +1840,7 @@ def test_loft_rail_support_curvature_builds(doc):
 
 
 def test_loft_rail_continuity_needs_support(doc):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     s0, s1, gb, _gt, _sup = _loft_rail_support_setup(doc)
     ms = make_loft(doc)
     ms.Sections = [(s0, ""), (s1, "")]
@@ -1870,7 +1870,7 @@ def _vertex_near(obj, pt):
 
 
 def test_bridge_curve_tangent_default(doc):
-    from gensurf.features import make_bridge_curve
+    from freecad.GenSurf.features import make_bridge_curve
     c1, c2 = _bridge_setup(doc)
     cn = make_bridge_curve(doc)
     assert cn.Continuity1 == "G1 Tangent"  # bridges default to G1
@@ -1890,7 +1890,7 @@ def test_bridge_curve_tangent_default(doc):
 
 
 def test_bridge_curve_position_is_chord(doc):
-    from gensurf.features import make_bridge_curve
+    from freecad.GenSurf.features import make_bridge_curve
     c1, c2 = _bridge_setup(doc)
     cn = make_bridge_curve(doc)
     cn.Point1 = (c1, [_vertex_near(c1, (10, 0, 0))])
@@ -1904,7 +1904,7 @@ def test_bridge_curve_position_is_chord(doc):
 
 
 def test_bridge_curve_curvature_matches_arc(doc):
-    from gensurf.features import make_bridge_curve
+    from freecad.GenSurf.features import make_bridge_curve
     arc_obj = doc.addObject("Part::Feature", "CArc")
     arc_obj.Shape = Part.ArcOfCircle(
         Part.Circle(App.Vector(0, 0, 0), App.Vector(0, 0, 1), 10),
@@ -1929,7 +1929,7 @@ def test_bridge_curve_curvature_matches_arc(doc):
 
 
 def test_bridge_curve_tension_changes_shape(doc):
-    from gensurf.features import make_bridge_curve
+    from freecad.GenSurf.features import make_bridge_curve
     c1, c2 = _bridge_setup(doc)
     cn = make_bridge_curve(doc)
     cn.Point1 = (c1, [_vertex_near(c1, (10, 0, 0))])
@@ -1943,7 +1943,7 @@ def test_bridge_curve_tension_changes_shape(doc):
 
 
 def test_bridge_curve_whole_object_pick_rejected(doc):
-    from gensurf.features import make_bridge_curve
+    from freecad.GenSurf.features import make_bridge_curve
     c1, c2 = _bridge_setup(doc)
     cn = make_bridge_curve(doc)
     cn.Point1 = (c1, [])
@@ -1970,7 +1970,7 @@ def _rounded_band(doc):
 
 
 def test_boundary_curves_complete_loop(doc):
-    from gensurf.features import make_boundary_curves
+    from freecad.GenSurf.features import make_boundary_curves
     support = _support_face(doc)  # 20x20 plane
     bd = make_boundary_curves(doc)
     bd.Edge = (support, ["Edge1"])
@@ -1981,7 +1981,7 @@ def test_boundary_curves_complete_loop(doc):
 
 
 def test_boundary_curves_no_propagation(doc):
-    from gensurf.features import make_boundary_curves
+    from freecad.GenSurf.features import make_boundary_curves
     support = _support_face(doc)
     bd = make_boundary_curves(doc)
     bd.Edge = (support, ["Edge1"])
@@ -1992,7 +1992,7 @@ def test_boundary_curves_no_propagation(doc):
 
 
 def test_boundary_curves_tangent_stops_at_corners(doc):
-    from gensurf.features import make_boundary_curves
+    from freecad.GenSurf.features import make_boundary_curves
     band = _rounded_band(doc)
     # find a top-boundary straight edge lying at z=6, from the first leg
     idx = next(i for i, e in enumerate(band.Shape.Edges, 1)
@@ -2015,7 +2015,7 @@ def test_boundary_curves_tangent_stops_at_corners(doc):
 
 
 def test_boundary_curves_shell_excludes_shared_edge(doc):
-    from gensurf.features import make_boundary_curves
+    from freecad.GenSurf.features import make_boundary_curves
     # two faces sharing an edge: L-shell
     f1 = Part.makeLine(App.Vector(0, 0, 0), App.Vector(10, 0, 0)).extrude(
         App.Vector(0, 8, 0))
@@ -2025,7 +2025,7 @@ def test_boundary_curves_shell_excludes_shared_edge(doc):
     obj = doc.addObject("Part::Feature", "LShell")
     obj.Shape = shell
     # pick any free boundary edge
-    from gensurf.features.boundary_curves import free_boundary_chains
+    from freecad.GenSurf.features.boundary_curves import free_boundary_chains
     chains = free_boundary_chains(obj.Shape)
     free_len = sum(w.Length for w in chains)
     # shared edge (length 10) must not be part of the free boundary
@@ -2045,7 +2045,7 @@ def test_boundary_curves_shell_excludes_shared_edge(doc):
 
 
 def test_boundary_curves_limits_keep_picked_side(doc):
-    from gensurf.features import make_boundary_curves
+    from freecad.GenSurf.features import make_boundary_curves
     support = _support_face(doc)  # square, corners at (0,0),(20,0),...
     # picked edge: y=0 bottom edge; limits at two opposite corners
     bottom = next(i for i, e in enumerate(support.Shape.Edges, 1)
@@ -2089,7 +2089,7 @@ def _face_index_at(obj, x):
 
 
 def test_extract_no_propagation(doc):
-    from gensurf.features import make_extract
+    from freecad.GenSurf.features import make_extract
     shell = _three_face_shell(doc)
     ex = make_extract(doc)
     ex.Elements = [(shell, [f"Face{_face_index_at(shell, 5)}"])]
@@ -2100,7 +2100,7 @@ def test_extract_no_propagation(doc):
 
 
 def test_extract_tangent_propagation(doc):
-    from gensurf.features import make_extract
+    from freecad.GenSurf.features import make_extract
     shell = _three_face_shell(doc)
     ex = make_extract(doc)
     ex.Elements = [(shell, [f"Face{_face_index_at(shell, 5)}"])]
@@ -2113,7 +2113,7 @@ def test_extract_tangent_propagation(doc):
 
 
 def test_extract_point_propagation(doc):
-    from gensurf.features import make_extract
+    from freecad.GenSurf.features import make_extract
     shell = _three_face_shell(doc)
     ex = make_extract(doc)
     ex.Elements = [(shell, [f"Face{_face_index_at(shell, 5)}"])]
@@ -2123,7 +2123,7 @@ def test_extract_point_propagation(doc):
 
 
 def test_extract_edge_chain(doc):
-    from gensurf.features import make_extract
+    from freecad.GenSurf.features import make_extract
     # L-polyline object: two edges meeting at a right angle
     obj = doc.addObject("Part::Feature", "LPoly")
     obj.Shape = Part.Wire([
@@ -2141,7 +2141,7 @@ def test_extract_edge_chain(doc):
 
 
 def test_extract_follows_source_edit(doc):
-    from gensurf.features import make_extract
+    from freecad.GenSurf.features import make_extract
     shell = _three_face_shell(doc)
     ex = make_extract(doc)
     ex.Elements = [(shell, [f"Face{_face_index_at(shell, 5)}"])]
@@ -2154,7 +2154,7 @@ def test_extract_follows_source_edit(doc):
 
 
 def test_extract_rows_mixed_rows(doc):
-    from gensurf.features import make_extract
+    from freecad.GenSurf.features import make_extract
     shell = _three_face_shell(doc)
     fa = _face_index_at(shell, 5)
     fc = next(i for i, f in enumerate(shell.Shape.Faces, 1)
@@ -2167,7 +2167,7 @@ def test_extract_rows_mixed_rows(doc):
 
 
 def test_extract_rows_dedupes_overlap(doc):
-    from gensurf.features import make_extract
+    from freecad.GenSurf.features import make_extract
     shell = _three_face_shell(doc)
     fa = _face_index_at(shell, 5)
     fb = _face_index_at(shell, 15)
@@ -2179,7 +2179,7 @@ def test_extract_rows_dedupes_overlap(doc):
 
 
 def test_extract_rows_complementary(doc):
-    from gensurf.features import make_extract
+    from freecad.GenSurf.features import make_extract
     shell = _three_face_shell(doc)
     fa = _face_index_at(shell, 5)
     me = make_extract(doc)
@@ -2193,7 +2193,7 @@ def test_extract_rows_complementary(doc):
 
 
 def test_extract_rows_per_row_threshold(doc):
-    from gensurf.features import make_extract
+    from freecad.GenSurf.features import make_extract
     # two faces meeting at a 1-degree dihedral
     fa = Part.makeLine(App.Vector(0, 0, 0), App.Vector(10, 0, 0)).extrude(
         App.Vector(0, 8, 0)).Faces[0]
@@ -2219,7 +2219,7 @@ def test_extract_rows_per_row_threshold(doc):
 
 
 def test_extract_rows_edge_rows(doc):
-    from gensurf.features import make_extract
+    from freecad.GenSurf.features import make_extract
     obj = doc.addObject("Part::Feature", "LPoly2")
     obj.Shape = Part.Wire([
         Part.makeLine(App.Vector(0, 0, 0), App.Vector(10, 0, 0)),
@@ -2235,7 +2235,7 @@ def test_extract_rows_edge_rows(doc):
 
 
 def test_join_touching_surfaces(doc):
-    from gensurf.features import make_join
+    from freecad.GenSurf.features import make_join
     a = doc.addObject("Part::Feature", "JA")
     a.Shape = Part.makeLine(App.Vector(0, 0, 0), App.Vector(10, 0, 0)) \
         .extrude(App.Vector(0, 8, 0))
@@ -2250,7 +2250,7 @@ def test_join_touching_surfaces(doc):
 
 
 def test_join_connectivity_check(doc):
-    from gensurf.features import make_join
+    from freecad.GenSurf.features import make_join
     a = doc.addObject("Part::Feature", "JA")
     a.Shape = Part.makeLine(App.Vector(0, 0, 0), App.Vector(10, 0, 0)) \
         .extrude(App.Vector(0, 8, 0))
@@ -2267,7 +2267,7 @@ def test_join_connectivity_check(doc):
 
 
 def test_join_tangency_check(doc):
-    from gensurf.features import make_join
+    from freecad.GenSurf.features import make_join
     a = doc.addObject("Part::Feature", "JA")
     a.Shape = Part.makeLine(App.Vector(0, 0, 0), App.Vector(10, 0, 0)) \
         .extrude(App.Vector(0, 8, 0))
@@ -2285,7 +2285,7 @@ def test_join_tangency_check(doc):
 
 
 def test_join_curves_with_merging_distance(doc):
-    from gensurf.features import make_join
+    from freecad.GenSurf.features import make_join
     c1 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="JC1")
     c2 = _line_edge(doc, (10.0005, 0, 0), (20, 0, 0), name="JC2")
     jn = make_join(doc)
@@ -2304,7 +2304,7 @@ def test_join_curves_with_merging_distance(doc):
 
 
 def test_point_coordinates_and_reference(doc):
-    from gensurf.features import make_point
+    from freecad.GenSurf.features import make_point
     pt = make_point(doc)
     pt.X, pt.Y, pt.Z = "3 mm", "4 mm", "5 mm"
     assert_recomputes(doc)
@@ -2318,7 +2318,7 @@ def test_point_coordinates_and_reference(doc):
 
 
 def test_point_on_curve_ratio(doc):
-    from gensurf.features import make_point
+    from freecad.GenSurf.features import make_point
     arc_obj = doc.addObject("Part::Feature", "PArc")
     arc_obj.Shape = Part.ArcOfCircle(
         Part.Circle(App.Vector(0, 0, 0), App.Vector(0, 0, 1), 10),
@@ -2333,7 +2333,7 @@ def test_point_on_curve_ratio(doc):
 
 
 def test_point_center_and_between(doc):
-    from gensurf.features import make_point
+    from freecad.GenSurf.features import make_point
     circ = doc.addObject("Part::Feature", "PCirc")
     circ.Shape = Part.makeCircle(7, App.Vector(3, 4, 5))
     pt = make_point(doc)
@@ -2356,7 +2356,7 @@ def test_point_center_and_between(doc):
 
 
 def test_point_on_surface_projection(doc):
-    from gensurf.features import make_point
+    from freecad.GenSurf.features import make_point
     support = _support_face(doc)
     ref = doc.addObject("Part::Feature", "PRef")
     ref.Shape = Part.Vertex(App.Vector(5, 7, 12))
@@ -2372,7 +2372,7 @@ def test_point_on_surface_projection(doc):
 
 
 def test_line_point_point_with_extensions(doc):
-    from gensurf.features import make_line
+    from freecad.GenSurf.features import make_line
     p1 = doc.addObject("Part::Feature", "LP1")
     p1.Shape = Part.Vertex(App.Vector(0, 0, 0))
     p2 = doc.addObject("Part::Feature", "LP2")
@@ -2393,7 +2393,7 @@ def test_line_point_point_with_extensions(doc):
 
 
 def test_line_tangent_to_curve(doc):
-    from gensurf.features import make_line
+    from freecad.GenSurf.features import make_line
     arc_obj = doc.addObject("Part::Feature", "LArc")
     arc_obj.Shape = Part.ArcOfCircle(
         Part.Circle(App.Vector(0, 0, 0), App.Vector(0, 0, 1), 10),
@@ -2411,7 +2411,7 @@ def test_line_tangent_to_curve(doc):
 
 
 def test_line_normal_to_surface(doc):
-    from gensurf.features import make_line
+    from freecad.GenSurf.features import make_line
     support = _support_face(doc)
     p = doc.addObject("Part::Feature", "LNp")
     p.Shape = Part.Vertex(App.Vector(5, 5, 0))
@@ -2432,7 +2432,7 @@ def test_line_normal_to_surface(doc):
 
 
 def test_intersection_crossing_lines(doc):
-    from gensurf.features import make_intersection
+    from freecad.GenSurf.features import make_intersection
     l1 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="X1")
     l2 = _line_edge(doc, (5, -5, 0), (5, 5, 0), name="X2")
     iv = make_intersection(doc)
@@ -2444,7 +2444,7 @@ def test_intersection_crossing_lines(doc):
 
 
 def test_intersection_common_area_curve_and_points(doc):
-    from gensurf.features import make_intersection
+    from freecad.GenSurf.features import make_intersection
     l1 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="O1")
     l2 = _line_edge(doc, (5, 0, 0), (15, 0, 0), name="O2")
     iv = make_intersection(doc)
@@ -2462,7 +2462,7 @@ def test_intersection_common_area_curve_and_points(doc):
 
 
 def test_intersection_face_face(doc):
-    from gensurf.features import make_intersection
+    from freecad.GenSurf.features import make_intersection
     fa = doc.addObject("Part::Feature", "FA")
     fa.Shape = Part.makeLine(
         App.Vector(0, 0, 5), App.Vector(10, 0, 5)).extrude(
@@ -2481,7 +2481,7 @@ def test_intersection_face_face(doc):
 
 
 def test_intersection_noncoplanar_lines(doc):
-    from gensurf.features import make_intersection
+    from freecad.GenSurf.features import make_intersection
     l1 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="N1")
     l2 = _line_edge(doc, (5, -5, 3), (5, 5, 3), name="N2")
     iv = make_intersection(doc)
@@ -2496,7 +2496,7 @@ def test_intersection_noncoplanar_lines(doc):
 
 
 def test_intersection_extend_linear_supports(doc):
-    from gensurf.features import make_intersection
+    from freecad.GenSurf.features import make_intersection
     l1 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="E1x")
     l2 = _line_edge(doc, (5, 2, 0), (5, 6, 0), name="E2x")  # stops short
     iv = make_intersection(doc)
@@ -2510,7 +2510,7 @@ def test_intersection_extend_linear_supports(doc):
 
 
 def test_intersection_surface_part(doc):
-    from gensurf.features import make_intersection
+    from freecad.GenSurf.features import make_intersection
     support = _support_face(doc)
     box = doc.addObject("Part::Feature", "IBox")
     box.Shape = Part.makeBox(4, 4, 10, App.Vector(2, 2, -2))
@@ -2531,7 +2531,7 @@ def test_intersection_surface_part(doc):
 
 
 def test_offset_curve_on_surface_line_and_through_point(doc):
-    from gensurf.features import make_offset_curve_on_surface
+    from freecad.GenSurf.features import make_offset_curve_on_surface
     ln = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="PL")
     pc = make_offset_curve_on_surface(doc)
     pc.Curve = (ln, "")
@@ -2548,7 +2548,7 @@ def test_offset_curve_on_surface_line_and_through_point(doc):
 
 
 def test_offset_curve_on_surface_corner_sharp_vs_round(doc):
-    from gensurf.features import make_offset_curve_on_surface
+    from freecad.GenSurf.features import make_offset_curve_on_surface
     lw = doc.addObject("Part::Feature", "PLW")
     lw.Shape = Part.Wire([
         Part.makeLine(App.Vector(0, 0, 0), App.Vector(10, 0, 0)),
@@ -2567,7 +2567,7 @@ def test_offset_curve_on_surface_corner_sharp_vs_round(doc):
 
 
 def test_offset_curve_on_surface_both_sides(doc):
-    from gensurf.features import make_offset_curve_on_surface
+    from freecad.GenSurf.features import make_offset_curve_on_surface
     ln = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="PB")
     pc = make_offset_curve_on_surface(doc)
     pc.Curve = (ln, "")
@@ -2580,7 +2580,7 @@ def test_offset_curve_on_surface_both_sides(doc):
 
 
 def test_offset_curve_on_surface_on_cylinder(doc):
-    from gensurf.features import make_offset_curve_on_surface
+    from freecad.GenSurf.features import make_offset_curve_on_surface
     cyl = doc.addObject("Part::Feature", "PCyl")
     cyl.Shape = Part.makeCylinder(10, 20).Faces[0]
     # the bottom circular edge of the lateral face
@@ -2604,7 +2604,7 @@ def test_offset_curve_on_surface_on_cylinder(doc):
 
 
 def test_offset_curve_3d_line(doc):
-    from gensurf.features import make_offset_curve_3d
+    from freecad.GenSurf.features import make_offset_curve_3d
     ln = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="C3L")
     co = make_offset_curve_3d(doc)
     co.Curve = (ln, "")
@@ -2616,7 +2616,7 @@ def test_offset_curve_3d_line(doc):
 
 
 def test_offset_curve_3d_arc(doc):
-    from gensurf.features import make_offset_curve_3d
+    from freecad.GenSurf.features import make_offset_curve_3d
     arc_obj = doc.addObject("Part::Feature", "C3A")
     arc_obj.Shape = Part.ArcOfCircle(
         Part.Circle(App.Vector(0, 0, 0), App.Vector(0, 0, 1), 5),
@@ -2654,7 +2654,7 @@ def _offset_xs(oc):
 
 
 def test_offset_curve_3d_keeps_one_side_through_a_fold(doc):
-    from gensurf.features import make_offset_curve_3d
+    from freecad.GenSurf.features import make_offset_curve_3d
     oc = make_offset_curve_3d(doc)
     oc.Curve = (_fold_arc(doc), "")
     oc.Direction = App.Vector(0, 1, 1)
@@ -2667,7 +2667,7 @@ def test_offset_curve_3d_keeps_one_side_through_a_fold(doc):
 
 
 def test_offset_curve_3d_version_1_keeps_its_result_and_warns(doc):
-    from gensurf.features import make_offset_curve_3d
+    from freecad.GenSurf.features import make_offset_curve_3d
     oc = make_offset_curve_3d(doc)
     oc.GenSurfAlgo = 1  # as saved by earlier versions
     oc.Curve = (_fold_arc(doc), "")
@@ -2687,7 +2687,7 @@ def test_offset_curve_3d_version_1_keeps_its_result_and_warns(doc):
 def test_offset_curve_3d_follows_a_real_turn_back_at_a_corner(doc):
     """A reversal of the side at a corner between edges is a real turn
     of the curve, not a fold: the offset follows it, without warning."""
-    from gensurf.features import make_offset_curve_3d
+    from freecad.GenSurf.features import make_offset_curve_3d
     obj = doc.addObject("Part::Feature", "Hairpin")
     obj.Shape = Part.Wire([
         Part.makeLine(App.Vector(0, 0, 0), App.Vector(10, 0, 0)),
@@ -2709,7 +2709,7 @@ def test_offset_curve_3d_follows_a_real_turn_back_at_a_corner(doc):
 
 
 def test_circle_center_radius_and_angles(doc):
-    from gensurf.features import make_circle
+    from freecad.GenSurf.features import make_circle
     support = _support_face(doc)
     c = doc.addObject("Part::Feature", "CC")
     c.Shape = Part.Vertex(App.Vector(5, 5, 0))
@@ -2728,7 +2728,7 @@ def test_circle_center_radius_and_angles(doc):
 
 
 def test_circle_center_point(doc):
-    from gensurf.features import make_circle
+    from freecad.GenSurf.features import make_circle
     c = doc.addObject("Part::Feature", "CPc")
     c.Shape = Part.Vertex(App.Vector(0, 0, 0))
     p = doc.addObject("Part::Feature", "CPp")
@@ -2742,7 +2742,7 @@ def test_circle_center_point(doc):
 
 
 def test_circle_two_points_radius(doc):
-    from gensurf.features import make_circle
+    from freecad.GenSurf.features import make_circle
     p1 = doc.addObject("Part::Feature", "C2a")
     p1.Shape = Part.Vertex(App.Vector(0, 0, 0))
     p2 = doc.addObject("Part::Feature", "C2b")
@@ -2769,7 +2769,7 @@ def test_circle_two_points_radius(doc):
 
 
 def test_circle_three_points_trimmed(doc):
-    from gensurf.features import make_circle
+    from freecad.GenSurf.features import make_circle
     pts = [App.Vector(0, 0, 0), App.Vector(5, 5, 0), App.Vector(10, 0, 0)]
     objs = []
     for i, p in enumerate(pts):
@@ -2798,7 +2798,7 @@ def test_circle_three_points_trimmed(doc):
 
 
 def test_circle_center_and_axis(doc):
-    from gensurf.features import make_circle
+    from freecad.GenSurf.features import make_circle
     ax = _line_edge(doc, (0, 0, 0), (0, 0, 10), name="CAx")
     p = doc.addObject("Part::Feature", "CAp")
     p.Shape = Part.Vertex(App.Vector(4, 0, 5))
@@ -2816,7 +2816,7 @@ def test_circle_center_and_axis(doc):
 
 
 def test_curve_fillet_two_lines(doc):
-    from gensurf.features import make_curve_fillet
+    from freecad.GenSurf.features import make_curve_fillet
     l1 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="K1")
     l2 = _line_edge(doc, (10, 0, 0), (10, 10, 0), name="K2")
     co = make_curve_fillet(doc)
@@ -2832,7 +2832,7 @@ def test_curve_fillet_two_lines(doc):
 
 
 def test_curve_fillet_trim_elements(doc):
-    from gensurf.features import make_curve_fillet
+    from freecad.GenSurf.features import make_curve_fillet
     l1 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="KT1")
     l2 = _line_edge(doc, (10, 0, 0), (10, 10, 0), name="KT2")
     co = make_curve_fillet(doc)
@@ -2850,7 +2850,7 @@ def test_curve_fillet_trim_elements(doc):
 
 
 def test_curve_fillet_solutions_differ(doc):
-    from gensurf.features import make_curve_fillet
+    from freecad.GenSurf.features import make_curve_fillet
     l1 = _line_edge(doc, (-10, 0, 0), (10, 0, 0), name="KS1")
     l2 = _line_edge(doc, (0, -10, 0), (0, 10, 0), name="KS2")
     co = make_curve_fillet(doc)
@@ -2871,7 +2871,7 @@ def test_curve_fillet_solutions_differ(doc):
 
 
 def test_bridge_curve_trim_elements(doc):
-    from gensurf.features import make_bridge_curve
+    from freecad.GenSurf.features import make_bridge_curve
     c1, c2 = _bridge_setup(doc)  # ends at (10,0,0) and (20,5,0)
     cn = make_bridge_curve(doc)
     cn.Point1 = (c1, [_vertex_near(c1, App.Vector(10, 0, 0))])
@@ -2886,7 +2886,7 @@ def test_bridge_curve_trim_elements(doc):
 
 
 def test_bridge_curve_explicit_curve_link(doc):
-    from gensurf.features import make_bridge_curve
+    from freecad.GenSurf.features import make_bridge_curve
     c1, c2 = _bridge_setup(doc)
     cn = make_bridge_curve(doc)
     cn.Point1 = (c1, [_vertex_near(c1, App.Vector(10, 0, 0))])
@@ -2902,7 +2902,7 @@ def test_bridge_curve_explicit_curve_link(doc):
 
 
 def test_spline_through_points(doc):
-    from gensurf.features import make_spline
+    from freecad.GenSurf.features import make_spline
     pts = [(0, 0, 0), (5, 4, 0), (10, 0, 0), (15, -3, 2)]
     objs = []
     for i, p in enumerate(pts):
@@ -2923,7 +2923,7 @@ def test_spline_through_points(doc):
 
 
 def test_spline_tangent_direction(doc):
-    from gensurf.features import make_spline
+    from freecad.GenSurf.features import make_spline
     objs = []
     for i, p in enumerate([(0, 0, 0), (10, 5, 0), (20, 0, 0)]):
         o = doc.addObject("Part::Feature", f"ST{i}")
@@ -2942,7 +2942,7 @@ def test_spline_tangent_direction(doc):
 
 
 def test_spline_on_support(doc):
-    from gensurf.features import make_spline
+    from freecad.GenSurf.features import make_spline
     support = _support_face(doc)  # z=0 plane
     objs = []
     for i, p in enumerate([(2, 2, 5), (10, 8, -3), (18, 4, 7)]):
@@ -2969,7 +2969,7 @@ def _vertex_objs(doc, pts, prefix):
 def test_spline_tangent_from_curve(doc):
     """A curve as tangent reference: the spline leaves the point along
     the curve's own tangent there (a circle through (10,0,0) runs +Y)."""
-    from gensurf.features import make_spline
+    from freecad.GenSurf.features import make_spline
     objs = _vertex_objs(doc, [(10, 0, 0), (15, 8, 0), (25, 5, 0)], "SC")
     arc = doc.addObject("Part::Feature", "SCarc")
     arc.Shape = Part.makeCircle(10, App.Vector(0, 0, 0),
@@ -2987,9 +2987,9 @@ def test_spline_tangent_from_curve(doc):
 
 
 def test_spline_tangent_reference_errors(doc):
-    from gensurf.features import make_spline
-    from gensurf.features.base import GSFeatureError
-    from gensurf.features.spline import tangent_from_ref
+    from freecad.GenSurf.features import make_spline
+    from freecad.GenSurf.features.base import GSFeatureError
+    from freecad.GenSurf.features.spline import tangent_from_ref
     box = Part.makeBox(5, 5, 5)
     with pytest.raises(GSFeatureError):
         tangent_from_ref(box, App.Vector(0, 0, 0))
@@ -3005,8 +3005,8 @@ def test_spline_row_helpers_keep_tangents_on_their_points(doc):
     """The panel's helpers: inserting, removing and replacing points
     moves each tangent with its point; tension and reverse act on one
     row; the result recomputes."""
-    from gensurf.features import make_spline
-    from gensurf.features import spline as m
+    from freecad.GenSurf.features import make_spline
+    from freecad.GenSurf.features import spline as m
     a, b, c, d = _vertex_objs(
         doc, [(0, 0, 0), (10, 6, 0), (20, 0, 0), (30, 4, 0)], "SR")
     up = _line_edge(doc, (0, 0, 0), (0, 5, 0), name="SRup")
@@ -3053,7 +3053,7 @@ def test_spline_row_helpers_keep_tangents_on_their_points(doc):
 
 
 def test_helix_pitch_revolution(doc):
-    from gensurf.features import make_helix
+    from freecad.GenSurf.features import make_helix
     ax = _line_edge(doc, (0, 0, 0), (0, 0, 1), name="HAx")
     p = doc.addObject("Part::Feature", "HP")
     p.Shape = Part.Vertex(App.Vector(5, 0, 0))
@@ -3074,7 +3074,7 @@ def test_helix_pitch_revolution(doc):
 
 
 def test_helix_off_axis_and_reverse(doc):
-    from gensurf.features import make_helix
+    from freecad.GenSurf.features import make_helix
     ax = _line_edge(doc, (10, 10, 0), (10, 10, 8), name="HBx")
     p = doc.addObject("Part::Feature", "HQ")
     p.Shape = Part.Vertex(App.Vector(13, 10, 2))
@@ -3097,7 +3097,7 @@ def test_helix_off_axis_and_reverse(doc):
 
 
 def test_helix_taper(doc):
-    from gensurf.features import make_helix
+    from freecad.GenSurf.features import make_helix
     ax = _line_edge(doc, (0, 0, 0), (0, 0, 1), name="HTx")
     p = doc.addObject("Part::Feature", "HT")
     p.Shape = Part.Vertex(App.Vector(10, 0, 0))
@@ -3146,7 +3146,7 @@ def _l_shell(doc):
 
 
 def test_surface_fillet_shared_boundary(doc):
-    from gensurf.features import make_surface_fillet
+    from freecad.GenSurf.features import make_surface_fillet
     fa, fb = _l_shell(doc)
     sf = make_surface_fillet(doc)
     sf.Support1 = (fa, ["Face1"])
@@ -3162,7 +3162,7 @@ def test_surface_fillet_shared_boundary(doc):
 
 
 def test_surface_fillet_crossing_faces(doc):
-    from gensurf.features import make_surface_fillet
+    from freecad.GenSurf.features import make_surface_fillet
     fa = doc.addObject("Part::Feature", "SXh")   # horizontal at z=0
     fa.Shape = Part.makeLine(
         App.Vector(0, -6, 0), App.Vector(10, -6, 0)).extrude(
@@ -3211,7 +3211,7 @@ def _sharp_edge_name(obj):
 
 
 def test_edge_fillet(doc):
-    from gensurf.features import make_edge_fillet
+    from freecad.GenSurf.features import make_edge_fillet
     obj = _shell_obj(doc)
     ef = make_edge_fillet(doc)
     ef.Edges = [(obj, _sharp_edge_name(obj))]
@@ -3224,7 +3224,7 @@ def test_edge_fillet(doc):
 
 
 def test_chamfer_modes(doc):
-    from gensurf.features import make_chamfer
+    from freecad.GenSurf.features import make_chamfer
     obj = _shell_obj(doc)
     ch = make_chamfer(doc)
     ch.Edges = [(obj, _sharp_edge_name(obj))]
@@ -3254,7 +3254,7 @@ def test_chamfer_modes(doc):
 
 
 def test_spine_through_planar_sections(doc):
-    from gensurf.features import make_spine_curve
+    from freecad.GenSurf.features import make_spine_curve
     # three parallel vertical section planes stacked along x
     faces = []
     for i, x in enumerate((0.0, 10.0, 20.0)):
@@ -3277,7 +3277,7 @@ def test_spine_through_planar_sections(doc):
 
 
 def test_spine_with_start_point_and_curved_travel(doc):
-    from gensurf.features import make_spine_curve
+    from freecad.GenSurf.features import make_spine_curve
     s0 = doc.addObject("Part::Feature", "SpS0")  # arc in x=0 plane
     s0.Shape = Part.ArcOfCircle(
         Part.Circle(App.Vector(0, 0, 0), App.Vector(1, 0, 0), 5),
@@ -3307,7 +3307,7 @@ def test_spine_with_start_point_and_curved_travel(doc):
 
 
 def test_symmetry_about_plane(doc):
-    from gensurf.features import make_symmetry
+    from freecad.GenSurf.features import make_symmetry
     support = _support_face(doc)          # 20x20 at z=0, x,y in [0,20]
     mirror = doc.addObject("Part::Feature", "MirP")   # plane x=25
     mirror.Shape = Part.makeLine(
@@ -3324,7 +3324,7 @@ def test_symmetry_about_plane(doc):
 
 
 def test_symmetry_about_line_and_point(doc):
-    from gensurf.features import make_symmetry
+    from freecad.GenSurf.features import make_symmetry
     src = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="SyS")
     axis = _line_edge(doc, (0, 5, 0), (10, 5, 0), name="SyA")  # y=5 line
     sy = make_symmetry(doc)
@@ -3347,7 +3347,7 @@ def test_symmetry_about_line_and_point(doc):
 
 
 def test_sphere_whole(doc):
-    from gensurf.features import make_sphere
+    from freecad.GenSurf.features import make_sphere
     c = doc.addObject("Part::Feature", "SphC")
     c.Shape = Part.Vertex(App.Vector(3, 4, 5))
     sp = make_sphere(doc)
@@ -3361,7 +3361,7 @@ def test_sphere_whole(doc):
 
 
 def test_sphere_angle_limits(doc):
-    from gensurf.features import make_sphere
+    from freecad.GenSurf.features import make_sphere
     c = doc.addObject("Part::Feature", "SphC2")
     c.Shape = Part.Vertex(App.Vector(0, 0, 0))
     sp = make_sphere(doc)
@@ -3381,7 +3381,7 @@ def test_sphere_angle_limits(doc):
 
 
 def test_sphere_axis_reference(doc):
-    from gensurf.features import make_sphere
+    from freecad.GenSurf.features import make_sphere
     c = doc.addObject("Part::Feature", "SphC3")
     c.Shape = Part.Vertex(App.Vector(0, 0, 0))
     ax = _line_edge(doc, (0, 0, 0), (1, 0, 0), name="SphAx")  # +X axis
@@ -3405,7 +3405,7 @@ def test_sphere_axis_reference(doc):
 
 
 def test_sweep_curve_rail_and_direction(doc):
-    from gensurf.features import make_sweep_explicit
+    from freecad.GenSurf.features import make_sweep_explicit
     rail = doc.addObject("Part::Feature", "SwG")
     rail.Shape = Part.ArcOfCircle(
         Part.Circle(App.Vector(0, 0, 0), App.Vector(0, 0, 1), 20),
@@ -3421,7 +3421,7 @@ def test_sweep_curve_rail_and_direction(doc):
 
 
 def test_sweep_curve_default_frame(doc):
-    from gensurf.features import make_sweep_explicit
+    from freecad.GenSurf.features import make_sweep_explicit
     rail = _line_edge(doc, (0, 0, 0), (30, 0, 0), name="SwG2")
     prof = doc.addObject("Part::Feature", "SwP2")
     prof.Shape = Part.Wire([
@@ -3435,7 +3435,7 @@ def test_sweep_curve_default_frame(doc):
 
 
 def test_sweep_curve_two_rails(doc):
-    from gensurf.features import make_sweep_explicit
+    from freecad.GenSurf.features import make_sweep_explicit
     g1 = _line_edge(doc, (0, 0, 0), (30, 0, 0), name="SwGa")
     g2 = _line_edge(doc, (0, 10, 2), (30, 14, 2), name="SwGb")
     prof = doc.addObject("Part::Feature", "SwP3")
@@ -3460,7 +3460,7 @@ def test_sweep_curve_two_rails(doc):
     ((1, 2, 3), (-2, 0.5, 4)),     # general
 ])
 def test_rotation_between_parallel_and_opposite(a, b):
-    from gensurf.features.sweep_common import rotation_between
+    from freecad.GenSurf.features.sweep_common import rotation_between
     rot = rotation_between(App.Vector(*a), App.Vector(*b))
     assert all(math.isfinite(q) for q in rot.Q)
     got = rot.multVec(App.Vector(*a))
@@ -3474,7 +3474,7 @@ def test_rotation_between_parallel_and_opposite(a, b):
 
 
 def test_sweep_ruled_between_rails_and_middle(doc):
-    from gensurf.features import make_sweep_line
+    from freecad.GenSurf.features import make_sweep_line
     g1 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="SlG1")
     g2 = _line_edge(doc, (0, 0, 5), (10, 0, 5), name="SlG2")
     sw = make_sweep_line(doc)
@@ -3499,7 +3499,7 @@ def test_sweep_ruled_between_rails_and_middle(doc):
 
 
 def test_sweep_ruled_between_rails_starts_without_overhang(doc):
-    from gensurf.features import make_sweep_line
+    from freecad.GenSurf.features import make_sweep_line
     g1 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="SlG5")
     g2 = _line_edge(doc, (0, 0, 5), (10, 0, 5), name="SlG6")
     sw = make_sweep_line(doc)
@@ -3511,7 +3511,7 @@ def test_sweep_ruled_between_rails_starts_without_overhang(doc):
 
 
 def test_sweep_ruled_length_follows_the_chosen_mode(doc):
-    from gensurf.features import make_sweep_line
+    from freecad.GenSurf.features import make_sweep_line
     sw = make_sweep_line(doc)
 
     def choose(mode):
@@ -3528,7 +3528,7 @@ def test_sweep_ruled_length_follows_the_chosen_mode(doc):
 
 
 def test_sweep_ruled_reference_surface_angle(doc):
-    from gensurf.features import make_sweep_line
+    from freecad.GenSurf.features import make_sweep_line
     support = _support_face(doc)  # z=0 plane
     g1 = _line_edge(doc, (0, 5, 0), (10, 5, 0), name="SlG3")
     sw = make_sweep_line(doc)
@@ -3549,7 +3549,7 @@ def test_sweep_ruled_reference_surface_angle(doc):
 
 
 def test_sweep_ruled_draft_direction(doc):
-    from gensurf.features import make_sweep_line
+    from freecad.GenSurf.features import make_sweep_line
     g1 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="SlG4")
     sw = make_sweep_line(doc)
     sw.Mode = "Draft from direction"
@@ -3564,7 +3564,7 @@ def test_sweep_ruled_draft_direction(doc):
 
 
 def test_sweep_arc_center_radius(doc):
-    from gensurf.features import make_sweep_circle
+    from freecad.GenSurf.features import make_sweep_circle
     center = _line_edge(doc, (0, 0, 0), (30, 0, 0), name="ScC")
     sw = make_sweep_circle(doc)
     sw.Mode = "Center rail + radius"
@@ -3576,7 +3576,7 @@ def test_sweep_arc_center_radius(doc):
 
 
 def test_sweep_arc_three_rails(doc):
-    from gensurf.features import make_sweep_circle
+    from freecad.GenSurf.features import make_sweep_circle
     # circle in the yz-plane through (y,z) = (0,0), (5,5), (10,0)
     g1 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="ScG1")
     g2 = _line_edge(doc, (0, 5, 5), (10, 5, 5), name="ScG2")
@@ -3592,7 +3592,7 @@ def test_sweep_arc_three_rails(doc):
 
 
 def test_sweep_arc_two_rails_radius(doc):
-    from gensurf.features import make_sweep_circle
+    from freecad.GenSurf.features import make_sweep_circle
     g1 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="ScH1")
     g2 = _line_edge(doc, (0, 6, 0), (10, 6, 0), name="ScH2")
     sw = make_sweep_circle(doc)
@@ -3609,7 +3609,7 @@ def test_sweep_arc_two_rails_radius(doc):
 
 
 def test_sweep_arc_center_two_angles(doc):
-    from gensurf.features import make_sweep_circle
+    from freecad.GenSurf.features import make_sweep_circle
     center = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="ScK1")
     ref = _line_edge(doc, (0, 4, 0), (10, 4, 0), name="ScK2")
     sw = make_sweep_circle(doc)
@@ -3627,7 +3627,7 @@ def test_sweep_arc_center_two_angles(doc):
 
 
 def test_sweep_conic_two_rails(doc):
-    from gensurf.features import make_sweep_conic
+    from freecad.GenSurf.features import make_sweep_conic
     # rails at (y,z)=(0,0) and (10,0); vertical tangency planes at both
     g1 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="CoG1")
     g2 = _line_edge(doc, (0, 10, 0), (10, 10, 0), name="CoG2")
@@ -3657,7 +3657,7 @@ def test_sweep_conic_two_rails(doc):
 
 
 def test_sweep_conic_five_rails(doc):
-    from gensurf.features import make_sweep_conic
+    from freecad.GenSurf.features import make_sweep_conic
     ys = [0.0, 2.5, 5.0, 7.5, 10.0]
     zs = [0.0, 1.8, 2.4, 1.8, 0.0]
     rails = []
@@ -3690,7 +3690,7 @@ def _box_face_objs(doc, count=6):
 
 
 def test_make_solid_closed_set(doc):
-    from gensurf.features import make_make_solid
+    from freecad.GenSurf.features import make_make_solid
     objs = _box_face_objs(doc)
     cs = make_make_solid(doc)
     cs.Elements = [(o, "") for o in objs]
@@ -3700,7 +3700,7 @@ def test_make_solid_closed_set(doc):
 
 
 def test_make_solid_caps_planar_hole(doc):
-    from gensurf.features import make_make_solid
+    from freecad.GenSurf.features import make_make_solid
     objs = _box_face_objs(doc, count=5)  # one face missing
     cs = make_make_solid(doc)
     cs.Elements = [(o, "") for o in objs]
@@ -3713,7 +3713,7 @@ def test_make_solid_caps_planar_hole(doc):
 
 
 def test_make_solid_open_nonplanar_errors(doc):
-    from gensurf.features import make_make_solid
+    from freecad.GenSurf.features import make_make_solid
     cyl = doc.addObject("Part::Feature", "CSCyl")
     # lateral face of a cylinder cut obliquely: non-planar opening? use
     # a simple lateral face — its openings are planar circles, so use
@@ -3757,7 +3757,7 @@ def _blend_edge_at(shape, corner):
 
 
 def test_blend_borders_align_vs_natural(doc):
-    from gensurf.features import make_blend_surface
+    from freecad.GenSurf.features import make_blend_surface
     s1 = _slanted_support(doc, 0, -10, "BAs1")    # blend edge at y=0
     s2 = _slanted_support(doc, 20, 30, "BAs2")    # blend edge at y=20
 
@@ -3796,7 +3796,7 @@ def test_blend_borders_align_vs_natural(doc):
 
 
 def test_extrude_negative_limit2(doc):
-    from gensurf.features import make_extruded_surface
+    from freecad.GenSurf.features import make_extruded_surface
     ln = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="NL")
     ex = make_extruded_surface(doc)
     ex.Profile = (ln, "")
@@ -3811,7 +3811,7 @@ def test_extrude_negative_limit2(doc):
 
 
 def test_trim_surface_by_curve_keeps_curve(doc):
-    from gensurf.features import make_trim
+    from freecad.GenSurf.features import make_trim
     support = _support_face(doc)                      # 20x20 at z=0
     cut = _line_edge(doc, (10, -5, 0), (10, 25, 0), name="TCut")
     tr = make_trim(doc)
@@ -3827,7 +3827,7 @@ def test_trim_surface_by_curve_keeps_curve(doc):
 
 
 def test_extend_negative_length_shrinks(doc):
-    from gensurf.features import make_extend
+    from freecad.GenSurf.features import make_extend
     ln = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="ShrL")
     ex = make_extend(doc)
     ex.Boundary = (ln, ["Vertex2"])   # the (10,0,0) end
@@ -3839,7 +3839,7 @@ def test_extend_negative_length_shrinks(doc):
 
 
 def test_point_center_rejects_line(doc):
-    from gensurf.features import make_point
+    from freecad.GenSurf.features import make_point
     ln = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="PCL")
     pt = make_point(doc)
     pt.PointType = "Center"
@@ -3849,7 +3849,7 @@ def test_point_center_rejects_line(doc):
 
 
 def test_symmetry_rejects_circle_reference(doc):
-    from gensurf.features import make_symmetry
+    from freecad.GenSurf.features import make_symmetry
     src = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="SyRs")
     circ = doc.addObject("Part::Feature", "SyRc")
     circ.Shape = Part.Circle(
@@ -3862,7 +3862,7 @@ def test_symmetry_rejects_circle_reference(doc):
 
 
 def test_spline_rejects_coincident_points(doc):
-    from gensurf.features import make_spline
+    from freecad.GenSurf.features import make_spline
     objs = []
     for i, p in enumerate([(0, 0, 0), (5, 0, 0), (5, 0, 0)]):
         o = doc.addObject("Part::Feature", f"SDup{i}")
@@ -3875,7 +3875,7 @@ def test_spline_rejects_coincident_points(doc):
 
 
 def test_offset_curve_3d_reversed_edge_wire(doc):
-    from gensurf.features import make_offset_curve_3d
+    from freecad.GenSurf.features import make_offset_curve_3d
     # two collinear edges, the second built REVERSED (curve runs
     # backwards relative to travel) — offset must stay on one side
     e1 = Part.makeLine(App.Vector(0, 0, 0), App.Vector(5, 0, 0))
@@ -3896,7 +3896,7 @@ def test_offset_curve_3d_reversed_edge_wire(doc):
 
 
 def test_heal_sews_and_simplifies(doc):
-    from gensurf.features import make_heal
+    from freecad.GenSurf.features import make_heal
     # two coplanar faces sharing an edge exactly
     fa = doc.addObject("Part::Feature", "HeA")
     fa.Shape = Part.makeLine(
@@ -3919,7 +3919,7 @@ def test_heal_sews_and_simplifies(doc):
 
 
 def test_split_fuzzy_tolerance(doc):
-    from gensurf.features import make_split
+    from freecad.GenSurf.features import make_split
     support = _support_face(doc)
     # cutter that misses full traversal by a hair without fuzzy
     cutter = doc.addObject("Part::Feature", "FzC")
@@ -3938,7 +3938,7 @@ def test_split_fuzzy_tolerance(doc):
 
 
 def test_curvature_comb_on_arc(doc):
-    from gensurf.features import make_curvature_comb
+    from freecad.GenSurf.features import make_curvature_comb
     arc_obj = doc.addObject("Part::Feature", "CmbA")
     arc_obj.Shape = Part.ArcOfCircle(
         Part.Circle(App.Vector(0, 0, 0), App.Vector(0, 0, 1), 10),
@@ -3957,7 +3957,7 @@ def test_curvature_comb_on_arc(doc):
 
 
 def test_curvature_comb_rejects_straight_line(doc):
-    from gensurf.features import make_curvature_comb
+    from freecad.GenSurf.features import make_curvature_comb
     ln = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="CmbL")
     cb = make_curvature_comb(doc)
     cb.Curve = (ln, "")

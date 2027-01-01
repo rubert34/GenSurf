@@ -43,7 +43,7 @@ def _hull(doc, fracs=(0.1234, 0.4321, 0.6543, 0.9071)):
 
 
 def _loft(doc, sections, rails, version=None):
-    from gensurf.features import make_loft
+    from freecad.GenSurf.features import make_loft
     loft = make_loft(doc)
     loft.Sections = [(s, "") for s in sections]
     loft.Rails = [(r, "") for r in rails]
@@ -61,7 +61,7 @@ def _off(shape, obj, lo=0.0, hi=1.0, n=40):
 
 
 def _error(doc, loft):
-    from gensurf.features.base import GenSurfError
+    from freecad.GenSurf.features.base import GenSurfError
     with pytest.raises(GenSurfError) as err:
         loft.Proxy.execute(loft)
     return err.value
@@ -133,7 +133,7 @@ def test_messages_name_the_rail_and_the_section(doc):
 def test_lofts_that_built_before_keep_the_sampled_rail(doc):
     """Rails met at their ends always worked; before version 4 they are
     still sampled, so those Lofts keep their exact geometry."""
-    from gensurf.features import loft_rails
+    from freecad.GenSurf.features import loft_rails
     keel = _keel(doc)
     ends = [_frame(doc, keel, f, f"End{f}").Shape.Wires or
             [Part.Wire([doc.getObject(f"End{i}").Shape.Edges[0]])]
@@ -148,7 +148,7 @@ def test_lofts_that_built_before_keep_the_sampled_rail(doc):
 
 def test_contact_search_without_curve_distance(doc):
     """The fallback finds a contact to well within the tolerance."""
-    from gensurf.features import loft_rails
+    from freecad.GenSurf.features import loft_rails
     keel, frames = _hull(doc)
     rail = loft_rails.CurveRail(Part.Wire([keel.Shape.Edges[0]]))
     for frame, want in zip(frames, (0.1234, 0.4321, 0.6543, 0.9071)):
@@ -169,7 +169,7 @@ def test_corner_in_a_rail_is_reported(doc):
 
 
 def test_skin_allows_rows_that_shrink_to_a_point():
-    from gensurf.features import skinning
+    from freecad.GenSurf.features import skinning
     rows = [[V(math.cos(a) * r, math.sin(a) * r, 10 - r)
              for a in (0, 0.4, 0.8, 1.2, 1.5)] for r in (10, 7, 3, 0)]
     surface, along = skinning.skin(rows)
@@ -208,7 +208,7 @@ def test_loft_keeps_only_the_control_points_it_needs(doc):
 
 
 def test_lighten_drops_what_carries_no_shape():
-    from gensurf.features import skinning
+    from freecad.GenSurf.features import skinning
     rows = [[V(x * 10, y * 10, 0.01 * (x * 10) ** 2) for x in range(12)]
             for y in range(12)]
     dense, _along = skinning.skin(rows)
@@ -219,7 +219,7 @@ def test_lighten_drops_what_carries_no_shape():
 
 
 def test_lighten_leaves_exact_arcs_alone():
-    from gensurf.features import skinning
+    from freecad.GenSurf.features import skinning
     arc = Part.ArcOfCircle(Part.Circle(V(), V(0, 0, 1), 10), 0, 1).toNurbs()
     arcs = []
     for z in range(4):

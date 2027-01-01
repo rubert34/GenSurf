@@ -39,7 +39,7 @@ def _keys(obj):
 
 @pytest.mark.parametrize("ratio", [0.0, 0.123, 0.5, 0.777, 1.0])
 def test_point_lies_on_its_curve(doc, ratio):
-    from gensurf.features import make_point
+    from freecad.GenSurf.features import make_point
     circle = _obj(doc, Part.makeCircle(100))
     point = make_point(doc)
     point.PointType = "On curve"
@@ -55,7 +55,7 @@ def test_point_lies_on_its_curve(doc, ratio):
 
 @pytest.mark.parametrize("ahead", list(itertools.product((1, 0), repeat=3)))
 def test_point_upgrade_keeps_the_end_it_measures_from(doc, ahead):
-    from gensurf.features import make_point
+    from freecad.GenSurf.features import make_point
     ends = [V(0, 0, 0), V(30, 0, 0), V(30, 20, 0), V(80, 20, 0)]
     wire = _obj(doc, Part.Wire([
         Part.makeLine(*((a, b) if fwd else (b, a)))
@@ -75,7 +75,7 @@ def test_point_upgrade_keeps_the_end_it_measures_from(doc, ahead):
 def test_loft_rail_accepts_a_section_drawn_from_a_point_on_it(doc):
     """A Point on a curve used to be up to a few hundredths of a
     millimetre off it: too far for the Loft."""
-    from gensurf.features import make_loft, make_point
+    from freecad.GenSurf.features import make_loft, make_point
     rail = _obj(doc, _arc())
     frames = []
     for ratio in (0.13, 0.61, 0.97):
@@ -96,7 +96,7 @@ def test_loft_rail_accepts_a_section_drawn_from_a_point_on_it(doc):
 
 
 def test_line_is_tangent_to_the_edge_its_point_lies_on(doc):
-    from gensurf.features import make_line
+    from freecad.GenSurf.features import make_line
     corner = _obj(doc, Part.makePolygon(
         [V(0, 0, 0), V(10, 0, 0), V(10, 10, 0)]))
     at = _obj(doc, Part.Vertex(V(10, 5, 0)))
@@ -120,7 +120,7 @@ def test_line_is_tangent_to_the_edge_its_point_lies_on(doc):
 
 
 def _ruled(doc, rails):
-    from gensurf.features import make_sweep_line
+    from freecad.GenSurf.features import make_sweep_line
     sweep = make_sweep_line(doc)
     sweep.Mode = "Between rails"
     sweep.Length1 = 20  # in version 1, only the overhang shows the crossing
@@ -128,7 +128,7 @@ def _ruled(doc, rails):
 
 
 def _arc_radius(doc, rails):
-    from gensurf.features import make_sweep_circle
+    from freecad.GenSurf.features import make_sweep_circle
     sweep = make_sweep_circle(doc)
     sweep.Mode = "2 rails + radius"
     sweep.Radius = 60
@@ -136,21 +136,21 @@ def _arc_radius(doc, rails):
 
 
 def _arc_three(doc, rails):
-    from gensurf.features import make_sweep_circle
+    from freecad.GenSurf.features import make_sweep_circle
     sweep = make_sweep_circle(doc)
     sweep.Mode = "Through 3 rails"
     return sweep, 3
 
 
 def _conic_five(doc, rails):
-    from gensurf.features import make_sweep_conic
+    from freecad.GenSurf.features import make_sweep_conic
     sweep = make_sweep_conic(doc)
     sweep.Mode = "Through 5 rails"
     return sweep, 5
 
 
 def _curve_two(doc, rails):
-    from gensurf.features import make_sweep_explicit
+    from freecad.GenSurf.features import make_sweep_explicit
     sweep = make_sweep_explicit(doc)
     sweep.Mode = "2 rails"
     sweep.Profile = (_obj(doc, Part.makeLine(
@@ -182,7 +182,7 @@ def test_sweep_rails_may_be_drawn_in_opposite_directions(doc, make):
 
 
 def test_ruled_sweep_between_rails_that_meet(doc):
-    from gensurf.features import make_sweep_line
+    from freecad.GenSurf.features import make_sweep_line
     a = _obj(doc, Part.makeLine(V(0, 0, 0), V(100, 0, 0)))
     b = _obj(doc, Part.makeLine(V(0, 40, 0), V(100, 0, 0)))
     sweep = make_sweep_line(doc)
@@ -197,8 +197,8 @@ def test_ruled_sweep_between_rails_that_meet(doc):
 def test_sweep_spine_must_lie_on_the_surface_all_along(doc):
     """A spine that only crosses the surface passed the check, which
     looked at the nearest point."""
-    from gensurf.features import make_sweep_explicit
-    from gensurf.features.base import GenSurfError
+    from freecad.GenSurf.features import make_sweep_explicit
+    from freecad.GenSurf.features.base import GenSurfError
     plate = _obj(doc, Part.makePlane(100, 100))
     sweep = make_sweep_explicit(doc)
     sweep.Mode = "1 rail"
@@ -223,7 +223,7 @@ _CORNERS = ("AlignStart1", "AlignEnd1", "AlignStart2", "AlignEnd2")
 def test_blend_is_tangent_up_to_its_corners(doc, aligned):
     """The side edges turned back into the support where its face uses
     the border edge backwards."""
-    from gensurf.features import make_blend_surface
+    from freecad.GenSurf.features import make_blend_surface
 
     def shell(r, z):
         obj = _obj(doc, Part.makeCylinder(
@@ -314,7 +314,7 @@ def test_each_corner_of_a_blend_is_aligned_by_itself(on, tmp_path):
 
 
 def test_blend_between_curves_that_meet(doc):
-    from gensurf.features import make_blend_surface
+    from freecad.GenSurf.features import make_blend_surface
     a = _obj(doc, Part.Arc(V(0, 0, 0), V(50, 10, 0), V(100, 0, 0)).toShape())
     b = _obj(doc, Part.Arc(V(0, 40, 0), V(50, 45, 9), V(100, 0, 0)).toShape())
     blend = make_blend_surface(doc)
@@ -329,7 +329,7 @@ def test_blend_between_curves_that_meet(doc):
 
 
 def test_stray_tiny_line_is_not_a_curve(doc):
-    from gensurf.features.base import curve_wires
+    from freecad.GenSurf.features.base import curve_wires
     line = Part.makeLine(V(0, 0, 0), V(50, 0, 0))
     dust = Part.makeLine(V(9, 9, 0), V(9, 9 + 2e-7, 0))
     assert len(curve_wires(Part.makeCompound([dust, line]))) == 1

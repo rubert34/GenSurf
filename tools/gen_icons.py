@@ -14,7 +14,7 @@ import math, os
 # writes straight into the addon's icon folder (the generator is the source
 # of truth for every icon it lists; CurvatureComb and Heal are hand-drawn)
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                   "resources", "icons")
+                   "freecad", "GenSurf", "resources", "icons")
 os.makedirs(OUT, exist_ok=True)
 
 # ---------------------------------------------------------------- palette

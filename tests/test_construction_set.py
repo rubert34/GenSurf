@@ -1,4 +1,4 @@
-from gensurf.containers import (
+from freecad.GenSurf.containers import (
     make_construction_set, get_active_set, set_active_set,
     insert_into_active_set,
 )
@@ -52,7 +52,7 @@ def test_active_set_survives_save_load(doc, tmp_path):
 
 
 def _point(doc):
-    from gensurf.features import make_point
+    from freecad.GenSurf.features import make_point
     return make_point(doc)
 
 
@@ -61,7 +61,7 @@ def _top_level(obj):
 
 
 def test_first_feature_creates_a_set(doc):
-    from gensurf.containers import has_gensurf_features
+    from freecad.GenSurf.containers import has_gensurf_features
     assert not has_gensurf_features(doc)
     pt = _point(doc)
     active = get_active_set(doc)
@@ -70,7 +70,7 @@ def test_first_feature_creates_a_set(doc):
 
 
 def test_set_inactive_sends_new_features_to_the_top_level(doc):
-    from gensurf.containers import set_inactive
+    from freecad.GenSurf.containers import set_inactive
     first = _point(doc)
     active = get_active_set(doc)
     set_inactive(active)
@@ -98,7 +98,7 @@ def test_deleting_every_set_never_brings_one_back(doc, tmp_path):
     App.closeDocument(doc.Name)
     reopened = App.openDocument(path)
     try:
-        from gensurf.features import make_point
+        from freecad.GenSurf.features import make_point
         later = make_point(reopened)
         assert get_active_set(reopened) is None and _top_level(later)
     finally:
@@ -108,8 +108,8 @@ def test_deleting_every_set_never_brings_one_back(doc, tmp_path):
 def test_any_gensurf_feature_means_gensurf_is_in_use(doc):
     """A file that already holds GenSurf features (e.g. at the top level)
     never gets a set created behind the user's back."""
-    from gensurf.features import make_feature
-    from gensurf.features.point import Point
+    from freecad.GenSurf.features import make_feature
+    from freecad.GenSurf.features.point import Point
     make_feature(doc, Point, "Existing", into_active=False)
     pt = _point(doc)
     assert get_active_set(doc) is None and _top_level(pt)
@@ -130,7 +130,7 @@ def test_sets_alone_do_not_count_as_features(doc):
     """Only features count: with sets but no GenSurf feature and no active
     set, the first feature gets a new set; with an active set it simply
     goes into that set."""
-    from gensurf.containers import set_inactive
+    from freecad.GenSurf.containers import set_inactive
     spare = make_construction_set(doc, "Spare")
     first = _point(doc)
     assert first in spare.Group  # the active set receives it
