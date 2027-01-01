@@ -2,7 +2,9 @@
 
 SketchCapture: while the GenSurf workbench is active, a newly created
 sketch is adopted into the active construction set, like every other
-new feature.
+new feature. Only new ones: FreeCAD announces the sketches of a file that
+is opened, pasted or imported, and those that undo brings back, in the
+same way, and they stay where they are.
 
 The adoption is deferred one event-loop turn so other workbenches (e.g.
 PartDesign, whose sketches belong to a Body) finish claiming their object
@@ -54,6 +56,9 @@ class SketchCapture:
             wb = Gui.activeWorkbench()
             if wb is None or wb.name() != "GenerativeSurfacesWorkbench":
                 return
+            doc = obj.Document
+            if doc.Restoring or doc.Importing or doc.Transacting:
+                return
         except Exception:
             return
         from PySide import QtCore
@@ -76,7 +81,12 @@ class SketchCapture:
         active = get_active_set(doc)
         if active is None:
             return  # no set in this document — don't surprise the user
+        own_step = not doc.HasPendingTransaction
+        if own_step:
+            doc.openTransaction(f"Add {obj.Label} to {active.Label}")
         active.addObject(obj)
+        if own_step:
+            doc.commitTransaction()
         App.Console.PrintMessage(
             f"[GenSurf] {obj.Label} added to {active.Label}\n")
 

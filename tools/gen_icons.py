@@ -417,14 +417,6 @@ ICONS["SetActive"] = (
     'stroke-linecap="round" stroke-linejoin="round"/>'
 )
 
-ICONS["DevReload"] = (
-    f'<path d="M53 36 A 22 22 0 1 1 46 17" fill="none" stroke="{GRN_S}" '
-    f'stroke-width="10" stroke-linecap="round"/>' +
-    f'<path d="M53 36 A 22 22 0 1 1 46 17" fill="none" stroke="url(#gnV)" '
-    f'stroke-width="7" stroke-linecap="round"/>' +
-    arrowhead((51, 13), -18, hw=17, hl=14)
-)
-
 ICONS["Workbench"] = (
     surf("M2 46 Q 16 8 32 20 Q 48 32 62 12 L 62 34 Q 48 54 32 42 Q 16 30 2 62 Z") +
     f'<path d="M2 46 Q 16 8 32 20 Q 48 32 62 12" fill="none" stroke="{HILITE}" stroke-width="2.6"/>' +

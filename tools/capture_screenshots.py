@@ -165,7 +165,9 @@ class Shots:
         from pivy import coin
         from gensurf.ui.blend_panel import BlendTaskPanel
         _show_task_dock(True)
+        self.doc.openTransaction("Edit")
         self.panel = BlendTaskPanel(self.doc.getObject("Blend"))
+        self.panel.start()
         Gui.Control.showDialog(self.panel)
         # move the model out from under the panel
         camera = Gui.ActiveDocument.ActiveView.getCameraNode()

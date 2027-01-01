@@ -5,11 +5,14 @@ panel instead of FreeCAD's default Transform dragger).
 """
 
 import os
+from contextlib import nullcontext
+from importlib import import_module
 
 import FreeCAD as App
 import FreeCADGui as Gui
 
 import gensurf
+from gensurf.ui.undo import undo_step
 
 ICON_DIR = os.path.join(gensurf.ADDON_DIR, "resources", "icons")
 
@@ -55,8 +58,7 @@ class GSViewProvider:
     def setupContextMenu(self, vobj, menu):
         obj = vobj.Object
         proxy = getattr(obj, "Proxy", None)
-        current = getattr(proxy, "ALGO_VERSION", 1)
-        if getattr(obj, "GenSurfAlgo", current) < current:
+        if proxy is not None and proxy.can_upgrade(obj):
             action = menu.addAction("Upgrade to current algorithm")
             action.triggered.connect(lambda: upgrade_algorithm(obj))
 
@@ -121,31 +123,41 @@ def toggle_active_set(obj):
     """Set Active / Set Inactive: make a construction set the active one,
     or switch it off if it already is (one undoable step)."""
     from gensurf.containers import set_active_set, set_inactive
-    doc = obj.Document
-    doc.openTransaction("Set active construction set")
-    if obj.ActiveSet:
-        set_inactive(obj)
-        message = (f"{obj.Label} is inactive: new features go to the top "
-                   "level of the document")
-    else:
-        set_active_set(obj)
-        message = f"{obj.Label} is now the active set: new features go into it"
-    doc.commitTransaction()
+    with undo_step(obj.Document, "Set active construction set"):
+        if obj.ActiveSet:
+            set_inactive(obj)
+            message = (f"{obj.Label} is inactive: new features go to the "
+                       "top level of the document")
+        else:
+            set_active_set(obj)
+            message = (f"{obj.Label} is now the active set: new features go "
+                       "into it")
     App.Console.PrintMessage(f"[GenSurf] {message}\n")
 
 
 def upgrade_algorithm(obj):
     """Move a feature built with an older algorithm to the current one
     (one undoable step; the geometry may change)."""
-    doc = obj.Document
-    doc.openTransaction(f"Upgrade {obj.Label} to current algorithm")
-    if obj.Proxy.upgrade_algorithm(obj):
-        doc.recompute()
-    doc.commitTransaction()
+    with undo_step(obj.Document,
+                   f"Upgrade {obj.Label} to current algorithm"):
+        if obj.Proxy.upgrade_algorithm(obj):
+            obj.Document.recompute()
+
+
+#: CUSTOM_PANEL of a feature class -> (module, class)
+_PANELS = {
+    None: ("task_panels", "FeatureTaskPanel"),
+    "blend": ("blend_panel", "BlendTaskPanel"),
+    "developable": ("developable_panel", "DevelopableTaskPanel"),
+    "loft": ("loft_panel", "LoftTaskPanel"),
+    "spline": ("spline_panel", "SplineTaskPanel"),
+    "extract": ("extract_panel", "ExtractTaskPanel"),
+}
 
 
 def open_feature_dialog(obj, created=False):
-    """Show the task panel for a GS feature (if it declares input slots)."""
+    """Show the task panel of a GenSurf feature. Its whole session is one
+    undo step; for a new feature the caller has opened it."""
     if Gui.Control.activeDialog():
         App.Console.PrintWarning(
             "[GenSurf] close the active task dialog first\n")
@@ -154,29 +166,18 @@ def open_feature_dialog(obj, created=False):
         if obj.Source is None:
             return
         obj = obj.Source  # edited in the panel of its surface
-    custom = getattr(obj.Proxy, "CUSTOM_PANEL", None)
-    if custom == "blend":
-        from gensurf.ui.blend_panel import BlendTaskPanel
-        Gui.Control.showDialog(BlendTaskPanel(obj, created=created))
-        return
-    if custom == "developable":
-        from gensurf.ui.developable_panel import DevelopableTaskPanel
-        Gui.Control.showDialog(DevelopableTaskPanel(obj, created=created))
-        return
-    if custom == "loft":
-        from gensurf.ui.loft_panel import LoftTaskPanel
-        Gui.Control.showDialog(LoftTaskPanel(obj, created=created))
-        return
-    if custom == "spline":
-        from gensurf.ui.spline_panel import SplineTaskPanel
-        Gui.Control.showDialog(SplineTaskPanel(obj, created=created))
-        return
-    if custom == "extract":
-        from gensurf.ui.extract_panel import ExtractTaskPanel
-        Gui.Control.showDialog(ExtractTaskPanel(obj, created=created))
-        return
-    from gensurf.ui.task_panels import FeatureTaskPanel
-    Gui.Control.showDialog(FeatureTaskPanel(obj, created=created))
+    module, name = _PANELS[getattr(obj.Proxy, "CUSTOM_PANEL", None)]
+    panel_class = getattr(import_module(f"gensurf.ui.{module}"), name)
+    step = nullcontext() if created else undo_step(
+        obj.Document, f"Edit {obj.Label}", stays_open=True)
+    with step:
+        panel = panel_class(obj, created=created)
+        try:
+            panel.start()
+            Gui.Control.showDialog(panel)
+        except BaseException:
+            panel._cleanup()
+            raise
 
 
 def ensure_view_providers(doc):

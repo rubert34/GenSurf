@@ -9,7 +9,7 @@ import pytest
 
 QtWidgets = pytest.importorskip("PySide.QtWidgets")
 
-from gensurf.ui.qt_compat import enum_value, is_apply, standard_buttons  # noqa: E402,E501
+from gensurf.ui.qt_compat import is_apply, standard_buttons  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -19,13 +19,13 @@ def test_standard_buttons_is_a_plain_int():
     value = standard_buttons()
     assert type(value) is int
     for button in (box.Ok, box.Apply, box.Cancel):
-        assert value & enum_value(button)
+        assert value & button.value
 
 
 def test_is_apply_accepts_ints_and_enums():
     box = QtWidgets.QDialogButtonBox
-    assert is_apply(box.Apply) and is_apply(enum_value(box.Apply))
-    assert not is_apply(enum_value(box.Ok))
+    assert is_apply(box.Apply) and is_apply(box.Apply.value)
+    assert not is_apply(box.Ok.value)
 
 
 def test_ui_code_never_casts_qt_enums_with_int():

@@ -16,12 +16,15 @@ from PySide import QtWidgets
 from gensurf.features.developable import WARN
 from gensurf.features.flat_shape import flat_shape_of, make_flat_shape
 from gensurf.ui.overlay import BLUE, RED, Overlay, Recomputed
+from gensurf.ui.picking import place_of
 from gensurf.ui.task_panels import FeatureTaskPanel, issues_text
 
 _LINES = 30  # drawn on the surface, about
 
 
 class DevelopableTaskPanel(FeatureTaskPanel):
+    lines = watch = None
+
     def __init__(self, obj, created=False):
         super().__init__(obj, created)
         layout = self.form.layout()
@@ -45,6 +48,9 @@ class DevelopableTaskPanel(FeatureTaskPanel):
         self.flat.setChecked(flat_shape_of(obj) is not None)
         self.flat.toggled.connect(self._toggle_flat)
 
+    def start(self):
+        super().start()
+        obj = self.obj
         self.lines = Overlay(obj.Document)
         self.watch = Recomputed(obj.Document, self.refresh)
         if self.obj.Proxy._panel is None and not obj.Shape.isNull():
@@ -81,8 +87,7 @@ class DevelopableTaskPanel(FeatureTaskPanel):
     def _rulings(self, panel):
         if panel is None:
             return []
-        place = self.obj.getGlobalPlacement() if hasattr(
-            self.obj, "getGlobalPlacement") else self.obj.Placement
+        place = place_of(self.obj)
         limit = math.radians(WARN)
         total = sum(float(part.s[-1] - part.s[0]) for part in panel.stretches)
         # the surface is shown as flat facets, which would hide a line that
@@ -112,5 +117,6 @@ class DevelopableTaskPanel(FeatureTaskPanel):
 
     def _cleanup(self):
         super()._cleanup()
-        self.watch.remove()
-        self.lines.remove()
+        for helper in (self.watch, self.lines):
+            if helper is not None:
+                helper.remove()

@@ -13,19 +13,16 @@ import FreeCADGui as Gui
 from PySide import QtWidgets
 
 from gensurf.features.extract import PROPAGATION
-from gensurf.ui.task_panels import (build_params_box, error_text,
-                                    is_apply, standard_buttons)
+from gensurf.features.picks import shape_of
+from gensurf.ui.numbers import number_field
+from gensurf.ui.picking import from_observer, label_of
+from gensurf.ui.task_panels import Panel, build_params_box, error_text
 
-def _pick_label(linked, sub):
-    return f"{linked.Label}.{sub}" if sub else linked.Label
 
-
-class ExtractTaskPanel:
+class ExtractTaskPanel(Panel):
     def __init__(self, obj, created=False):
         self.obj = obj
         self.created = created
-        if not created:  # dialog session = one transaction (see task_panels)
-            obj.Document.openTransaction(f"Edit {obj.Label}")
         self.adding = False
 
         self.form = QtWidgets.QWidget()
@@ -71,8 +68,6 @@ class ExtractTaskPanel:
         layout.addWidget(self.hint)
         layout.addStretch()
 
-        Gui.Selection.clearSelection()
-        Gui.Selection.addObserver(self)
         self.refresh()
         self._arm()
 
@@ -140,7 +135,7 @@ class ExtractTaskPanel:
         self.table.setRowCount(len(rows))
         for r, (linked, sub) in enumerate(rows):
             self.table.setItem(r, 0, QtWidgets.QTableWidgetItem(
-                _pick_label(linked, sub)))
+                label_of(linked, sub)))
             combo = QtWidgets.QComboBox()
             combo.addItems(list(PROPAGATION))
             combo.setCurrentIndex(props[r] if r < len(props) else 0)
@@ -148,14 +143,12 @@ class ExtractTaskPanel:
                 lambda v, row=r: self._set_row_int(
                     "Propagations", row, int(v), 0))
             self.table.setCellWidget(r, 1, combo)
-            spin = QtWidgets.QDoubleSpinBox()
-            spin.setSuffix(" °")
-            spin.setDecimals(2)
-            spin.setRange(0.01, 90.0)
-            spin.setValue(thrs[r] if r < len(thrs) and thrs[r] > 0
-                          else 0.5)
-            spin.valueChanged.connect(
-                lambda v, row=r: self._set_row_float(row, float(v)))
+            spin = number_field(
+                App.Units.Quantity(
+                    thrs[r] if r < len(thrs) and thrs[r] > 0 else 0.5,
+                    App.Units.Angle),
+                lambda v, row=r: self._set_row_float(row, v),
+                lowest=0.01, highest=90.0, step=0.5)
             self.table.setCellWidget(r, 2, spin)
 
     def _set_row_float(self, row, value):
@@ -171,11 +164,11 @@ class ExtractTaskPanel:
     def addSelection(self, doc_name, obj_name, sub, _pos):
         if not self.adding or not sub:
             return
-        picked = App.getDocument(doc_name).getObject(obj_name)
+        picked, sub = from_observer(doc_name, obj_name, sub)
         if picked is None or picked is self.obj:
             return
         try:
-            shape = picked.Shape.getElement(sub)
+            shape = shape_of(picked, sub)
         except Exception:
             return
         if shape.ShapeType not in ("Face", "Edge"):
@@ -188,30 +181,3 @@ class ExtractTaskPanel:
         self._write_rows(rows)
         self._recompute()
         self.refresh()
-
-    # -- dialog lifecycle --------------------------------------------------
-
-    def getStandardButtons(self):
-        return standard_buttons()
-
-    def clicked(self, button):
-        if is_apply(button):
-            self._recompute()
-
-    def _cleanup(self):
-        Gui.Selection.removeObserver(self)
-
-    def accept(self):
-        self._cleanup()
-        self._recompute()
-        self.obj.Document.commitTransaction()
-        Gui.Control.closeDialog()
-        return True
-
-    def reject(self):
-        self._cleanup()
-        doc = self.obj.Document
-        doc.abortTransaction()  # removes created / reverts edited
-        doc.recompute()
-        Gui.Control.closeDialog()
-        return True

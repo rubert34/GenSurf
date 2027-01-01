@@ -19,6 +19,26 @@ current names of the operators.
   by how much.
 
 ### Fixed
+- Tools read what you pick where you see it. A curve or face inside a
+  container (Part, Body) that had been moved was read at the place it had
+  before the move, and so was one picked through a link to a container. A
+  feature now also follows when such a container is moved later. Scale,
+  Symmetry and Extract of a single face put their result in the wrong
+  place when the source itself had been moved. Features in existing files
+  stay as they are, with a warning where this matters, until you
+  right-click them and choose "Upgrade to current algorithm".
+- Fill with Curvature: the patch could leave an edge bending the opposite
+  way from its neighbour. It now matches the neighbour's curvature, or comes
+  much closer. Patches in existing files stay until you upgrade them.
+- Fill says so when it does not reach what was asked: an angle of more than
+  0.5° where Tangent was chosen, or a curvature that differs by more than
+  10 % where Curvature was.
+- Opening a file could move its sketches into the active construction set,
+  and so could pasting, importing or undoing. Only a sketch that you create
+  now joins the set, as an undoable step.
+- Spine through a container's origin plane ended up far away.
+- An error while a tool started could leave a half-made object and an open
+  undo step behind.
 - Developable Surface: where a rail ends on the other one, the panel now
   stops there. It used to carry on along the rest of the longer rail, which
   left a useless sliver (a spike in the flat shape) or an error. Surfaces
@@ -26,9 +46,15 @@ current names of the operators.
   "Upgrade to current algorithm".
 
 ### Changed
+- Number fields in the panels are FreeCAD's own: they take other units
+  ("1 in"), sums and formulas, and keep all the decimals you type. The
+  feature is rebuilt once a number is entered, not at every key.
 - Blend: the option `Borders` (all corners or none) became the four options
   `AlignStart1`, `AlignEnd1`, `AlignStart2` and `AlignEnd2`. Existing files
   keep their shape; scripts that set `Borders` need the new names.
+
+### Removed
+- The "Reload workbench code" button, a development tool.
 
 ## [0.34.0] — 2026-12-28
 

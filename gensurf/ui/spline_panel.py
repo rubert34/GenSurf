@@ -18,12 +18,13 @@ The projection face and Closed sit below the table. Everything recomputes live.
 """
 
 import FreeCAD as App
-import FreeCADGui as Gui
 from PySide import QtGui, QtWidgets
 
 from gensurf.features import spline as model
-from gensurf.ui.task_panels import (error_text, is_apply, issues_text,
-                                    standard_buttons)
+from gensurf.features.picks import shape_of
+from gensurf.ui.numbers import number_field
+from gensurf.ui.picking import from_observer, label_of
+from gensurf.ui.task_panels import Panel, error_text, issues_text
 
 AFTER, BEFORE, REPLACE = "after", "before", "replace"
 AXES = (("X", (1, 0, 0)), ("Y", (0, 1, 0)), ("Z", (0, 0, 1)))
@@ -42,10 +43,6 @@ _PROMPTS = {
 }
 
 
-def _pick_label(linked, sub):
-    return f"{linked.Label}.{sub}" if sub else linked.Label
-
-
 def _button(text, tip, clicked, choice=False):
     """A push button; `choice`: one that stays lit while it is on."""
     b = QtWidgets.QPushButton(text)
@@ -57,12 +54,10 @@ def _button(text, tip, clicked, choice=False):
     return b
 
 
-class SplineTaskPanel:
+class SplineTaskPanel(Panel):
     def __init__(self, obj, created=False):
         self.obj = obj
         self.created = created
-        if not created:  # dialog session = one transaction (see task_panels)
-            obj.Document.openTransaction(f"Edit {obj.Label}")
         self.mode = "point"      # "point" | "tangent" | "support"
         self.tangent_row = None  # the row a tangent pick goes to
         self.placement = AFTER
@@ -135,8 +130,6 @@ class SplineTaskPanel:
         layout.addWidget(self.hint)
         layout.addStretch()
 
-        Gui.Selection.clearSelection()
-        Gui.Selection.addObserver(self)
         self.table.itemSelectionChanged.connect(self._sync_row)
         self.refresh()
         self._set_mode("point")
@@ -281,7 +274,7 @@ class SplineTaskPanel:
         self.table.setRowCount(len(points))
         for r, (linked, sub) in enumerate(points):
             self.table.setItem(r, 0, QtWidgets.QTableWidgetItem(
-                _pick_label(linked, sub)))
+                label_of(linked, sub)))
             tangent = tangents.get(r)
             if tangent is None:
                 item = QtWidgets.QTableWidgetItem("none")
@@ -291,28 +284,24 @@ class SplineTaskPanel:
                 continue
             tension = tangent.tension
             text = model.direction_text(tangent.source) if tangent.typed \
-                else _pick_label(*tangent.source)
+                else label_of(*tangent.source)
             if tangent.along:
                 text += " (along)"
             if tension < 0:
                 text += " (reversed)"
             self.table.setItem(r, 1, QtWidgets.QTableWidgetItem(text))
-            spin = QtWidgets.QDoubleSpinBox()
-            spin.setDecimals(2)
-            spin.setSingleStep(0.1)
-            spin.setRange(0.05, 20.0)
-            spin.setValue(abs(tension))
+            spin = number_field(
+                abs(tension), lambda v, row=r: self._set_tension(row, v),
+                lowest=0.05, highest=20.0, step=0.1)
             spin.setMaximumHeight(23)  # inside its row
             spin.setToolTip("Tension: 1 is natural; larger holds the "
                             "tangent direction longer.")
-            spin.valueChanged.connect(
-                lambda value, row=r: self._set_tension(row, value))
             self.table.setCellWidget(r, 2, spin)
         sup = self.obj.Support
         if sup and sup[0] is not None:
             subs = [s for s in (sup[1] or []) if s]
             self.support_label.setText(
-                _pick_label(sup[0], subs[0] if subs else ""))
+                label_of(sup[0], subs[0] if subs else ""))
         else:
             self.support_label.setText("none")
         self._fit_table()
@@ -418,7 +407,7 @@ class SplineTaskPanel:
     # -- selection observer ------------------------------------------------
 
     def addSelection(self, doc_name, obj_name, sub, _pos):
-        picked = App.getDocument(doc_name).getObject(obj_name)
+        picked, sub = from_observer(doc_name, obj_name, sub)
         if picked is None or picked is self.obj:
             return
         try:
@@ -428,7 +417,7 @@ class SplineTaskPanel:
 
     @staticmethod
     def _shape_of(picked, sub):
-        return picked.Shape.getElement(sub) if sub else picked.Shape
+        return shape_of(picked, sub)
 
     def _handle_pick(self, picked, sub):
         shape = self._shape_of(picked, sub)
@@ -472,30 +461,3 @@ class SplineTaskPanel:
             index = count if r is None else r + 1
             model.insert_point(self.obj, index, (picked, sub))
             self._changed(select=index)
-
-    # -- dialog lifecycle --------------------------------------------------
-
-    def getStandardButtons(self):
-        return standard_buttons()
-
-    def clicked(self, button):
-        if is_apply(button):
-            self._recompute()
-
-    def _cleanup(self):
-        Gui.Selection.removeObserver(self)
-
-    def accept(self):
-        self._cleanup()
-        self._recompute()
-        self.obj.Document.commitTransaction()
-        Gui.Control.closeDialog()
-        return True
-
-    def reject(self):
-        self._cleanup()
-        doc = self.obj.Document
-        doc.abortTransaction()  # removes created / reverts edited
-        doc.recompute()
-        Gui.Control.closeDialog()
-        return True

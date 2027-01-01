@@ -15,19 +15,15 @@ selected section's direction. Everything recomputes live; warnings
 (sections turning or running in opposite directions) show below.
 """
 
-import FreeCAD as App
 import FreeCADGui as Gui
 import Part
 from PySide import QtWidgets, QtCore
 
 from gensurf.features.base import CONTINUITY
-from gensurf.ui.task_panels import (build_params_box, error_text,
-                                    is_apply, issues_text,
-                                    standard_buttons)
-
-def _pick_label(linked, subs):
-    sub = subs[0] if subs else ""
-    return f"{linked.Label}.{sub}" if sub else linked.Label
+from gensurf.features.picks import shape_of
+from gensurf.ui.picking import from_observer, label_of
+from gensurf.ui.task_panels import (Panel, build_params_box, error_text,
+                                    issues_text)
 
 
 _PROMPTS = {
@@ -44,12 +40,10 @@ _PROMPTS = {
 }
 
 
-class LoftTaskPanel:
+class LoftTaskPanel(Panel):
     def __init__(self, obj, created=False):
         self.obj = obj
         self.created = created
-        if not created:  # dialog session = one transaction (see task_panels)
-            obj.Document.openTransaction(f"Edit {obj.Label}")
         # "section" | "rail" | "sup_section" | "sup_rail" | "seam"
         self.mode = None
 
@@ -73,8 +67,6 @@ class LoftTaskPanel:
         layout.addWidget(self.hint)
         layout.addStretch()
 
-        Gui.Selection.clearSelection()
-        Gui.Selection.addObserver(self)
         self.refresh()
         if not (obj.Sections or []):
             self._set_mode("section")
@@ -162,11 +154,11 @@ class LoftTaskPanel:
         self.sec_table.setRowCount(len(secs))
         for r, (linked, sub) in enumerate(secs):
             self.sec_table.setItem(r, 0, QtWidgets.QTableWidgetItem(
-                _pick_label(linked, [sub] if sub else [])))
+                label_of(linked, sub)))
             text = ""
             if r in sec_sup_map:
                 s_linked, s_sub = sec_sup_map[r]
-                text = _pick_label(s_linked, [s_sub] if s_sub else [])
+                text = label_of(s_linked, s_sub)
             self.sec_table.setItem(r, 1, QtWidgets.QTableWidgetItem(text))
             combo = QtWidgets.QComboBox()
             combo.addItems(list(CONTINUITY))
@@ -179,7 +171,7 @@ class LoftTaskPanel:
             seam = ""
             if r in seam_map:
                 s_linked, s_sub = seam_map[r]
-                seam = _pick_label(s_linked, [s_sub] if s_sub else [])
+                seam = label_of(s_linked, s_sub)
             elif self._is_closed_row(secs[r]):
                 seam = "auto"
             self.sec_table.setItem(r, 3, QtWidgets.QTableWidgetItem(seam))
@@ -193,11 +185,11 @@ class LoftTaskPanel:
         sup_map = self._rail_support_map()
         for r, (linked, sub) in enumerate(gds):
             self.gui_table.setItem(r, 0, QtWidgets.QTableWidgetItem(
-                _pick_label(linked, [sub] if sub else [])))
+                label_of(linked, sub)))
             text = ""
             if r in sup_map:
                 s_linked, s_sub = sup_map[r]
-                text = _pick_label(s_linked, [s_sub] if s_sub else [])
+                text = label_of(s_linked, s_sub)
             self.gui_table.setItem(r, 1, QtWidgets.QTableWidgetItem(text))
             combo = QtWidgets.QComboBox()
             combo.addItems(list(CONTINUITY))
@@ -237,7 +229,7 @@ class LoftTaskPanel:
     def _is_closed_row(entry):
         linked, sub = entry
         try:
-            shape = linked.Shape.getElement(sub) if sub else linked.Shape
+            shape = shape_of(linked, sub)
             return bool(shape.Edges) and \
                 Part.Wire(Part.__sortEdges__(shape.Edges)).isClosed()
         except Exception:  # noqa: BLE001 — a broken pick shows no seam
@@ -339,7 +331,7 @@ class LoftTaskPanel:
     def addSelection(self, doc_name, obj_name, sub, _pos):
         if self.mode is None:
             return
-        picked = App.getDocument(doc_name).getObject(obj_name)
+        picked, sub = from_observer(doc_name, obj_name, sub)
         if picked is None or picked is self.obj:
             return
         try:
@@ -349,7 +341,7 @@ class LoftTaskPanel:
 
     @staticmethod
     def _shape_of(picked, sub):
-        return picked.Shape.getElement(sub) if sub else picked.Shape
+        return shape_of(picked, sub)
 
     def _is_curveish(self, picked, sub):
         shape = self._shape_of(picked, sub)
@@ -436,30 +428,3 @@ class LoftTaskPanel:
             self._recompute()
             self.refresh()
             self._set_mode(adding)  # ready for the next curve
-
-    # -- dialog lifecycle --------------------------------------------------
-
-    def getStandardButtons(self):
-        return standard_buttons()
-
-    def clicked(self, button):
-        if is_apply(button):
-            self._recompute()
-
-    def _cleanup(self):
-        Gui.Selection.removeObserver(self)
-
-    def accept(self):
-        self._cleanup()
-        self._recompute()
-        self.obj.Document.commitTransaction()
-        Gui.Control.closeDialog()
-        return True
-
-    def reject(self):
-        self._cleanup()
-        doc = self.obj.Document
-        doc.abortTransaction()  # removes created / reverts edited
-        doc.recompute()
-        Gui.Control.closeDialog()
-        return True

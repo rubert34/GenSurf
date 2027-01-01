@@ -89,12 +89,11 @@ def _active_panel():
 
 
 def _apply_and_cancel(panel):
-    from gensurf.ui.qt_compat import enum_value, standard_buttons
-    if not standard_buttons() & enum_value(
-            QtWidgets.QDialogButtonBox.Apply):
+    from gensurf.ui.qt_compat import standard_buttons
+    if not standard_buttons() & QtWidgets.QDialogButtonBox.Apply.value:
         raise RuntimeError("Apply button missing")
     panel.getStandardButtons()
-    panel.clicked(enum_value(QtWidgets.QDialogButtonBox.Apply))
+    panel.clicked(QtWidgets.QDialogButtonBox.Apply.value)
     panel.reject()
     QtWidgets.QApplication.processEvents()
     if Gui.Control.activeDialog():
@@ -173,6 +172,163 @@ def names_unlike_freecad():
     return f"compared with {len(theirs)} names"
 
 
+def _numbers(panel):
+    """The panel's number fields, top to bottom."""
+    return [w for w in panel.form.findChildren(QtWidgets.QAbstractSpinBox)
+            if w.property("rawValue") is not None]
+
+
+def number_fields():
+    """Units, more than two decimals, formulas, no rebuild at every key,
+    and a number that was typed but not entered when OK is clicked."""
+    from PySide6.QtTest import QTest
+    from gensurf.ui import commands
+    doc = App.ActiveDocument
+    commands._COMMANDS["GenSurf_Sphere"].Activated()
+    panel = _active_panel()
+    obj = panel.obj
+    name = next(n for t, n, *_r in obj.Proxy.PROPERTIES
+                if t in ("App::PropertyLength", "App::PropertyDistance"))
+    field = _numbers(panel)[0]
+    typed = field.findChild(QtWidgets.QLineEdit)
+    before = getattr(obj, name).Value
+
+    def enter(text, leave=True):
+        field.setFocus()
+        typed.selectAll()
+        QTest.keyClicks(typed, text)
+        if leave:
+            panel._finish_typing()  # Tab needs the window in front
+    enter("12.3456", leave=False)
+    if getattr(obj, name).Value != before:
+        raise RuntimeError("the feature changes while a number is typed")
+    panel._finish_typing()
+    if abs(getattr(obj, name).Value - 12.3456) > 1e-9 or \
+            not field.property("text").startswith("12.3456"):
+        raise RuntimeError(f"{getattr(obj, name)}, {field.property('text')}")
+    enter("1 in")
+    if abs(getattr(obj, name).Value - 25.4) > 1e-9:
+        raise RuntimeError(f"1 in gives {getattr(obj, name)}")
+    obj.setExpression(name, "10 mm + 5 mm")
+    doc.recompute()
+    if abs(field.property("rawValue") - 15.0) > 1e-9:
+        raise RuntimeError("the field does not show the formula's value")
+    obj.setExpression(name, None)
+    enter("33", leave=False)
+    panel.accept()
+    if abs(getattr(obj, name).Value - 33.0) > 1e-9:
+        raise RuntimeError("OK lost a number that was still being typed")
+    doc.undo()
+    return "units, decimals, formula, one rebuild per number, OK"
+
+
+def sketches_stay():
+    """Only a sketch that is drawn now joins the active set: not those of
+    a file that is opened, nor pasted, imported or redone ones."""
+    from gensurf.containers import get_active_set, make_construction_set
+    doc = App.newDocument("SmokeSketches")
+    folder = tempfile.mkdtemp(prefix="gensurf-sketches-")
+    try:
+        doc.UndoMode = 1
+        outside = doc.addObject("Sketcher::SketchObject", "Outside")
+        QtWidgets.QApplication.processEvents()
+        make_construction_set(doc, "Set")
+        doc.openTransaction("sketch")
+        drawn = doc.addObject("Sketcher::SketchObject", "Drawn")
+        doc.commitTransaction()
+        QtWidgets.QApplication.processEvents()
+        if drawn not in get_active_set(doc).Group:
+            raise RuntimeError("a new sketch does not join the active set")
+        doc.copyObject(outside)
+        path = os.path.join(folder, "sketches.FCStd")
+        doc.saveAs(path)
+        doc.mergeProject(path)
+        QtWidgets.QApplication.processEvents()
+        inside = [o.Name for o in get_active_set(doc).Group]
+        if inside != ["Drawn"]:
+            raise RuntimeError(f"copied or imported into the set: {inside}")
+        App.closeDocument(doc.Name)
+        doc = App.openDocument(path)
+        QtWidgets.QApplication.processEvents()
+        inside = [o.Name for o in get_active_set(doc).Group]
+        if inside != ["Drawn"]:
+            raise RuntimeError(f"moved on opening the file: {inside}")
+    finally:
+        App.closeDocument(doc.Name)
+        shutil.rmtree(folder, ignore_errors=True)
+        App.setActiveDocument("Smoke")
+    return "drawn, copied, imported, opened"
+
+
+def picks_keep_their_place():
+    """A pick in a moved container, and one through a link to it."""
+    from gensurf.ui import commands
+    from gensurf.ui.picking import resolve
+    doc = App.ActiveDocument
+    part = doc.addObject("App::Part", "SmokePart")
+    line = doc.addObject("Part::Feature", "SmokeLine")
+    line.Shape = Part.makeLine((0, 0, 0), (10, 0, 0))
+    part.addObject(line)
+    part.Placement.Base = App.Vector(0, 50, 0)
+    link = doc.addObject("App::Link", "SmokeLink")
+    link.LinkedObject = part
+    link.Placement.Base = App.Vector(0, 0, 70)
+    doc.recompute()
+    found = {}
+    for root, want in ((part, (line, "Edge1")),
+                       (link, (link, "SmokeLine.Edge1"))):
+        got = resolve(root, "SmokeLine.Edge1")
+        if (got[0].Name, got[1]) != (want[0].Name, want[1]):
+            raise RuntimeError(f"{root.Name}: {got[0].Name}, {got[1]}")
+        for first in (True, False):  # picked before, or in the panel
+            Gui.Selection.clearSelection()
+            if first:
+                Gui.Selection.addSelection(
+                    doc.Name, root.Name, "SmokeLine.Edge1")
+            commands._COMMANDS["GenSurf_Extrude"].Activated()
+            panel = _active_panel()
+            if not first:
+                Gui.Selection.addSelection(
+                    doc.Name, root.Name, "SmokeLine.Edge1")
+            doc.recompute()
+            box = panel.obj.Shape.BoundBox
+            found[root.Name, first] = (round(box.YMin), round(box.ZMin))
+            panel.reject()
+    Gui.Selection.clearSelection()
+    want = {("SmokePart", True): (50, 0), ("SmokePart", False): (50, 0),
+            ("SmokeLink", True): (0, 70), ("SmokeLink", False): (0, 70)}
+    for key, (y, z) in want.items():
+        if found[key] != (y, z):
+            raise RuntimeError(f"{key}: {found[key]} instead of {(y, z)}")
+    return "before and in the panel, moved container, link"
+
+
+def nothing_left_half_done():
+    """An error while a tool starts takes everything back."""
+    from gensurf.ui import commands, task_panels
+    doc = App.ActiveDocument
+    before = [o.Name for o in doc.Objects]
+    kept = task_panels.FeatureTaskPanel._arm_first_empty
+
+    def broken(self):
+        raise RuntimeError("made to fail")
+    task_panels.FeatureTaskPanel._arm_first_empty = broken
+    try:
+        commands._COMMANDS["GenSurf_Extrude"].Activated()
+    except RuntimeError as err:
+        if "made to fail" not in str(err):
+            raise
+    else:
+        raise RuntimeError("the error was hidden")
+    finally:
+        task_panels.FeatureTaskPanel._arm_first_empty = kept
+    if Gui.Control.activeDialog() or doc.HasPendingTransaction or \
+            [o.Name for o in doc.Objects] != before:
+        raise RuntimeError("something is left: " + ", ".join(
+            o.Name for o in doc.Objects if o.Name not in before))
+    return "no object, no open undo step, no panel"
+
+
 def sweep_ruled_mode_and_length():
     """Sweep Ruled panel: the length field follows the chosen mode."""
     from gensurf.ui import commands
@@ -180,11 +336,11 @@ def sweep_ruled_mode_and_length():
     QtWidgets.QApplication.processEvents()
     panel = _active_panel()
     combo = panel.form.findChild(QtWidgets.QComboBox)
-    spin = panel.form.findChildren(QtWidgets.QDoubleSpinBox)[-2]
+    spin = _numbers(panel)[-2]
     seen = []
     for mode in ("Between rails", "Angle to surface", "Between rails"):
         combo.setCurrentText(mode)
-        seen.append((panel.obj.Length1.Value, spin.value()))
+        seen.append((panel.obj.Length1.Value, spin.property("rawValue")))
     panel.reject()
     if seen != [(0.0, 0.0), (20.0, 20.0), (0.0, 0.0)]:
         raise RuntimeError(f"(property, field): {seen}")
@@ -401,7 +557,7 @@ def spline_points_and_tangents():
     if list(sp.Tensions) != [-1.0] or \
             "reversed" not in table.item(0, 1).text():
         raise RuntimeError(f"Reverse: {list(sp.Tensions)}")
-    table.cellWidget(0, 2).setValue(2.0)
+    table.cellWidget(0, 2).setProperty("rawValue", 2.0)
     if list(sp.Tensions) != [-2.0]:
         raise RuntimeError(f"tension: {list(sp.Tensions)}")
     if "error" in panel.hint.text().lower():
@@ -576,6 +732,10 @@ def run():
         check("loft seams and directions", loft_seams_and_directions)
         check("spline points and tangents", spline_points_and_tangents)
         check("sweep ruled mode and length", sweep_ruled_mode_and_length)
+        check("number fields", number_fields)
+        check("sketches stay", sketches_stay)
+        check("picks keep their place", picks_keep_their_place)
+        check("nothing left half done", nothing_left_half_done)
         check("developable surface", developable_panel)
         check("blend corners", blend_corners)
         App.setActiveDocument("Smoke")

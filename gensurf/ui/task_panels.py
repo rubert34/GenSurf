@@ -17,8 +17,10 @@ created.
 
 import FreeCAD as App
 import FreeCADGui as Gui
-from PySide import QtWidgets
+from PySide import QtCore, QtGui, QtWidgets
 
+from gensurf.ui.numbers import count_field, property_field, show
+from gensurf.ui.picking import from_observer, kind_of, label_of, watch
 from gensurf.ui.qt_compat import is_apply, standard_buttons  # noqa: F401
 
 _LENGTH_TYPES = ("App::PropertyDistance", "App::PropertyLength")
@@ -127,50 +129,35 @@ def make_param_widget(obj, ptype, name, error_cb):
                 error_cb(error_text(err))
         return _apply
 
+    def number(path, value, setter, **limits):
+        def entered(number):
+            if number is not None:  # else a formula sets it
+                setter(number)
+        field = property_field(obj, path, value, commit(entered), **limits)
+        field.setMaximumWidth(120)
+        return field
+
     if ptype in _LENGTH_TYPES:
-        spin = QtWidgets.QDoubleSpinBox()
-        spin.setSuffix(" mm")
-        spin.setDecimals(2)
-        spin.setSingleStep(1.0)
-        lo = 0.0 if ptype == "App::PropertyLength" else -1e9
-        spin.setRange(lo, 1e9)
-        spin.setValue(getattr(obj, name).getValueAs("mm").Value)
-        spin.valueChanged.connect(
-            commit(lambda v: setattr(obj, name, f"{v} mm")))
-        spin.setMaximumWidth(120)
-        return spin
+        return number(name, getattr(obj, name),
+                      lambda v: setattr(obj, name, f"{v} mm"),
+                      lowest=0.0 if ptype == "App::PropertyLength" else -1e9)
 
     if ptype == "App::PropertyAngle":
-        spin = QtWidgets.QDoubleSpinBox()
-        spin.setSuffix(" °")
-        spin.setDecimals(2)
-        spin.setSingleStep(5.0)
-        spin.setRange(-3600, 3600)
-        spin.setValue(getattr(obj, name).getValueAs("deg").Value)
-        spin.valueChanged.connect(
-            commit(lambda v: setattr(obj, name, f"{v} deg")))
-        spin.setMaximumWidth(120)
-        return spin
-
-    if ptype == "App::PropertyInteger":
-        spin = QtWidgets.QSpinBox()
-        spin.setRange(0, 100000)
-        spin.setValue(int(getattr(obj, name)))
-        spin.valueChanged.connect(
-            commit(lambda v: setattr(obj, name, int(v))))
-        spin.setMaximumWidth(120)
-        return spin
+        return number(name, getattr(obj, name),
+                      lambda v: setattr(obj, name, f"{v} deg"),
+                      lowest=-3600.0, highest=3600.0, step=5.0)
 
     if ptype == "App::PropertyFloat":
-        spin = QtWidgets.QDoubleSpinBox()
-        spin.setRange(-1e9, 1e9)
-        spin.setDecimals(2)
-        spin.setSingleStep(0.1)
-        spin.setValue(float(getattr(obj, name)))
-        spin.valueChanged.connect(
-            commit(lambda v: setattr(obj, name, float(v))))
-        spin.setMaximumWidth(120)
-        return spin
+        return number(name, float(getattr(obj, name)),
+                      lambda v: setattr(obj, name, v), step=0.1)
+
+    if ptype == "App::PropertyInteger":
+        def count(number):
+            if number is not None:
+                setattr(obj, name, number)
+        field = count_field(obj, name, commit(count))
+        field.setMaximumWidth(120)
+        return field
 
     if ptype == "App::PropertyBool":
         cb = QtWidgets.QCheckBox()
@@ -195,22 +182,18 @@ def make_param_widget(obj, ptype, name, error_cb):
         holder = QtWidgets.QWidget()
         row = QtWidgets.QHBoxLayout(holder)
         row.setContentsMargins(0, 0, 0, 0)
-        spins = []
-        current = getattr(obj, name)
-        for axis, val in zip("xyz", (current.x, current.y, current.z)):
-            row.addWidget(QtWidgets.QLabel(axis))
-            s = QtWidgets.QDoubleSpinBox()
-            s.setRange(-1e9, 1e9)
-            s.setDecimals(2)
-            s.setValue(val)
-            s.setMaximumWidth(70)
-            row.addWidget(s)
-            spins.append(s)
 
-        def setter():
-            setattr(obj, name, App.Vector(*[s.value() for s in spins]))
-        for s in spins:
-            s.valueChanged.connect(commit(lambda *_: setter()))
+        def setter(axis, value):
+            vector = App.Vector(getattr(obj, name))
+            setattr(vector, axis, value)
+            setattr(obj, name, vector)
+        for axis in "xyz":
+            row.addWidget(QtWidgets.QLabel(axis))
+            field = number(f"{name}.{axis}",
+                           float(getattr(getattr(obj, name), axis)),
+                           lambda v, a=axis: setter(a, v))
+            field.setMaximumWidth(70)
+            row.addWidget(field)
         return holder
 
     return None  # unsupported types stay in the Property View only
@@ -246,9 +229,7 @@ def build_params_box(obj, skip_names, error_cb):
 
     def show_lengths(*_):
         for name, spin in lengths.items():
-            blocked = spin.blockSignals(True)
-            spin.setValue(getattr(obj, name).getValueAs("mm").Value)
-            spin.blockSignals(blocked)
+            show(spin, getattr(obj, name))
     if hasattr(obj.Proxy, "mode_chosen"):
         for name, _doc, w in rows:
             if name == "Mode":
@@ -263,7 +244,63 @@ def build_params_box(obj, skip_names, error_cb):
     return box
 
 
-class FeatureTaskPanel:
+class Panel:
+    """What every GenSurf panel does when it opens and closes.
+
+    The whole session is one undo step, so that Cancel takes back a new
+    feature, or every change made to an existing one. The step is opened by
+    whoever opens the panel (``view_provider.open_feature_dialog``)."""
+
+    def start(self):
+        """The panel is about to be shown: listen to picks."""
+        Gui.Selection.clearSelection()
+        watch(self)
+
+    def _cleanup(self):
+        """Undo start(), even if it only ran in part."""
+        Gui.Selection.removeObserver(self)
+
+    def _recompute(self):
+        self.obj.Document.recompute()
+
+    def _finish_typing(self):
+        """A number typed but not entered yet counts too: a click on a
+        button does not leave the field on every system."""
+        field = self.form.focusWidget()
+        if field is not None:
+            QtWidgets.QApplication.sendEvent(
+                field, QtGui.QFocusEvent(QtCore.QEvent.FocusOut))
+
+    def getStandardButtons(self):
+        return standard_buttons()
+
+    def clicked(self, button):
+        if is_apply(button):
+            self._finish_typing()
+            self._recompute()
+
+    def accept(self):
+        self._finish_typing()
+        self._cleanup()
+        self._recompute()
+        self._confirmed()
+        self.obj.Document.commitTransaction()
+        Gui.Control.closeDialog()
+        return True
+
+    def _confirmed(self):
+        """What else OK does."""
+
+    def reject(self):
+        self._cleanup()
+        doc = self.obj.Document
+        doc.abortTransaction()
+        doc.recompute()
+        Gui.Control.closeDialog()
+        return True
+
+
+class FeatureTaskPanel(Panel):
     def __init__(self, obj, created=False):
         self.obj = obj
         self.created = created
@@ -305,15 +342,6 @@ class FeatureTaskPanel:
         layout.addWidget(self.hint)
         layout.addStretch()
 
-        # the whole dialog session is ONE document transaction: the
-        # creating command opens it for new features; for edits of an
-        # existing feature the panel opens its own. OK commits, Cancel
-        # aborts — live preview becomes fully undoable / revertible.
-        if not created:
-            obj.Document.openTransaction(f"Edit {obj.Label}")
-
-        Gui.Selection.clearSelection()
-        Gui.Selection.addObserver(self)
         self._arm_first_empty()
 
     # -- slot management --------------------------------------------------
@@ -329,7 +357,7 @@ class FeatureTaskPanel:
             n = sum(max(len(subs), 1) for _o, subs in link)
             return f"{n} picked"
         linked, subs = link
-        return f"{linked.Label}.{subs[0]}" if subs else linked.Label
+        return label_of(linked, subs[0] if subs else "")
 
     def _reset_multi(self, prop):
         setattr(self.obj, prop, [])
@@ -379,17 +407,16 @@ class FeatureTaskPanel:
     def addSelection(self, doc_name, obj_name, sub, _pos):
         if self.armed is None:
             return
-        picked = App.getDocument(doc_name).getObject(obj_name)
+        picked, sub = from_observer(doc_name, obj_name, sub)
         if picked is None or picked is self.obj:
             return
         expect = next(e for p, _l, e, _o, _m in self.slots
                       if p == self.armed)
         if sub and expect:
-            element = picked.Shape.getElement(sub)
-            if element.ShapeType not in expect:
+            kind = kind_of(picked, sub)
+            if kind not in expect:
                 self.hint.setText(
-                    f"That is a {element.ShapeType} — expected: "
-                    f"{' or '.join(expect)}")
+                    f"That is a {kind} — expected: {' or '.join(expect)}")
                 return
         try:
             if self._is_multi(self.armed):
@@ -412,18 +439,12 @@ class FeatureTaskPanel:
 
     # -- dialog lifecycle --------------------------------------------------
 
-    def getStandardButtons(self):
-        return standard_buttons()
-
     def clicked(self, button):
+        super().clicked(button)
         if is_apply(button):
-            self.obj.Document.recompute()
             self._arm_first_empty()
 
-    def _cleanup(self):
-        Gui.Selection.removeObserver(self)
-
-    def _hide_consumed(self):
+    def _confirmed(self):
         """Inputs consumed by the operator disappear
         when the result is confirmed (declared per feature via
         HIDE_INPUTS; e.g. Split hides the split element, not the
@@ -441,22 +462,3 @@ class FeatureTaskPanel:
                 vo = getattr(linked, "ViewObject", None)
                 if vo is not None:
                     vo.Visibility = False
-
-    def accept(self):
-        self._cleanup()
-        doc = self.obj.Document
-        doc.recompute()
-        self._hide_consumed()
-        doc.commitTransaction()
-        Gui.Control.closeDialog()
-        return True
-
-    def reject(self):
-        self._cleanup()
-        doc = self.obj.Document
-        # aborting removes a just-created feature AND reverts every
-        # live-preview edit of an existing one
-        doc.abortTransaction()
-        doc.recompute()
-        Gui.Control.closeDialog()
-        return True

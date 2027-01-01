@@ -14,6 +14,8 @@ import FreeCADGui as Gui
 
 import gensurf
 from gensurf.containers import make_construction_set, is_set
+from gensurf.ui.picking import kind_of, selected
+from gensurf.ui.undo import undo_step
 
 ICON_DIR = os.path.join(gensurf.ADDON_DIR, "resources", "icons")
 
@@ -35,9 +37,8 @@ class _InsertConstructionSet:
 
     def Activated(self):
         doc = App.ActiveDocument
-        doc.openTransaction("Insert construction set")
-        make_construction_set(doc)
-        doc.commitTransaction()
+        with undo_step(doc, "Insert construction set"):
+            make_construction_set(doc)
 
 
 class _SetActive:
@@ -95,15 +96,14 @@ class _FeatureCommand:
                 "[GenSurf] close the active task dialog first\n")
             return
         doc = App.ActiveDocument
-        # the dialog owns this transaction: OK commits, Cancel aborts
-        # (which removes the freshly created feature in one step)
-        doc.openTransaction(self.menu_text)
-        obj = factory(self.type_id)(doc)
-        if self.menu_text.endswith(NAME_SUFFIX):
-            obj.Label = self.menu_text  # also told apart in the tree
-        self._prefill_from_selection(obj)
-        doc.recompute()
-        open_feature_dialog(obj, created=True)
+        # the panel ends this step: OK keeps the feature, Cancel removes it
+        with undo_step(doc, self.menu_text, stays_open=True):
+            obj = factory(self.type_id)(doc)
+            if self.menu_text.endswith(NAME_SUFFIX):
+                obj.Label = self.menu_text  # also told apart in the tree
+            self._prefill_from_selection(obj)
+            doc.recompute()
+            open_feature_dialog(obj, created=True)
 
     @staticmethod
     def _prefill_from_selection(obj):
@@ -113,18 +113,12 @@ class _FeatureCommand:
                  for s in getattr(obj.Proxy, "INPUT_SLOTS", ())]
         if not slots:
             return
-        picks = []
-        for sel in Gui.Selection.getSelectionEx():
-            if sel.Object is obj:
-                continue
-            subs = sel.SubElementNames or ("",)
-            for sub in subs:
-                picks.append((sel.Object, sub))
+        picks = [(o, sub) for o, sub in selected() if o is not obj]
 
         def matches(expect, picked, sub):
             if not (sub and expect):
                 return True
-            return picked.Shape.getElement(sub).ShapeType in expect
+            return kind_of(picked, sub) in expect
 
         i = 0
         for prop, expect, multiple in slots:
@@ -141,106 +135,6 @@ class _FeatureCommand:
                 if matches(expect, picked, sub):
                     setattr(obj, prop, (picked, [sub] if sub else []))
                 i += 1
-
-
-class _ReloadWorkbench:
-    """Developer hot-reload: re-imports all gensurf modules so command and
-    panel changes apply without restarting FreeCAD. Feature *geometry*
-    changes on already-open documents still need the document reopened."""
-
-    #: reload order: dependencies first
-    MODULES = (
-        "gensurf",
-        "gensurf.migrations",
-        "gensurf.containers.construction_set",
-        "gensurf.containers",
-        "gensurf.features.registry",
-        "gensurf.features.base",
-        "gensurf.features.datum_plane",
-        "gensurf.features.projected_curve",
-        "gensurf.features.extruded_surface",
-        "gensurf.features.offset_surface",
-        "gensurf.features.blend_surface",
-        "gensurf.features.revolved_surface",
-        "gensurf.features.cutting",
-        "gensurf.features.split",
-        "gensurf.features.trim",
-        "gensurf.features.translate",
-        "gensurf.features.rotate",
-        "gensurf.features.scale",
-        "gensurf.features.extend",
-        "gensurf.features.skinning",
-        "gensurf.features.loft_sections",
-        "gensurf.features.loft_rails",
-        "gensurf.features.sweep_engine",
-        "gensurf.features.sweep_corners",
-        "gensurf.features.loft",
-        "gensurf.features.fill",
-        "gensurf.features.bridge_curve",
-        "gensurf.features.boundary_curves",
-        "gensurf.features.extract",
-        "gensurf.features.join",
-        "gensurf.features.point",
-        "gensurf.features.line",
-        "gensurf.features.intersection",
-        "gensurf.features.offset_curve_on_surface",
-        "gensurf.features.offset_curve_3d",
-        "gensurf.features.circle",
-        "gensurf.features.curve_fillet",
-        "gensurf.features.smooth_spline",
-        "gensurf.features.spline",
-        "gensurf.features.helix",
-        "gensurf.features.surface_fillet",
-        "gensurf.features.edge_fillet",
-        "gensurf.features.chamfer",
-        "gensurf.features.spine_curve",
-        "gensurf.features.symmetry",
-        "gensurf.features.sphere",
-        "gensurf.features.sweep_common",
-        "gensurf.features.sweep_explicit",
-        "gensurf.features.sweep_line",
-        "gensurf.features.sweep_circle",
-        "gensurf.features.sweep_conic",
-        "gensurf.features.make_solid",
-        "gensurf.features.heal",
-        "gensurf.features.developable_engine",
-        "gensurf.features.flat_shape",
-        "gensurf.features.developable",
-        "gensurf.features.curvature_comb",
-        "gensurf.features",
-        "gensurf.ui.view_provider",
-        "gensurf.ui.task_panels",
-        "gensurf.ui.loft_panel",
-        "gensurf.ui.extract_panel",
-        "gensurf.ui.spline_panel",
-        "gensurf.ui.overlay",
-        "gensurf.ui.blend_panel",
-        "gensurf.ui.developable_panel",
-        "gensurf.ui.selection_manager",
-    )
-
-    def GetResources(self):
-        return {
-            "MenuText": "Reload workbench code",
-            "ToolTip": "Hot-reload GenSurf (development)",
-            "Pixmap": _icon("GenSurf_DevReload"),
-        }
-
-    def IsActive(self):
-        return True
-
-    def Activated(self):
-        import importlib
-        for name in self.MODULES:
-            importlib.reload(importlib.import_module(name))
-
-        # re-register commands from the reloaded module
-        import gensurf.ui.commands as cmds
-        importlib.reload(cmds)
-        cmds.register_all()
-        App.Console.PrintMessage(
-            "[GenSurf] workbench code reloaded. Reopen the document to "
-            "refresh feature behavior on existing objects.\n")
 
 
 #: (command name, type identifier, menu text, tooltip); the icon is
@@ -350,7 +244,6 @@ _COMMANDS = {
 _COMMANDS.update({
     name: _FeatureCommand(type_id, text, tip, f"{name}.svg")
     for name, type_id, text, tip in _FEATURES})
-_COMMANDS["GenSurf_DevReload"] = _ReloadWorkbench()
 
 
 class _CommandGroup:
@@ -438,7 +331,6 @@ TOOLBARS = (
         "GenSurf_Group_CutCombine", "GenSurf_Group_EdgesFillets",
         "GenSurf_Extend", "GenSurf_Group_Transform", "GenSurf_Heal"]),
     ("GenSurf Inspect", ["GenSurf_CurvatureComb"]),
-    ("GenSurf development", ["GenSurf_DevReload"]),
 )
 
 

@@ -3,12 +3,16 @@ the 3D view, so that Start and End can be told apart. Blue: the side edge
 continues the border of the support there; grey: it leaves freely."""
 
 from gensurf.ui.overlay import BLUE, GREY, Overlay, Recomputed
+from gensurf.ui.picking import place_of
 from gensurf.ui.task_panels import FeatureTaskPanel
 
 
 class BlendTaskPanel(FeatureTaskPanel):
-    def __init__(self, obj, created=False):
-        super().__init__(obj, created)
+    overlay = watch = None
+
+    def start(self):
+        super().start()
+        obj = self.obj
         self.overlay = Overlay(obj.Document)
         self.watch = Recomputed(obj.Document, self.refresh)
         if not obj.Proxy.corners and not obj.Shape.isNull():
@@ -20,8 +24,7 @@ class BlendTaskPanel(FeatureTaskPanel):
         self.overlay.clear()
         if self.obj.Shape.isNull():
             return
-        place = self.obj.getGlobalPlacement() if hasattr(
-            self.obj, "getGlobalPlacement") else self.obj.Placement
+        place = place_of(self.obj)
         for corner in self.obj.Proxy.corners:
             if corner.border is not None:  # else nothing to align with
                 self.overlay.label(
@@ -31,5 +34,6 @@ class BlendTaskPanel(FeatureTaskPanel):
 
     def _cleanup(self):
         super()._cleanup()
-        self.watch.remove()
-        self.overlay.remove()
+        for helper in (self.watch, self.overlay):
+            if helper is not None:
+                helper.remove()
