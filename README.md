@@ -33,7 +33,9 @@ groups that bring related operators together:
     distance), Offset Curve 3D.
   - *Derive curves:* Extract (several faces or edges at once, each with
     its own propagation, or their complement), Boundary Curves
-    (propagation and limits), Intersection GS, Projection.
+    (propagation and limits), Isoparametric Curve, Intersection GS,
+    Projection, Extremum (height, distance or angle), Nearest Piece (one
+    piece of a result that has several).
 - **Surfaces**
   - *Basic surfaces:* Extrude GS, Revolve GS, Sphere GS, Offset Surface
     (or the solid between a surface and its offset).

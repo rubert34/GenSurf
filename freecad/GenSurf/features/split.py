@@ -148,6 +148,7 @@ class Split(SideChoice, GSFeature):
     """"Cut GS" for the user; it was called Split before 0.35."""
 
     TYPE_ID = "GenSurf::Split"
+    SEVERAL = True   # the panel offers to keep one piece
     ALGO_VERSION = 2  # 2: sides read beside the cut, not from the centre
     CUSTOM_PANEL = "cut"
     HIDE_INPUTS = ("Element",)  # the cutters stay visible

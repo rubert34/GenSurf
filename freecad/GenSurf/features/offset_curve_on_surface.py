@@ -28,6 +28,7 @@ _SAMPLES = 60
 
 class OffsetCurveOnSurface(GSFeature):
     TYPE_ID = "GenSurf::OffsetCurveOnSurface"
+    SEVERAL = True   # the panel offers to keep one piece
     REQUIRED_LINKS = ("Curve",)
     INPUT_SLOTS = (
         ("Curve", "Curve to offset", ("Edge", "Wire"), False),

@@ -15,6 +15,7 @@ from .registry import register
 
 class ProjectedCurve(GSFeature):
     TYPE_ID = "GenSurf::ProjectedCurve"
+    SEVERAL = True   # the panel offers to keep one piece
     REQUIRED_LINKS = ("Base", "Support")
     INPUT_SLOTS = (
         ("Base", "Curve / sketch to project", ("Edge", "Wire"), False),

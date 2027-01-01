@@ -35,6 +35,7 @@ _PARALLEL = 1e-9  # |direction x tangent| below this: no side defined
 
 class OffsetCurve3D(GSFeature):
     TYPE_ID = "GenSurf::OffsetCurve3D"
+    SEVERAL = True   # the panel offers to keep one piece
     #: 1: side = direction x tangent at each sample (switches sides where
     #: the curve folds back seen along the direction); 2: one side kept
     ALGO_VERSION = 2

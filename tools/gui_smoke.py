@@ -604,6 +604,72 @@ def sweep_that_touches():
         raise RuntimeError(f"{slots}, {told!r}")
 
 
+def line_where_clicked():
+    """Isoparametric Curve: a click places the line, a second click on the
+    same face moves it, and the fields follow."""
+    from freecad.GenSurf.ui import commands
+    doc = App.ActiveDocument
+    flat = doc.addObject("Part::Feature", "SmokeFlat")
+    flat.Shape = Part.makePlane(60, 40)
+    doc.recompute()
+    Gui.Selection.clearSelection()
+    commands._COMMANDS["GenSurf_IsoparametricCurve"].Activated()
+    QtWidgets.QApplication.processEvents()
+    panel = _active_panel()
+    obj, seen = panel.obj, []
+    for place in ((15, 30, 0), (30, 10, 0)):
+        Gui.Selection.addSelection(doc.Name, flat.Name, "Face1", *place)
+        QtWidgets.QApplication.processEvents()
+        seen.append((obj.PositionV, _numbers(panel)[1].property("rawValue"),
+                     obj.Shape.BoundBox.YMin, len(obj.Surfaces)))
+    panel.reject()
+    doc.removeObject("SmokeFlat")
+    if [tuple(round(x, 6) for x in s) for s in seen] != [
+            (75, 75, 30, 1), (25, 25, 10, 1)]:
+        raise RuntimeError(f"{seen}")
+
+
+def keep_one_piece():
+    """A result in two pieces offers Nearest Piece, which then opens with
+    it filled in."""
+    from freecad.GenSurf.ui import commands
+    doc = App.ActiveDocument
+    made = [doc.addObject("Part::Feature", name)
+            for name in ("SmokeWave", "SmokeLevel")]
+    made[0].Shape = Part.makePolygon(
+        [App.Vector(x, 0, (-1) ** x * 3) for x in range(3)])
+    made[1].Shape = Part.makePlane(20, 20, App.Vector(-5, -10, 0))
+    doc.recompute()
+    Gui.Selection.clearSelection()
+    for obj, sub in zip(made, ("", "Face1")):
+        Gui.Selection.addSelection(obj, sub)
+    commands._COMMANDS["GenSurf_Intersection"].Activated()
+    QtWidgets.QApplication.processEvents()
+    first = _active_panel()
+    cross = first.obj
+    first._recompute()
+    first._tell()
+    if first.one_piece.isHidden():
+        raise RuntimeError("no offer: " + first.notes.text())
+    first.one_piece.click()
+    for _ in range(5):
+        QtWidgets.QApplication.processEvents()
+    panel = _active_panel()
+    piece = panel.obj
+    filled = piece.Proxy.TYPE_ID, piece.Source and piece.Source[0].Name
+    offer = panel.one_piece.isHidden()
+    Gui.Selection.addSelection(made[1], "Vertex1")
+    QtWidgets.QApplication.processEvents()
+    kind = piece.Shape.ShapeType
+    panel.reject()
+    source = cross.Name
+    for name in [source] + [o.Name for o in made]:
+        doc.removeObject(name)
+    if filled != ("GenSurf::NearestPiece", source) or not offer or \
+            kind != "Vertex":
+        raise RuntimeError(f"{filled}, {offer}, {kind}")
+
+
 def developable_panel():
     """Developable Surface: end buttons, flat shape on and off, lines on
     the surface, Cancel; the flat shape opens the same panel."""
@@ -1182,6 +1248,8 @@ def run():
         check("spline points and tangents", spline_points_and_tangents)
         check("sweep ruled mode and length", sweep_ruled_mode_and_length)
         check("sweep that touches a surface", sweep_that_touches)
+        check("line where the surface is clicked", line_where_clicked)
+        check("keep one piece", keep_one_piece)
         check("number fields", number_fields)
         check("sketches stay", sketches_stay)
         check("picks keep their place", picks_keep_their_place)

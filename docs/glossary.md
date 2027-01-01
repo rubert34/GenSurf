@@ -72,6 +72,9 @@ so.
 | **Extract** | Faces or edges pulled out of a shape as their own feature, with propagation. |
 | **Boundary Curves** | The free boundary of a surface as a curve. |
 | **Intersection, Projection** | The common geometry of two elements; a curve projected onto a surface. |
+| **Isoparametric curve** | One of a surface's own lines, where one of its two parameters, U or V, stays the same. |
+| **Extremum** | Where something is largest or smallest: height along a direction, distance, or angle around an axis. *Level*: all at the same height, like the top line of a lying tube. |
+| **Piece** | A part of a result that does not hang together with the rest. **Nearest Piece** keeps one. |
 | **Extrude, Revolve, Sphere, Offset Surface** | Surfaces from a profile pushed along a direction, turned about an axis, a sphere, or a surface offset along its normals (**Make Solid** fills the space between the two). |
 | **Sweep** | A surface made by moving a profile along one or more rails. GenSurf has four sweeps, named by profile: *Curve* (any curve), *Ruled* (a straight line), *Arc* (a circle or arc) and *Conic* (an exact conic). Their modes are named by geometry, e.g. *2 rails*, *Rail + direction*, *Angle to surface*. |
 | **Solution** (sweeps) | Which of several possible lines or arcs is meant, counted from 0. The panel says how many there are. |

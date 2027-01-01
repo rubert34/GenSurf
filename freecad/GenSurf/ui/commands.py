@@ -201,6 +201,8 @@ class _FeatureCommand:
                 i = len(picks)
             else:
                 picked, sub = picks[i]
+                if prop in getattr(obj.Proxy, "WHOLE", ()):
+                    sub = split_path(sub)[0]
                 if matches(expect, picked, sub):
                     setattr(obj, prop, (picked, [sub] if sub else []))
                 i += 1
@@ -356,6 +358,21 @@ _FEATURES = (
      QT_TRANSLATE_NOOP("GenSurf_Untrim",
                        "Take trims off again: all of a face, its holes, "
                        "single edges, or what was cut off a curve")),
+    ("GenSurf_NearestPiece", "GenSurf::NearestPiece",
+     QT_TRANSLATE_NOOP("GenSurf_NearestPiece", "Nearest Piece"),
+     QT_TRANSLATE_NOOP("GenSurf_NearestPiece",
+                       "Keep one piece of an element that has several: the "
+                       "nearest to something, or the farthest")),
+    ("GenSurf_Extremum", "GenSurf::Extremum",
+     QT_TRANSLATE_NOOP("GenSurf_Extremum", "Extremum"),
+     QT_TRANSLATE_NOOP("GenSurf_Extremum",
+                       "Where an element is highest along a direction, "
+                       "farthest from something, or turned the most")),
+    ("GenSurf_IsoparametricCurve", "GenSurf::IsoparametricCurve",
+     QT_TRANSLATE_NOOP("GenSurf_IsoparametricCurve", "Isoparametric Curve"),
+     QT_TRANSLATE_NOOP("GenSurf_IsoparametricCurve",
+                       "A surface's own lines as curves, through a click, "
+                       "through points or evenly spread")),
     ("GenSurf_Join", "GenSurf::Join",
      QT_TRANSLATE_NOOP("GenSurf_Join", "Join GS"),
      QT_TRANSLATE_NOOP("GenSurf_Join",
@@ -477,10 +494,12 @@ _GROUPS = {
     "GenSurf_Group_DeriveCurves": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_DeriveCurves", "Derive curves"),
         QT_TRANSLATE_NOOP("GenSurf_Group_DeriveCurves",
-                          "Extract, Boundary Curves, Intersection GS and "
-                          "Projection"),
+                          "Extract, Boundary Curves, Isoparametric Curve, "
+                          "Intersection GS, Projection, Extremum and "
+                          "Nearest Piece"),
         ["GenSurf_Extract", "GenSurf_BoundaryCurves",
-         "GenSurf_Intersection", "GenSurf_Projection"]),
+         "GenSurf_IsoparametricCurve", "GenSurf_Intersection",
+         "GenSurf_Projection", "GenSurf_Extremum", "GenSurf_NearestPiece"]),
     "GenSurf_Group_BasicSurfaces": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_BasicSurfaces", "Basic surfaces"),
         QT_TRANSLATE_NOOP("GenSurf_Group_BasicSurfaces",

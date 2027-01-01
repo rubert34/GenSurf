@@ -65,6 +65,7 @@ def _vertices_result(points, what):
 
 class Intersection(GSFeature):
     TYPE_ID = "GenSurf::Intersection"
+    SEVERAL = True   # the panel offers to keep one piece
     REQUIRED_LINKS = ("Element1", "Element2")
     INPUT_SLOTS = (
         ("Element1", "First element",

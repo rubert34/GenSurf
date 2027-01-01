@@ -116,6 +116,19 @@ current names of the operators.
     compare before and after.
   - The teeth cannot be picked any more and are not exported: they are no
     longer part of the shape. Existing combs follow when they recompute.
+- Isoparametric Curve (GenSurf Curves, Derive curves): a surface's own lines
+  as curves, along U, V or both. Click the surface where the line should go,
+  and click again to move it; or pick points, or spread several evenly. The
+  curves are exactly on the surface and as simple as it is. They stop at
+  trims and holes, and run on over the faces next to them.
+- Extremum: where a curve, surface or solid is highest along a direction,
+  farthest from a point, axis or plane, or turned the most around an axis.
+  Level edges and faces come out whole; where several places tie, more
+  directions choose. The value is shown, and can be used in formulas.
+- Nearest Piece: keeps one piece of a result that has several, the nearest to
+  something or the farthest. Intersection, Projection, Cut, the offset curves
+  and Isoparametric Curve offer it in their panel when they give more than
+  one piece (*Keep One Piece*).
 - The sweeps have eight more ways to define their section:
   - Sweep Ruled: *Angle to curve* (measured from the way to a second
     curve), *Tangent to surface* (from the rail to where the line touches)

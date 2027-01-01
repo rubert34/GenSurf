@@ -21,6 +21,7 @@ from PySide import QtCore, QtGui, QtWidgets
 
 from freecad.GenSurf.features.base import GSFeature
 from freecad.GenSurf.features.picks import split_path
+from freecad.GenSurf.features.pieces import pieces
 from freecad.GenSurf.ui.numbers import count_field, property_field, show
 from freecad.GenSurf.ui.picking import (
     from_observer, kind_of, label_of, on_one_object, watch)
@@ -295,7 +296,13 @@ def build_params_box(obj, skip_names, error_cb, changed=None):
         names = unused(obj)
         for name, _doc, w in rows:
             form.setRowVisible(w, name not in names)
+    def show_values():
+        for name, _doc, w in rows:
+            if w.property("rawValue") is not None or isinstance(
+                    w, QtWidgets.QAbstractSpinBox):
+                show(w, getattr(obj, name))
     box.hide_unused, box.show_lengths = hide_unused, show_lengths
+    box.show_values = show_values
     hide_unused()
     return box
 
@@ -411,6 +418,11 @@ class FeatureTaskPanel(Panel):
         self.notes = QtWidgets.QLabel("")
         self.notes.setWordWrap(True)
         layout.addWidget(self.notes)
+        self.one_piece = QtWidgets.QPushButton("Keep One Piece")
+        self.one_piece.setToolTip("Press OK here, and go on with Nearest "
+                                  "Piece to choose which piece to keep")
+        self.one_piece.clicked.connect(self._keep_one)
+        layout.addWidget(self.one_piece)
         layout.addWidget(self.hint)
         layout.addStretch()
 
@@ -435,6 +447,23 @@ class FeatureTaskPanel(Panel):
         text = "\n".join(part for part in parts if part)
         self.notes.setText(text)
         self.notes.setVisible(bool(text))
+        self.one_piece.setVisible(self._in_pieces())
+
+    def _in_pieces(self):
+        """Is the result in several pieces, where one may be meant?"""
+        obj = self.obj
+        return getattr(obj.Proxy, "SEVERAL", False) and obj.isValid() and \
+            not obj.Shape.isNull() and len(pieces(obj.Shape)) > 1
+
+    def _keep_one(self):
+        """OK, and then Nearest Piece with this result."""
+        obj = self.obj
+        self.accept()
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(obj)
+        # the panel has to be gone before the next one opens
+        QtCore.QTimer.singleShot(
+            0, lambda: Gui.runCommand("GenSurf_NearestPiece"))
 
     def _changed(self, name):
         """An option was changed: other inputs may matter now."""
@@ -497,6 +526,13 @@ class FeatureTaskPanel(Panel):
             btn.setChecked(False)
         self.hint.setText("All required inputs set — press OK to finish.")
 
+    def _clicked_again(self):
+        """Something picked before was clicked at another place."""
+        Gui.Selection.clearSelection()   # so that it can be clicked again
+        self._params.show_values()
+        self.obj.Document.recompute()
+        self._tell()
+
     def _arm_next_after(self, prop):
         """Sequential picking: after filling a slot, arm the
         NEXT empty slot in declaration order — optional ones included,
@@ -516,7 +552,7 @@ class FeatureTaskPanel(Panel):
 
     # -- FreeCAD selection observer callback -------------------------------
 
-    def addSelection(self, doc_name, obj_name, sub, _pos):
+    def addSelection(self, doc_name, obj_name, sub, pos):
         if self.armed is None:
             return
         picked, sub = from_observer(doc_name, obj_name, sub)
@@ -532,10 +568,15 @@ class FeatureTaskPanel(Panel):
                 return
         if self.armed in getattr(self.obj.Proxy, "WHOLE", ()):
             sub = split_path(sub)[0]   # the object, wherever it is clicked
-            if any(o is picked and sub in (subs or ("",)) for o, subs in
+            if self._is_multi(self.armed) and any(o is picked and sub in (subs or ("",)) for o, subs in
                    getattr(self.obj, self.armed) or ()):
                 return
         try:
+            clicked = getattr(self.obj.Proxy, "picked_at", None)
+            if clicked is not None and clicked(self.obj, self.armed, picked,
+                                               sub, pos):
+                self._clicked_again()
+                return
             if self._is_multi(self.armed) and \
                     on_one_object(self.obj, self.armed):
                 before = getattr(self.obj, self.armed)
@@ -557,6 +598,9 @@ class FeatureTaskPanel(Panel):
             return
         field, _btn = self._widgets[self.armed]
         field.setText(self._describe(self.armed))
+        if clicked is not None:
+            Gui.Selection.clearSelection()   # to be clicked again
+            self._params.show_values()
         self.obj.Document.recompute()  # live preview
         self._tell()
         self._hide_unused()

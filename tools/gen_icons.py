@@ -378,6 +378,27 @@ ICONS["Extract"] = (
     arrow(28, 42, 42, 32, w=4.6, hw=11, hl=9)
 )
 
+ICONS["NearestPiece"] = (
+    ghost("M2 26 L 16 16 L 30 26 L 16 36 Z") +
+    ghost("M4 52 L 18 42 L 32 52 L 18 62 Z") +
+    surf("M28 34 L 45 22 L 62 34 L 45 46 Z") +
+    arrow(45, 4, 45, 24, w=4.6, hw=11, hl=9) +
+    dot(45, 6, 4.5)
+)
+
+ICONS["Extremum"] = (
+    surf("M2 58 Q 14 18 32 18 Q 50 18 62 58 Q 32 46 2 58 Z") +
+    arrow(32, 18, 32, 1, w=4.2, hw=10, hl=8) +
+    rcurve("M14 18 L 50 18", w=2.6, cw=4.4) +
+    dot(32, 18, 5)
+)
+
+ICONS["IsoparametricCurve"] = (
+    surf("M3 50 Q 20 36 61 48 L 56 14 Q 24 4 8 18 Z") +
+    rcurve("M5 34 Q 24 20 58 31", w=3.6) +
+    rcurve("M35 9 Q 32 24 36 43", w=3.6)
+)
+
 # ============================================================ operations / transforms
 ICONS["Translate"] = (
     ghost("M2 40 Q 14 28 26 34 L 26 52 Q 14 46 2 58 Z") +
