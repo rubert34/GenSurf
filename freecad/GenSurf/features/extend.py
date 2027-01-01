@@ -72,9 +72,7 @@ def _extension_edge_spline(curve, at_last, target):
         return _make_bezier_edge(seg)
 
     # derivative magnitude at the end for an initial guess, then bisect
-    d1 = span.tangent(1.0 if at_last else 0.0)[0]
-    scale = max(App.Vector(d1).Length, 1e-9)
-    # tangent() returns a unit vector; recover the true speed via points
+    # (tangent() returns a unit vector, so the speed comes from points)
     p_a = span.value(1.0 if at_last else 0.0)
     p_b = span.value(1.0 - 1e-6 if at_last else 1e-6)
     speed = max((p_a - p_b).Length / 1e-6, 1e-9)

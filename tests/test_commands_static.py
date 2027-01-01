@@ -1,6 +1,6 @@
 """Static checks of the GUI command layout (no GUI needed).
 
-gensurf/ui/commands.py imports FreeCADGui, so it is read as source here:
+ui/commands.py imports FreeCADGui, so it is read as source here:
 every operator has exactly one command, every command has its icon and
 appears once in the toolbars, and the toolbars are the task groups.
 """
@@ -27,13 +27,48 @@ def _constants():
     return values
 
 
+class _Unmarked(ast.NodeTransformer):
+    """The texts without their translation mark, each checked to be marked
+    for the context in which FreeCAD looks it up."""
+
+    def __init__(self, context):
+        self.context = context
+
+    def visit_Call(self, node):
+        assert node.func.id == "QT_TRANSLATE_NOOP"
+        context, text = (ast.literal_eval(a) for a in node.args)
+        assert context == self.context, text
+        return ast.Constant(text)
+
+    def visit_Tuple(self, node):
+        name = node.elts[0] if node.elts else None
+        if isinstance(name, ast.Constant) and \
+                str(name.value).startswith("GenSurf_"):
+            assert all(isinstance(e, ast.Call) for e in node.elts[2:])
+            return _Unmarked(name.value).generic_visit(node)
+        return self.generic_visit(node)
+
+
 def _layout():
     values = _constants()
-    features = ast.literal_eval(values["_FEATURES"])
-    toolbars = ast.literal_eval(values["TOOLBARS"])
+    features = ast.literal_eval(
+        _Unmarked("").visit(values["_FEATURES"]))
+    for title in values["TOOLBARS"].elts + values["_MENU_TITLES"].elts:
+        title = title.elts[0] if isinstance(title, ast.Tuple) else title
+        assert isinstance(title, ast.Call), ast.unparse(title)
+    toolbars = ast.literal_eval(
+        _Unmarked("Workbench").visit(values["TOOLBARS"]))
+    titles = ast.literal_eval(
+        _Unmarked("Workbench").visit(values["_MENU_TITLES"]))
+    assert tuple(f"GenSurf {t}" for t in titles) == tuple(
+        t for t, _items in toolbars)
     groups = {}
     for key, call in zip(values["_GROUPS"].keys, values["_GROUPS"].values):
-        groups[ast.literal_eval(key)] = ast.literal_eval(call.args[2])
+        name = ast.literal_eval(key)
+        for text in call.args[:2]:
+            assert isinstance(text, ast.Call), ast.unparse(text)
+            _Unmarked(name).visit(text)
+        groups[name] = ast.literal_eval(call.args[2])
     return features, toolbars, groups
 
 

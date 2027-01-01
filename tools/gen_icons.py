@@ -201,8 +201,8 @@ ICONS["Projection"] = (
 )
 
 ICONS["BoundaryCurves"] = (
-    f'<path d="M12 12 Q 32 3 52 12 Q 61 32 52 52 Q 32 61 12 52 Q 3 32 12 12 Z" '
-    f'fill="#71b2f8" fill-opacity="0.35"/>' +
+    '<path d="M12 12 Q 32 3 52 12 Q 61 32 52 52 Q 32 61 12 52 Q 3 32 12 12 Z" '
+    'fill="#71b2f8" fill-opacity="0.35"/>' +
     rcurve("M12 12 Q 32 3 52 12 Q 61 32 52 52 Q 32 61 12 52 Q 3 32 12 12 Z", w=4.6)
 )
 
@@ -286,7 +286,7 @@ ICONS["SweepCurve"] = (
 )
 
 ICONS["SweepRuled"] = (
-    f'<path d="M4 50 Q 30 36 60 44 L 62 16 Q 32 8 6 22 Z" fill="#71b2f8" fill-opacity="0.45"/>' +
+    '<path d="M4 50 Q 30 36 60 44 L 62 16 Q 32 8 6 22 Z" fill="#71b2f8" fill-opacity="0.45"/>' +
     bcurve("M10 46 L 12 20 M 24 41 L 26 15 M 38 39 L 40 13 M 52 41 L 54 15", w=3.2) +
     rcurve("M4 50 Q 30 36 60 44", w=4.4) +
     rcurve("M6 22 Q 32 8 62 16", w=4.4)
@@ -384,7 +384,7 @@ ICONS["Rotate"] = (
     f'<path d="M14 12 A 26 16 0 0 1 46 12" fill="none" stroke="{GRN_D}" '
     f'stroke-width="4.6" stroke-linecap="round"/>' +
     arrowhead((50, 15), 55) +
-    f'<circle cx="30" cy="56" r="4.5" fill="#555" stroke="#1a1a1a" stroke-width="1.8"/>'
+    '<circle cx="30" cy="56" r="4.5" fill="#555" stroke="#1a1a1a" stroke-width="1.8"/>'
 )
 
 ICONS["Scale"] = (
@@ -405,7 +405,7 @@ ICONS["Symmetry"] = (
 ICONS["ConstructionSet"] = (
     surf("M2 18 Q 2 13 7 13 L 22 13 L 28 20 L 57 20 Q 62 20 62 25 L 62 51 "
          "Q 62 56 57 56 L 7 56 Q 2 56 2 51 Z", "oV", sw=2.6, stroke="#8f5902") +
-    f'<path d="M2 25 L 62 25" stroke="#8f5902" stroke-width="2" opacity="0.55"/>' +
+    '<path d="M2 25 L 62 25" stroke="#8f5902" stroke-width="2" opacity="0.55"/>' +
     bcurve("M12 47 Q 26 30 50 38", w=4, color="#16437e") +
     dot(12, 47, 4.5) + dot(50, 38, 4.5)
 )

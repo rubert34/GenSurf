@@ -17,6 +17,9 @@ current names of the operators.
   surface reaches the line between the ends of the rails without an extra
   face there; the panel twists a little for it, and the panel window says
   by how much.
+- The names and hints of the tools, toolbars and menus can be translated.
+- `SECURITY.md`, and checks that run on GitHub for every change: the
+  code, `package.xml` and the whole test suite on FreeCAD 26.3.
 
 ### Fixed
 - Tools read what you pick where you see it. A curve or face inside a

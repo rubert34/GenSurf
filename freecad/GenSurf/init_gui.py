@@ -1,18 +1,28 @@
 """The workbench, as FreeCAD shows it. Imported at every start of the
 window, never by freecadcmd; the tools load in Initialize()."""
 
+import os
+
+import FreeCAD as App
 import FreeCADGui
+
+from freecad import GenSurf
+
+translate = App.Qt.translate
+
+FreeCADGui.addLanguagePath(
+    os.path.join(GenSurf.PACKAGE_DIR, "resources", "translations"))
+FreeCADGui.updateLocale()
 
 
 class GenerativeSurfacesWorkbench(FreeCADGui.Workbench):
     """Generative surfacing workbench."""
 
     MenuText = "GenSurf"
-    ToolTip = "Generative wireframe and surface modeling"
+    ToolTip = translate("Workbench",
+                        "Generative wireframe and surface modeling")
 
     def __init__(self):
-        import os
-        from freecad import GenSurf
         self.Icon = os.path.join(
             GenSurf.PACKAGE_DIR, "resources", "icons", "GenSurf_Workbench.svg"
         )
@@ -32,7 +42,6 @@ class GenerativeSurfacesWorkbench(FreeCADGui.Workbench):
     def Activated(self):
         # Give GenSurf features in already open documents their view
         # providers (files saved without GUI data restore without them).
-        import FreeCAD as App
         from freecad.GenSurf.ui.view_provider import ensure_view_providers
         for name in App.listDocuments():
             ensure_view_providers(App.getDocument(name))

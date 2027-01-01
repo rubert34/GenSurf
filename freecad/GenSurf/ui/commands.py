@@ -17,6 +17,10 @@ from freecad.GenSurf.containers import make_construction_set, is_set
 from freecad.GenSurf.ui.picking import kind_of, selected
 from freecad.GenSurf.ui.undo import undo_step
 
+# marks a text for translation and returns it as it is: FreeCAD looks up a
+# command's texts under the command's name, and titles under "Workbench"
+QT_TRANSLATE_NOOP = App.Qt.QT_TRANSLATE_NOOP
+
 ICON_DIR = os.path.join(GenSurf.PACKAGE_DIR, "resources", "icons")
 
 
@@ -27,8 +31,11 @@ def _icon(command_name):
 class _InsertConstructionSet:
     def GetResources(self):
         return {
-            "MenuText": "Construction Set",
-            "ToolTip": "Insert a construction set and make it active",
+            "MenuText": QT_TRANSLATE_NOOP("GenSurf_ConstructionSet",
+                                          "Construction Set"),
+            "ToolTip": QT_TRANSLATE_NOOP(
+                "GenSurf_ConstructionSet",
+                "Insert a construction set and make it active"),
             "Pixmap": _icon("GenSurf_ConstructionSet"),
         }
 
@@ -44,10 +51,13 @@ class _InsertConstructionSet:
 class _SetActive:
     def GetResources(self):
         return {
-            "MenuText": "Set Active / Inactive",
-            "ToolTip": "Make the selected construction set active (new "
-                       "features go into it), or inactive if it already "
-                       "is (new features go to the top level)",
+            "MenuText": QT_TRANSLATE_NOOP("GenSurf_SetActive",
+                                          "Set Active / Inactive"),
+            "ToolTip": QT_TRANSLATE_NOOP(
+                "GenSurf_SetActive",
+                "Make the selected construction set active (new features go "
+                "into it), or inactive if it already is (new features go to "
+                "the top level)"),
             "Pixmap": _icon("GenSurf_SetActive"),
         }
 
@@ -142,96 +152,190 @@ class _FeatureCommand:
 #: own (its Part workbench has a Loft too) carries NAME_SUFFIX.
 _FEATURES = (
     # -- curves
-    ("GenSurf_Point", "GenSurf::Point", "Point GS",
-     "Point: coordinates, on curve/plane/surface, center, between"),
-    ("GenSurf_Line", "GenSurf::Line", "Line GS",
-     "Line: point-point, point-direction, tangent, surface normal"),
-    ("GenSurf_Plane", "GenSurf::DatumPlane", "Plane GS",
-     "Offset datum plane from a planar support"),
-    ("GenSurf_Circle", "GenSurf::Circle", "Circle GS",
-     "Circle or arc: center/radius, points, axis definitions"),
-    ("GenSurf_Spline", "GenSurf::Spline", "Spline",
-     "Spline through ordered points with optional tangents"),
-    ("GenSurf_Helix", "GenSurf::Helix", "Helix GS",
-     "Helix around an axis from a starting point"),
-    ("GenSurf_Spine", "GenSurf::SpineCurve", "Spine",
-     "Curve crossing ordered section planes at right angles"),
-    ("GenSurf_CurveFillet", "GenSurf::CurveFillet", "Curve Fillet",
-     "Fillet arc between two curves, with optional trimming"),
-    ("GenSurf_BridgeCurve", "GenSurf::BridgeCurve", "Bridge Curve",
-     "Curve joining two curve ends with G0/G1/G2 continuity and tension"),
+    ("GenSurf_Point", "GenSurf::Point",
+     QT_TRANSLATE_NOOP("GenSurf_Point", "Point GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Point",
+                       "Point: coordinates, on curve/plane/surface, center, "
+                       "between")),
+    ("GenSurf_Line", "GenSurf::Line",
+     QT_TRANSLATE_NOOP("GenSurf_Line", "Line GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Line",
+                       "Line: point-point, point-direction, tangent, "
+                       "surface normal")),
+    ("GenSurf_Plane", "GenSurf::DatumPlane",
+     QT_TRANSLATE_NOOP("GenSurf_Plane", "Plane GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Plane",
+                       "Offset datum plane from a planar support")),
+    ("GenSurf_Circle", "GenSurf::Circle",
+     QT_TRANSLATE_NOOP("GenSurf_Circle", "Circle GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Circle",
+                       "Circle or arc: center/radius, points, axis "
+                       "definitions")),
+    ("GenSurf_Spline", "GenSurf::Spline",
+     QT_TRANSLATE_NOOP("GenSurf_Spline", "Spline"),
+     QT_TRANSLATE_NOOP("GenSurf_Spline",
+                       "Spline through ordered points with optional "
+                       "tangents")),
+    ("GenSurf_Helix", "GenSurf::Helix",
+     QT_TRANSLATE_NOOP("GenSurf_Helix", "Helix GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Helix",
+                       "Helix around an axis from a starting point")),
+    ("GenSurf_Spine", "GenSurf::SpineCurve",
+     QT_TRANSLATE_NOOP("GenSurf_Spine", "Spine"),
+     QT_TRANSLATE_NOOP("GenSurf_Spine",
+                       "Curve crossing ordered section planes at right "
+                       "angles")),
+    ("GenSurf_CurveFillet", "GenSurf::CurveFillet",
+     QT_TRANSLATE_NOOP("GenSurf_CurveFillet", "Curve Fillet"),
+     QT_TRANSLATE_NOOP("GenSurf_CurveFillet",
+                       "Fillet arc between two curves, with optional "
+                       "trimming")),
+    ("GenSurf_BridgeCurve", "GenSurf::BridgeCurve",
+     QT_TRANSLATE_NOOP("GenSurf_BridgeCurve", "Bridge Curve"),
+     QT_TRANSLATE_NOOP("GenSurf_BridgeCurve",
+                       "Curve joining two curve ends with G0/G1/G2 "
+                       "continuity and tension")),
     ("GenSurf_OffsetCurveOnSurface", "GenSurf::OffsetCurveOnSurface",
-     "Offset Curve on Surface",
-     "Offset a curve on its support at a constant distance"),
-    ("GenSurf_OffsetCurve3D", "GenSurf::OffsetCurve3D", "Offset Curve 3D",
-     "Offset a 3D curve perpendicular to a direction"),
-    ("GenSurf_Extract", "GenSurf::Extract", "Extract",
-     "Extract faces or edges, each with its own propagation"),
-    ("GenSurf_BoundaryCurves", "GenSurf::BoundaryCurves", "Boundary Curves",
-     "Free boundary of a surface, with propagation and limits"),
-    ("GenSurf_Intersection", "GenSurf::Intersection", "Intersection GS",
-     "Intersect two elements: points, curves or surface pieces"),
-    ("GenSurf_Projection", "GenSurf::ProjectedCurve", "Projection",
-     "Project a curve onto a support surface"),
+     QT_TRANSLATE_NOOP("GenSurf_OffsetCurveOnSurface",
+                       "Offset Curve on Surface"),
+     QT_TRANSLATE_NOOP("GenSurf_OffsetCurveOnSurface",
+                       "Offset a curve on its support at a constant "
+                       "distance")),
+    ("GenSurf_OffsetCurve3D", "GenSurf::OffsetCurve3D",
+     QT_TRANSLATE_NOOP("GenSurf_OffsetCurve3D", "Offset Curve 3D"),
+     QT_TRANSLATE_NOOP("GenSurf_OffsetCurve3D",
+                       "Offset a 3D curve perpendicular to a direction")),
+    ("GenSurf_Extract", "GenSurf::Extract",
+     QT_TRANSLATE_NOOP("GenSurf_Extract", "Extract"),
+     QT_TRANSLATE_NOOP("GenSurf_Extract",
+                       "Extract faces or edges, each with its own "
+                       "propagation")),
+    ("GenSurf_BoundaryCurves", "GenSurf::BoundaryCurves",
+     QT_TRANSLATE_NOOP("GenSurf_BoundaryCurves", "Boundary Curves"),
+     QT_TRANSLATE_NOOP("GenSurf_BoundaryCurves",
+                       "Free boundary of a surface, with propagation and "
+                       "limits")),
+    ("GenSurf_Intersection", "GenSurf::Intersection",
+     QT_TRANSLATE_NOOP("GenSurf_Intersection", "Intersection GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Intersection",
+                       "Intersect two elements: points, curves or surface "
+                       "pieces")),
+    ("GenSurf_Projection", "GenSurf::ProjectedCurve",
+     QT_TRANSLATE_NOOP("GenSurf_Projection", "Projection"),
+     QT_TRANSLATE_NOOP("GenSurf_Projection",
+                       "Project a curve onto a support surface")),
     # -- surfaces
-    ("GenSurf_Extrude", "GenSurf::ExtrudedSurface", "Extrude GS",
-     "Extrude a profile into a surface"),
-    ("GenSurf_Revolve", "GenSurf::RevolvedSurface", "Revolve GS",
-     "Revolve a profile around an axis into a surface"),
-    ("GenSurf_Sphere", "GenSurf::Sphere", "Sphere GS",
-     "Spherical surface, whole or bounded by latitude/longitude angles"),
-    ("GenSurf_Offset", "GenSurf::OffsetSurface", "Offset Surface",
-     "Offset a surface along its normals"),
-    ("GenSurf_SweepCurve", "GenSurf::SweepExplicit", "Sweep Curve",
-     "Sweep a profile curve along one or two rails, or a rail and a "
-     "direction"),
-    ("GenSurf_SweepRuled", "GenSurf::SweepLine", "Sweep Ruled",
-     "Ruled sweep: between rails, about a middle rail, at an angle to a "
-     "surface, or drafted from a direction"),
-    ("GenSurf_SweepArc", "GenSurf::SweepCircle", "Sweep Arc",
-     "Circular sweep: through three rails, two rails and a radius, or "
-     "around a center rail"),
-    ("GenSurf_SweepConic", "GenSurf::SweepConic", "Sweep Conic",
-     "Conic sweep: tangent to two surfaces, or through five rails"),
-    ("GenSurf_Loft", "GenSurf::Loft", "Loft GS",
-     "Surface through ordered sections, optionally following rails"),
-    ("GenSurf_Fill", "GenSurf::Fill", "Fill",
-     "N-sided patch bounded by a closed loop of curves"),
-    ("GenSurf_Blend", "GenSurf::BlendSurface", "Blend",
-     "Surface between two curves with G0/G1/G2 continuity"),
-    ("GenSurf_Developable", "GenSurf::Developable", "Developable Surface",
-     "Panel between two rails that can be cut from a flat sheet, with its "
-     "flat shape"),
+    ("GenSurf_Extrude", "GenSurf::ExtrudedSurface",
+     QT_TRANSLATE_NOOP("GenSurf_Extrude", "Extrude GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Extrude", "Extrude a profile into a surface")),
+    ("GenSurf_Revolve", "GenSurf::RevolvedSurface",
+     QT_TRANSLATE_NOOP("GenSurf_Revolve", "Revolve GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Revolve",
+                       "Revolve a profile around an axis into a surface")),
+    ("GenSurf_Sphere", "GenSurf::Sphere",
+     QT_TRANSLATE_NOOP("GenSurf_Sphere", "Sphere GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Sphere",
+                       "Spherical surface, whole or bounded by "
+                       "latitude/longitude angles")),
+    ("GenSurf_Offset", "GenSurf::OffsetSurface",
+     QT_TRANSLATE_NOOP("GenSurf_Offset", "Offset Surface"),
+     QT_TRANSLATE_NOOP("GenSurf_Offset",
+                       "Offset a surface along its normals")),
+    ("GenSurf_SweepCurve", "GenSurf::SweepExplicit",
+     QT_TRANSLATE_NOOP("GenSurf_SweepCurve", "Sweep Curve"),
+     QT_TRANSLATE_NOOP("GenSurf_SweepCurve",
+                       "Sweep a profile curve along one or two rails, or a "
+                       "rail and a direction")),
+    ("GenSurf_SweepRuled", "GenSurf::SweepLine",
+     QT_TRANSLATE_NOOP("GenSurf_SweepRuled", "Sweep Ruled"),
+     QT_TRANSLATE_NOOP("GenSurf_SweepRuled",
+                       "Ruled sweep: between rails, about a middle rail, at "
+                       "an angle to a surface, or drafted from a direction")),
+    ("GenSurf_SweepArc", "GenSurf::SweepCircle",
+     QT_TRANSLATE_NOOP("GenSurf_SweepArc", "Sweep Arc"),
+     QT_TRANSLATE_NOOP("GenSurf_SweepArc",
+                       "Circular sweep: through three rails, two rails and "
+                       "a radius, or around a center rail")),
+    ("GenSurf_SweepConic", "GenSurf::SweepConic",
+     QT_TRANSLATE_NOOP("GenSurf_SweepConic", "Sweep Conic"),
+     QT_TRANSLATE_NOOP("GenSurf_SweepConic",
+                       "Conic sweep: tangent to two surfaces, or through "
+                       "five rails")),
+    ("GenSurf_Loft", "GenSurf::Loft",
+     QT_TRANSLATE_NOOP("GenSurf_Loft", "Loft GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Loft",
+                       "Surface through ordered sections, optionally "
+                       "following rails")),
+    ("GenSurf_Fill", "GenSurf::Fill",
+     QT_TRANSLATE_NOOP("GenSurf_Fill", "Fill"),
+     QT_TRANSLATE_NOOP("GenSurf_Fill",
+                       "N-sided patch bounded by a closed loop of curves")),
+    ("GenSurf_Blend", "GenSurf::BlendSurface",
+     QT_TRANSLATE_NOOP("GenSurf_Blend", "Blend"),
+     QT_TRANSLATE_NOOP("GenSurf_Blend",
+                       "Surface between two curves with G0/G1/G2 continuity")),
+    ("GenSurf_Developable", "GenSurf::Developable",
+     QT_TRANSLATE_NOOP("GenSurf_Developable", "Developable Surface"),
+     QT_TRANSLATE_NOOP("GenSurf_Developable",
+                       "Panel between two rails that can be cut from a flat "
+                       "sheet, with its flat shape")),
     # -- edit
-    ("GenSurf_Split", "GenSurf::Split", "Split GS",
-     "Split an element by a cutter, keeping one side"),
-    ("GenSurf_Trim", "GenSurf::Trim", "Trim GS",
-     "Mutually trim two elements into one"),
-    ("GenSurf_Join", "GenSurf::Join", "Join GS",
-     "Assemble surfaces or curves into one element"),
-    ("GenSurf_MakeSolid", "GenSurf::MakeSolid", "Make Solid",
-     "Turn a closed set of surfaces into a solid"),
-    ("GenSurf_SurfaceFillet", "GenSurf::SurfaceFillet", "Surface Fillet",
-     "Rolling-ball fillet between two support surfaces"),
-    ("GenSurf_EdgeFillet", "GenSurf::EdgeFillet", "Edge Fillet",
-     "Round edges of a surface at a constant radius"),
-    ("GenSurf_Chamfer", "GenSurf::Chamfer", "Chamfer GS",
-     "Bevel edges of a surface"),
-    ("GenSurf_Extend", "GenSurf::Extend", "Extend",
-     "Naturally extrapolate a curve or surface past a picked extremity"),
-    ("GenSurf_Translate", "GenSurf::Translate", "Translate",
-     "Translated copy along a picked direction"),
-    ("GenSurf_Rotate", "GenSurf::Rotate", "Rotate GS",
-     "Rotated copy around a picked axis"),
-    ("GenSurf_Scale", "GenSurf::Scale", "Scale GS",
-     "Scaled copy about a point, plane or line reference"),
-    ("GenSurf_Symmetry", "GenSurf::Symmetry", "Symmetry",
-     "Mirror an element about a point, line or plane"),
-    ("GenSurf_Heal", "GenSurf::Heal", "Heal GS",
-     "Repair surfaces: geometry fixes, small edges, simplification"),
+    ("GenSurf_Split", "GenSurf::Split",
+     QT_TRANSLATE_NOOP("GenSurf_Split", "Split GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Split",
+                       "Split an element by a cutter, keeping one side")),
+    ("GenSurf_Trim", "GenSurf::Trim",
+     QT_TRANSLATE_NOOP("GenSurf_Trim", "Trim GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Trim", "Mutually trim two elements into one")),
+    ("GenSurf_Join", "GenSurf::Join",
+     QT_TRANSLATE_NOOP("GenSurf_Join", "Join GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Join",
+                       "Assemble surfaces or curves into one element")),
+    ("GenSurf_MakeSolid", "GenSurf::MakeSolid",
+     QT_TRANSLATE_NOOP("GenSurf_MakeSolid", "Make Solid"),
+     QT_TRANSLATE_NOOP("GenSurf_MakeSolid",
+                       "Turn a closed set of surfaces into a solid")),
+    ("GenSurf_SurfaceFillet", "GenSurf::SurfaceFillet",
+     QT_TRANSLATE_NOOP("GenSurf_SurfaceFillet", "Surface Fillet"),
+     QT_TRANSLATE_NOOP("GenSurf_SurfaceFillet",
+                       "Rolling-ball fillet between two support surfaces")),
+    ("GenSurf_EdgeFillet", "GenSurf::EdgeFillet",
+     QT_TRANSLATE_NOOP("GenSurf_EdgeFillet", "Edge Fillet"),
+     QT_TRANSLATE_NOOP("GenSurf_EdgeFillet",
+                       "Round edges of a surface at a constant radius")),
+    ("GenSurf_Chamfer", "GenSurf::Chamfer",
+     QT_TRANSLATE_NOOP("GenSurf_Chamfer", "Chamfer GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Chamfer", "Bevel edges of a surface")),
+    ("GenSurf_Extend", "GenSurf::Extend",
+     QT_TRANSLATE_NOOP("GenSurf_Extend", "Extend"),
+     QT_TRANSLATE_NOOP("GenSurf_Extend",
+                       "Naturally extrapolate a curve or surface past a "
+                       "picked extremity")),
+    ("GenSurf_Translate", "GenSurf::Translate",
+     QT_TRANSLATE_NOOP("GenSurf_Translate", "Translate"),
+     QT_TRANSLATE_NOOP("GenSurf_Translate",
+                       "Translated copy along a picked direction")),
+    ("GenSurf_Rotate", "GenSurf::Rotate",
+     QT_TRANSLATE_NOOP("GenSurf_Rotate", "Rotate GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Rotate", "Rotated copy around a picked axis")),
+    ("GenSurf_Scale", "GenSurf::Scale",
+     QT_TRANSLATE_NOOP("GenSurf_Scale", "Scale GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Scale",
+                       "Scaled copy about a point, plane or line reference")),
+    ("GenSurf_Symmetry", "GenSurf::Symmetry",
+     QT_TRANSLATE_NOOP("GenSurf_Symmetry", "Symmetry"),
+     QT_TRANSLATE_NOOP("GenSurf_Symmetry",
+                       "Mirror an element about a point, line or plane")),
+    ("GenSurf_Heal", "GenSurf::Heal",
+     QT_TRANSLATE_NOOP("GenSurf_Heal", "Heal GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Heal",
+                       "Repair surfaces: geometry fixes, small edges, "
+                       "simplification")),
     # -- inspect
-    ("GenSurf_CurvatureComb", "GenSurf::CurvatureComb", "Curvature Comb",
-     "Curvature comb (porcupine) analysis of a curve"),
+    ("GenSurf_CurvatureComb", "GenSurf::CurvatureComb",
+     QT_TRANSLATE_NOOP("GenSurf_CurvatureComb", "Curvature Comb"),
+     QT_TRANSLATE_NOOP("GenSurf_CurvatureComb",
+                       "Curvature comb (porcupine) analysis of a curve")),
 )
 
 #: objects that a tool makes besides its own: (icon name, type identifier)
@@ -271,41 +375,61 @@ class _CommandGroup:
 # fly-out groups, by what the user wants to do
 _GROUPS = {
     "GenSurf_Group_CurveShapes": _CommandGroup(
-        "Curve shapes", "Circle GS, Spline, Helix GS and Spine",
+        QT_TRANSLATE_NOOP("GenSurf_Group_CurveShapes", "Curve shapes"),
+        QT_TRANSLATE_NOOP("GenSurf_Group_CurveShapes",
+                          "Circle GS, Spline, Helix GS and Spine"),
         ["GenSurf_Circle", "GenSurf_Spline", "GenSurf_Helix",
          "GenSurf_Spine"]),
     "GenSurf_Group_CurveFilletBridge": _CommandGroup(
-        "Curve fillet & bridge", "Curve Fillet and Bridge Curve",
+        QT_TRANSLATE_NOOP("GenSurf_Group_CurveFilletBridge",
+                          "Curve fillet & bridge"),
+        QT_TRANSLATE_NOOP("GenSurf_Group_CurveFilletBridge",
+                          "Curve Fillet and Bridge Curve"),
         ["GenSurf_CurveFillet", "GenSurf_BridgeCurve"]),
     "GenSurf_Group_OffsetCurves": _CommandGroup(
-        "Offset curves", "Offset Curve on Surface and Offset Curve 3D",
+        QT_TRANSLATE_NOOP("GenSurf_Group_OffsetCurves", "Offset curves"),
+        QT_TRANSLATE_NOOP("GenSurf_Group_OffsetCurves",
+                          "Offset Curve on Surface and Offset Curve 3D"),
         ["GenSurf_OffsetCurveOnSurface", "GenSurf_OffsetCurve3D"]),
     "GenSurf_Group_DeriveCurves": _CommandGroup(
-        "Derive curves",
-        "Extract, Boundary Curves, Intersection GS and Projection",
+        QT_TRANSLATE_NOOP("GenSurf_Group_DeriveCurves", "Derive curves"),
+        QT_TRANSLATE_NOOP("GenSurf_Group_DeriveCurves",
+                          "Extract, Boundary Curves, Intersection GS and "
+                          "Projection"),
         ["GenSurf_Extract", "GenSurf_BoundaryCurves",
          "GenSurf_Intersection", "GenSurf_Projection"]),
     "GenSurf_Group_BasicSurfaces": _CommandGroup(
-        "Basic surfaces",
-        "Extrude GS, Revolve GS, Sphere GS and Offset Surface",
+        QT_TRANSLATE_NOOP("GenSurf_Group_BasicSurfaces", "Basic surfaces"),
+        QT_TRANSLATE_NOOP("GenSurf_Group_BasicSurfaces",
+                          "Extrude GS, Revolve GS, Sphere GS and Offset "
+                          "Surface"),
         ["GenSurf_Extrude", "GenSurf_Revolve", "GenSurf_Sphere",
          "GenSurf_Offset"]),
     "GenSurf_Group_SurfacesFromCurves": _CommandGroup(
-        "Surfaces from curves",
-        "Sweeps, Loft GS, Fill, Blend and Developable Surface",
+        QT_TRANSLATE_NOOP("GenSurf_Group_SurfacesFromCurves",
+                          "Surfaces from curves"),
+        QT_TRANSLATE_NOOP("GenSurf_Group_SurfacesFromCurves",
+                          "Sweeps, Loft GS, Fill, Blend and Developable "
+                          "Surface"),
         ["GenSurf_SweepCurve", "GenSurf_SweepRuled", "GenSurf_SweepArc",
          "GenSurf_SweepConic", "GenSurf_Loft", "GenSurf_Fill",
          "GenSurf_Blend", "GenSurf_Developable"]),
     "GenSurf_Group_CutCombine": _CommandGroup(
-        "Cut & combine", "Split GS, Trim GS, Join GS and Make Solid",
+        QT_TRANSLATE_NOOP("GenSurf_Group_CutCombine", "Cut & combine"),
+        QT_TRANSLATE_NOOP("GenSurf_Group_CutCombine",
+                          "Split GS, Trim GS, Join GS and Make Solid"),
         ["GenSurf_Split", "GenSurf_Trim", "GenSurf_Join",
          "GenSurf_MakeSolid"]),
     "GenSurf_Group_EdgesFillets": _CommandGroup(
-        "Edges & fillets", "Surface Fillet, Edge Fillet and Chamfer GS",
+        QT_TRANSLATE_NOOP("GenSurf_Group_EdgesFillets", "Edges & fillets"),
+        QT_TRANSLATE_NOOP("GenSurf_Group_EdgesFillets",
+                          "Surface Fillet, Edge Fillet and Chamfer GS"),
         ["GenSurf_SurfaceFillet", "GenSurf_EdgeFillet",
          "GenSurf_Chamfer"]),
     "GenSurf_Group_Transform": _CommandGroup(
-        "Transform", "Translate, Rotate GS, Scale GS and Symmetry",
+        QT_TRANSLATE_NOOP("GenSurf_Group_Transform", "Transform"),
+        QT_TRANSLATE_NOOP("GenSurf_Group_Transform",
+                          "Translate, Rotate GS, Scale GS and Symmetry"),
         ["GenSurf_Translate", "GenSurf_Rotate", "GenSurf_Scale",
          "GenSurf_Symmetry"]),
 }
@@ -314,23 +438,22 @@ _GROUPS = {
 #: title: a workbench toolbar named like one of FreeCAD's own ("Edit" is
 #: the Undo / Redo toolbar) is merged into it and hidden with it, and
 #: shown / hidden state is shared with any other workbench's toolbar of
-#: the same name.
-TOOLBAR_PREFIX = "GenSurf "
-
-#: toolbar layout: fly-out groups + single buttons, by task
+#: the same name. The layout: fly-out groups + single buttons, by task.
 TOOLBARS = (
-    ("GenSurf Sets", ["GenSurf_ConstructionSet", "GenSurf_SetActive"]),
-    ("GenSurf Curves", [
+    (QT_TRANSLATE_NOOP("Workbench", "GenSurf Sets"), [
+        "GenSurf_ConstructionSet", "GenSurf_SetActive"]),
+    (QT_TRANSLATE_NOOP("Workbench", "GenSurf Curves"), [
         "GenSurf_Point", "GenSurf_Line", "GenSurf_Plane",
         "GenSurf_Group_CurveShapes", "GenSurf_Group_CurveFilletBridge",
         "GenSurf_Group_OffsetCurves", "GenSurf_Group_DeriveCurves"]),
-    ("GenSurf Surfaces", [
+    (QT_TRANSLATE_NOOP("Workbench", "GenSurf Surfaces"), [
         "GenSurf_Group_BasicSurfaces",
         "GenSurf_Group_SurfacesFromCurves"]),
-    ("GenSurf Edit", [
+    (QT_TRANSLATE_NOOP("Workbench", "GenSurf Edit"), [
         "GenSurf_Group_CutCombine", "GenSurf_Group_EdgesFillets",
         "GenSurf_Extend", "GenSurf_Group_Transform", "GenSurf_Heal"]),
-    ("GenSurf Inspect", ["GenSurf_CurvatureComb"]),
+    (QT_TRANSLATE_NOOP("Workbench", "GenSurf Inspect"), [
+        "GenSurf_CurvatureComb"]),
 )
 
 
@@ -342,15 +465,18 @@ def _expand(items):
     return out
 
 
-def menu_title(toolbar_title):
-    """Submenu title under the GenSurf menu: the toolbar's task name."""
-    task = toolbar_title[len(TOOLBAR_PREFIX):]
-    return task[:1].upper() + task[1:]
-
+#: submenu titles under the GenSurf menu, one per toolbar
+_MENU_TITLES = (
+    QT_TRANSLATE_NOOP("Workbench", "Sets"),
+    QT_TRANSLATE_NOOP("Workbench", "Curves"),
+    QT_TRANSLATE_NOOP("Workbench", "Surfaces"),
+    QT_TRANSLATE_NOOP("Workbench", "Edit"),
+    QT_TRANSLATE_NOOP("Workbench", "Inspect"),
+)
 
 #: menu layout: one submenu per toolbar, groups expanded
-MENUS = tuple((menu_title(title), _expand(items))
-              for title, items in TOOLBARS)
+MENUS = tuple((title, _expand(items))
+              for title, (_toolbar, items) in zip(_MENU_TITLES, TOOLBARS))
 
 
 def register_all():
