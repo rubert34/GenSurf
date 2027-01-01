@@ -269,7 +269,7 @@ def test_no_room(doc):
 def test_a_round_fillet_is_what_it_was(doc):
     box = Part.makeBox(40, 30, 20)
     fillet = _fillet(doc, box, _along_x, 2.0, Continuity="Tangent")
-    assert fillet.Proxy.unused(fillet) == {"LeadIn", "RadiusOf"}
+    assert {"LeadIn", "RadiusOf"} <= fillet.Proxy.unused(fillet)
     assert fillet.Shape.Volume == pytest.approx(box.makeFillet(2.0, [
         e for e in box.Edges if _along_x(e)]).Volume)
 

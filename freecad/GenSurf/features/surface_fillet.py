@@ -8,21 +8,20 @@ boundary are joined and filleted directly.
 A support may be one face or several joined ones: the fillet then runs
 across all of them (algorithm 2). Algorithm 1 used the first face only.
 
-Continuity Curvature gives sides without a jump in curvature, and still a
-true arc in the middle: the options of Edge Fillet.
+The size, constant or changing along the seam, and the way the fillet meets
+the supports are options it shares with Edge Fillet (``fillet_options``).
 
-Not implemented: the three-surface fillet (no OCC entry point), chordal
-and conic sections, a radius law, and keeping the supports untrimmed —
-the supports are always trimmed.
+Not implemented: the three-surface fillet (no OCC entry point), conic
+sections, and keeping the supports untrimmed — the supports are always
+trimmed.
 """
 
 import Part
 
-from .base import (KERNEL_ERRORS, WARNING, GSFeature, GSFeatureError,
-                   GenSurfError, make_feature, resolve_linksub)
+from .base import (WARNING, GSFeature, GSFeatureError, GenSurfError,
+                   make_feature, resolve_linksub)
 from .cutting import Cut, Known, NotCutThrough
-from .edge_fillet import (SIDE_BUTTONS, SIDE_ENUMS, SIDE_OPTIONS,
-                          smooth_fillet, unused_side_options)
+from .fillet_options import BUTTONS, ENUMS, LABELS, OPTIONS, Rounding
 from .registry import register
 from .split import kept_pieces, side_value
 
@@ -62,7 +61,7 @@ def _surface(shape):
     return Part.makeCompound(shape.Shells) if shape.Solids else shape
 
 
-class SurfaceFillet(GSFeature):
+class SurfaceFillet(Rounding, GSFeature):
     TYPE_ID = "GenSurf::SurfaceFillet"
     ALGO_VERSION = 2  # 2: supports of several joined faces
     REQUIRED_LINKS = ("Support1", "Support2")
@@ -75,33 +74,22 @@ class SurfaceFillet(GSFeature):
          "First support surface", None),
         ("App::PropertyLinkSub", "Support2", "Fillet",
          "Second support surface", None),
-        ("App::PropertyDistance", "Radius", "Fillet",
-         "Fillet radius", "5 mm"),
         ("App::PropertyBool", "ReverseSide1", "Fillet",
          "Keep the other side of support 1", False),
         ("App::PropertyBool", "ReverseSide2", "Fillet",
          "Keep the other side of support 2", False),
-    ) + SIDE_OPTIONS
-    ENUMS = SIDE_ENUMS
-    SEGMENTED = SIDE_BUTTONS
-
-    #: what the last recompute measured, for the panel
-    finding = ""
-
-    def unused(self, obj):
-        return unused_side_options(obj)
+    ) + OPTIONS
+    ENUMS = ENUMS
+    SEGMENTED = BUTTONS
+    LABELS = LABELS
 
     def build(self, obj):
-        self.finding = ""
         s1 = resolve_linksub(obj.Support1)
         s2 = resolve_linksub(obj.Support2)
         if not s1.Faces or not s2.Faces:
             raise GSFeatureError("both supports must carry a surface")
-        radius = obj.Radius.getValueAs("mm").Value
-        if radius < 1e-9:
-            raise GSFeatureError("radius is zero")
         if self.algo_version(obj) >= 2:
-            return self._across(obj, _surface(s1), _surface(s2), radius)
+            return self._across(obj, _surface(s1), _surface(s2))
 
         f1, f2 = s1.Faces[0], s2.Faces[0]
         for name, support in (("Support1", s1), ("Support2", s2)):
@@ -134,19 +122,9 @@ class SurfaceFillet(GSFeature):
         if not shared:
             raise GSFeatureError(
                 "no common edge between the trimmed supports")
-        if obj.Continuity == "Curvature":
-            return smooth_fillet(self, obj, shell, shared)
-        try:
-            result = shell.makeFillet(radius, shared)
-        except KERNEL_ERRORS as err:
-            raise GSFeatureError(
-                f"fillet of radius {radius} mm failed — it may be too "
-                f"large for these supports ({err})")
-        if result.isNull() or not result.Faces:
-            raise GSFeatureError("fillet produced no surface")
-        return result
+        return self.rounded(obj, shell, shared, shared)
 
-    def _across(self, obj, first, second, radius):
+    def _across(self, obj, first, second):
         """Algorithm 2: the fillet along every edge the trimmed supports
         share, whatever number of faces they have."""
         both = Cut(first, second)
@@ -184,18 +162,7 @@ class SurfaceFillet(GSFeature):
                                    (f"Support{2 - index}",))
 
         shell = Part.Shell(sides[0] + sides[1])
-        if obj.Continuity == "Curvature":
-            return smooth_fillet(self, obj, shell, list(seam))
-        try:
-            result = shell.makeFillet(radius, list(seam))
-        except KERNEL_ERRORS:
-            result = None
-        if result is None or result.isNull() or not result.Faces or \
-                not result.isValid():
-            raise GenSurfError(
-                "fillet-failed",
-                f"no fillet of radius {radius:g} mm fits here: try a "
-                "smaller radius", ("Radius",))
+        result = self.rounded(obj, shell, list(seam), list(seam))
         shells = result.Shells
         return shells[0] if len(shells) == 1 and \
             len(shells[0].Faces) == len(result.Faces) else result

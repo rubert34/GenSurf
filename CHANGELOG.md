@@ -63,6 +63,21 @@ current names of the operators.
   - The panel says which radius came out, how much of the turn the arc takes
     and how close the sides are. Where the faces meet at such a sharp angle
     that no arc would be left, the radius grows, and it says so.
+- Edge Fillet and Surface Fillet can change along the edge:
+  - *Changing*: one radius at the start, one at the end, and any number in
+    between. Click on the edge, or on the fillet, to add a place; the list in
+    the panel has its percentage and radius. Start, end and places are named
+    in the 3D view.
+  - *Between*: *Smooth* has no jump in curvature along the fillet and never
+    goes beyond the radii given; *Straight* changes evenly.
+  - Around a closed edge the fillet ends as it starts. Fillets that meet in a
+    corner all start there.
+- Edge Fillet and Surface Fillet can be given by *Width*, from one contact
+  line straight across to the other. The two lines then run side by side,
+  whatever the angle between the faces does. The width may change, too.
+- Both work with round and with curvature-continuous sides. The result is
+  measured and corrected, and the panel says how close it is.
+- A radius that is too large is refused with the largest one that fits.
 - Blend: each of its four corners can be aligned by itself. *Align sides 1*
   and *Align sides 2* have a Start and an End button: where one is on, the
   side edge continues the border of the support there. While the panel is
@@ -174,6 +189,11 @@ current names of the operators.
   code, `package.xml` and the whole test suite on FreeCAD 26.3.
 
 ### Fixed
+- Edge Fillet and Chamfer with *Tangency*, the usual setting, took every edge
+  connected to the picked one, not only those that run on smoothly: one edge
+  of a box rounded the whole box. Objects in existing files stay as they are
+  and say so; to put them right, right-click them and choose "Upgrade to
+  current algorithm".
 - Plane: an offset from a face of a solid goes outwards. It went inwards for
   half of the faces of a box. Planes in existing files stay as they are until
   you right-click them and choose "Upgrade to current algorithm".

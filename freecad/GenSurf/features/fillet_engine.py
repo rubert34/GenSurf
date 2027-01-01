@@ -6,7 +6,8 @@ for the round fillet of the same contact lines, whose faces are then
 replaced. What each new section looks like is in ``fillet_section``.
 
 A strip is one face of the round fillet, between two faces of the shape.
-Its sections are circles, in planes across the edge. The contact points in
+Its sections are circles, in planes across the edge, all of the same radius
+or not. The contact points in
 each plane are computed again from the two faces, to the last digit. Where
 a plane cuts a face at a slant, what counts is how the cut bends.
 """
@@ -101,10 +102,13 @@ class _Side:
 class Strip:
     """One face of the round fillet, and the face that replaces it."""
 
-    def __init__(self, face, ball, radius, neighbours, mitred):
-        """neighbours: of an edge of face, the other face, or None;
-        mitred: whether that is a strip, too."""
-        self.face, self.ball, self.radius = face, ball, radius
+    def __init__(self, face, ball, radius_at, neighbours, mitred):
+        """ball: the radius of the round fillet, the largest one if it
+        varies; radius_at: None if it is the same everywhere, else about
+        the radius where the centre is, and its ``wanted`` the exact size;
+        neighbours: of an edge of face, the other face, or None; mitred:
+        whether that is a strip, too."""
+        self.face, self.ball, self.radius_at = face, ball, radius_at
         self.surface = face.Surface
         self.ranges = np.array(face.ParameterRange).reshape(2, 2)
         self.across = self._section_direction()
@@ -141,6 +145,9 @@ class Strip:
             b - a, normal) * ((m - a) @ (m - a))) / (2.0 * size)
         return a, b, centre, normal / math.sqrt(size)
 
+    def _ball(self, centre):
+        return self.ball if self.radius_at is None else self.radius_at(centre)
+
     def _section_direction(self):
         """0 if the sections run along u, 1 if along v."""
         misses = []
@@ -154,11 +161,15 @@ class Strip:
                     size = np.linalg.norm(a - centre)
                     points = [self._at(self.ranges[across] @ (1 - x, x),
                                        along) for x in (0.3, 0.7)]
-                    worst = max([worst, abs(size - self.ball)] + [
-                        abs(np.linalg.norm(p - centre) - self.ball)
-                        for p in points]) if np.isfinite(size) else 1e9
+                    if not np.isfinite(size):
+                        worst = 1e9
+                        break
+                    ball = self._ball(centre)
+                    worst = max([worst, abs(size - ball) / ball] + [
+                        abs(np.linalg.norm(p - centre) - ball) / ball
+                        for p in points])
             misses.append(worst)
-        if min(misses) > 0.01 * self.ball:
+        if min(misses) > (0.01 if self.radius_at is None else 0.1):
             raise GenSurfError("fillet-odd-face", "a part of this fillet is "
                                "not a strip between two faces", ("Edges",))
         return int(np.argmin(misses))
@@ -217,17 +228,50 @@ class Strip:
     # -- the new sections --------------------------------------------------
 
     def contact(self, along):
-        """Both contacts of the ball in the section at along."""
+        """(radius of the ball, both its contacts) in the section at
+        along."""
         a, b, near, normal = self._circle(along)
         x = np.array([*self.sides[0].surface.parameter(App.Vector(*a)),
                       *self.sides[1].surface.parameter(App.Vector(*b))])
+        within = np.stack((_unit(b - a), np.cross(normal, _unit(b - a))))
+        if self.radius_at is None:
+            ball = self.ball
+        else:
+            size, width = self.radius_at.wanted(near)
+            ball = np.linalg.norm(a - near) if width else size
+        for _attempt in range(12):
+            x = self._touching(x, ball, near, normal, within)
+            if self.radius_at is None or not width:
+                break
+            ends = [side.surface.value(*at) for side, at in zip(
+                self.sides, (x[:2], x[2:]))]
+            short = size / ends[0].distanceToPoint(ends[1])
+            ball *= short
+            if abs(short - 1.0) < 1e-10:
+                break
+        out = []
+        for params, side, old, other in ((x[:2], self.sides[0], a, b),
+                                         (x[2:], self.sides[1], b, a)):
+            point, inside, leaves = side.contact(*params, normal)
+            if np.linalg.norm(point - old) > 0.02 * ball:
+                raise GenSurfError(
+                    "fillet-no-contact", "the fillet cannot be followed "
+                    "along this edge", ("Edges",))
+            if leaves @ (other - point) < 0:
+                leaves = -leaves
+            out.append((point, inside, leaves,
+                        side.bend(*params, leaves, inside)))
+        return ball, out
+
+    def _touching(self, x, ball, near, normal, within):
+        """Where a ball in the plane through near touches both faces, from
+        a guess; within: two directions of the plane."""
         for _round in range(20):
-            first, da = self.sides[0].centre(x[0], x[1], self.ball, normal)
-            second, db = self.sides[1].centre(x[2], x[3], self.ball, normal)
-            within = np.stack((_unit(b - a), np.cross(normal, _unit(b - a))))
+            first, da = self.sides[0].centre(x[0], x[1], ball, normal)
+            second, db = self.sides[1].centre(x[2], x[3], ball, normal)
             miss = np.concatenate((within @ (first - second), (
                 (first - near) @ normal, (second - near) @ normal)))
-            if np.abs(miss).max() < 1e-11 * (1.0 + self.ball):
+            if np.abs(miss).max() < 1e-11 * (1.0 + ball):
                 break
             slopes = np.zeros((4, 4))
             slopes[:2, :2], slopes[:2, 2:] = within @ da, -within @ db
@@ -236,28 +280,27 @@ class Strip:
                 x = x - np.linalg.solve(slopes, miss)
             except np.linalg.LinAlgError:
                 break
+        return x
+
+    def chords(self, alongs):
+        """For each section (radius, width, centre) as the kernel made it."""
         out = []
-        for params, side, old, other in ((x[:2], self.sides[0], a, b),
-                                         (x[2:], self.sides[1], b, a)):
-            point, inside, leaves = side.contact(*params, normal)
-            if np.linalg.norm(point - old) > 0.02 * self.ball:
-                raise GenSurfError(
-                    "fillet-no-contact", "the fillet cannot be followed "
-                    "along this edge", ("Edges",))
-            if leaves @ (other - point) < 0:
-                leaves = -leaves
-            out.append((point, inside, leaves,
-                        side.bend(*params, leaves, inside)))
+        for along in alongs:
+            a, b, centre, _normal = self._circle(along)
+            out.append((np.linalg.norm(a - centre), np.linalg.norm(b - a),
+                        centre))
         return out
 
-    def sections(self, alongs):
-        """(Sections, origins, x axes, y axes)"""
-        both = [self.contact(w) for w in alongs]
+    def sections(self, alongs, wider):
+        """(Sections, origins, x axes, y axes) with an arc in the middle
+        whose radius is that of the ball divided by wider."""
+        balls, both = zip(*(self.contact(w) for w in alongs))
         a, n, x, before = (np.array(c) for c in zip(*(c[0] for c in both)))
         _b, m, _y, after = (np.array(c) for c in zip(*(c[1] for c in both)))
         turn = np.arctan2(np.linalg.norm(np.cross(n, m), axis=1),
                           np.einsum("ij,ij->i", n, m))
-        found = Sections(turn, self.ball, self.radius, before, after)
+        balls = np.array(balls)
+        found = Sections(turn, balls, balls / wider, before, after)
         if not found.solved.all():
             raise GenSurfError(
                 "fillet-no-room", "the faces are bent too tightly for these "
@@ -274,10 +317,11 @@ class Skin:
     _WITHIN = 5e-5      # of the radius: from the exact section
     _BEND = 0.005       # of the curvature of the arc: same
 
-    def __init__(self, strip):
-        self.strip = strip
+    def __init__(self, strip, wider):
+        self.strip, self.wider = strip, wider
         self.low, self.high = strip.reach
-        found = strip.sections(np.linspace(self.low, self.high, 9))[0]
+        found = strip.sections(np.linspace(self.low, self.high, 9),
+                               wider)[0]
         self.found = found
         for count in (1, 2, 3, 4):
             self._split(found, count)
@@ -313,7 +357,7 @@ class Skin:
 
     def rows(self, alongs):
         """Control points of the sections: (section, pole, xyz)"""
-        found, origin, x, y = self.strip.sections(alongs)
+        found, origin, x, y = self.strip.sections(alongs, self.wider)
         flat = self._flat(found)
         return origin[:, None, :] + flat[:, :, :1] * x[:, None, :] \
             + flat[:, :, 1:] * y[:, None, :]
@@ -489,35 +533,23 @@ def _piece_at(face, tools, point, tolerance):
                key=lambda f: f.distToShape(near)[0])
 
 
-class SmoothFillet:
-    """A fillet of shape along edges: the contact lines are those of a
-    ball of radius ball, the arc in the middle has this radius."""
+class RoundFillet:
+    """What the kernel made of a shape: its faces, and which of them are
+    strips of the fillet or corners between them."""
 
-    def __init__(self, shape, edges, ball, radius):
-        self.shape, self.ball, self.radius = shape, ball, radius
-        try:
-            self.round = shape.makeFillet(ball, edges)
-        except KERNEL_ERRORS:
-            self.round = None
-        if self.round is None or self.round.isNull() or \
-                not self.round.Faces or not self.round.isValid():
-            raise GenSurfError(
-                "fillet-failed", "these faces have no room for a fillet "
-                f"that reaches as far as a round one of {ball:g} mm: use a "
-                "smaller radius or less lead-in", ("Radius", "LeadIn"))
-        self.faces = list(self.round.Faces)
-        self.new = new_faces(shape, self.round, ball)
+    def __init__(self, shape, filleted, ball, radius_at=None):
+        self.shape, self.round, self.ball = shape, filleted, ball
+        self.faces = list(filleted.Faces)
+        self.new = new_faces(shape, filleted, ball)
         self.strips, self.corners = {}, []
         for i in self.new:
             try:
-                self.strips[i] = Strip(self.faces[i], ball, radius,
+                self.strips[i] = Strip(self.faces[i], ball, radius_at,
                                        self._neighbour, self._mitred)
             except GenSurfError as err:
                 if err.key != "fillet-odd-face":
                     raise
                 self.corners.append(i)
-        self.skins = {i: Skin(strip) for i, strip in self.strips.items()}
-        self.mitres = []
 
     def _index(self, face):
         return next((i for i, f in enumerate(self.faces)
@@ -533,11 +565,49 @@ class SmoothFillet:
         other = self._neighbour(edge, face)
         return other is not None and self._index(other) in self.new
 
+
+class SmoothFillet(RoundFillet):
+    """A fillet of shape along edges: the contact lines are those of a
+    ball of radius ball, the arc in the middle has this radius.
+
+    Instead, filleted can be a round fillet whose radius varies, and is
+    radius_at(centre); ball and radius are then the largest ones."""
+
+    def __init__(self, shape, edges, ball, radius, filleted=None,
+                 radius_at=None):
+        if filleted is None:
+            try:
+                filleted = shape.makeFillet(ball, edges)
+            except KERNEL_ERRORS:
+                filleted = None
+            if filleted is None or filleted.isNull() or \
+                    not filleted.Faces or not filleted.isValid():
+                raise GenSurfError(
+                    "fillet-failed", "these faces have no room for a fillet "
+                    f"that reaches as far as a round one of {ball:g} mm: "
+                    "use a smaller radius or less lead-in",
+                    ("Radius", "LeadIn"))
+        super().__init__(shape, filleted, ball, radius_at)
+        self.radius, self.wider = radius, ball / radius
+        self.skins = {i: Skin(strip, self.wider)
+                      for i, strip in self.strips.items()}
+        self.mitres = []
+
     @property
     def radii(self):
         """(least, most) radius of the arcs"""
         every = np.concatenate([s.found.radius for s in self.skins.values()])
         return every.min(), every.max()
+
+    @property
+    def exceeded(self):
+        """(asked, made) where the arc is larger than asked, if it is"""
+        found = [s.found for s in self.skins.values()]
+        asked = np.concatenate([f.ball for f in found]) / self.wider
+        made = np.concatenate([f.radius for f in found])
+        worst = int(np.argmax(made / asked))
+        return (asked[worst], made[worst]) \
+            if made[worst] > asked[worst] * 1.001 else None
 
     @property
     def arcs(self):
@@ -758,7 +828,8 @@ class SmoothFillet:
             raise GenSurfError(
                 "fillet-corner", "curvature-continuous sides are possible "
                 "where up to three of these edges meet, all of them outer "
-                "or all of them inner", ("Edges",))
+                "or all of them inner, with the same size there",
+                ("Edges",))
         centre = _v(face.Surface.Center)
         tips, seen, bends = [], [], []
         for number, edge in enumerate(edges):
@@ -781,7 +852,7 @@ class SmoothFillet:
         if np.linalg.det(np.array(tips)) < 0:
             tips[1:], seen[1:], bends[1:] = (
                 x[:0:-1] for x in (tips, seen, bends))
-        new = Corner(centre, self.ball, np.array(tips), seen,
+        new = Corner(centre, face.Surface.Radius, np.array(tips), seen,
                      bends).surface().toShape()
         middle = new.valueAt(0.5, 0.6)
         if new.normalAt(0.5, 0.6).dot(face.normalAt(

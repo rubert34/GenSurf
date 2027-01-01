@@ -13,11 +13,12 @@ import math
 
 from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
 from .registry import register
-from .edge_fillet import edges_on_one_object, propagate_tangent
+from .edge_fillet import edges_on_one_object, spread_edges
 
 
 class Chamfer(GSFeature):
     TYPE_ID = "GenSurf::Chamfer"
+    ALGO_VERSION = 2  # 2: Tangency follows smooth chains only
     HIDE_INPUTS = ("Edges",)
     REQUIRED_LINKS = ("Edges",)
     INPUT_SLOTS = (
@@ -63,8 +64,7 @@ class Chamfer(GSFeature):
         if obj.Reverse:
             d1, d2 = d2, d1
 
-        if obj.Propagation == "Tangency":
-            picked = propagate_tangent(shape, picked)
+        picked = spread_edges(self, obj, shape, picked)
         try:
             result = shape.makeChamfer(d1, d2, picked)
         except KERNEL_ERRORS as err:

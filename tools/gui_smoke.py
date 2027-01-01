@@ -81,6 +81,12 @@ def check(name, fn):
     QtWidgets.QApplication.processEvents()
 
 
+def _pump():
+    """Let the window catch up, timers included."""
+    for _ in range(3):
+        QtWidgets.QApplication.processEvents()
+
+
 def _active_panel():
     panel = SPY.Control.last
     if panel is None or not Gui.Control.activeDialog():
@@ -806,6 +812,63 @@ def smooth_fillet():
         App.closeDocument(doc.Name)
 
 
+def changing_fillet():
+    """Edge Fillet: Changing lists the places in between; a click on the
+    edge or on the fillet adds one there; Cancel leaves nothing."""
+    from freecad.GenSurf.ui import commands
+    doc = App.newDocument("SmokeChanging")
+    try:
+        box = doc.addObject("Part::Feature", "Box")
+        box.Shape = Part.makeBox(100, 40, 30)
+        doc.recompute()
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(box, "Edge1")
+        commands._COMMANDS["GenSurf_EdgeFillet"].Activated()
+        _pump()
+        panel = _active_panel()
+        fillet = panel.obj
+        names = {b.text(): b for b in panel.form.findChildren(
+            QtWidgets.QPushButton)}
+        if panel.stops.isVisibleTo(panel.form):
+            raise RuntimeError("places shown for a constant radius")
+        names["Changing"].click()
+        _pump()
+        if not panel.stops.isVisibleTo(panel.form) or \
+                panel.overlay.content.getNumChildren() != 2:
+            raise RuntimeError("Changing does not show start and end")
+        run, = fillet.Proxy.runs
+        place = run.place(0.3)
+        Gui.Selection.addSelection(doc.Name, box.Name, "Edge1", *place)
+        _pump()
+        if list(fillet.StopAt) != [30.0] or len(fillet.Edges[0][1]) != 1:
+            raise RuntimeError(f"click on the edge: {fillet.StopAt}")
+        face = next(i for i, f in enumerate(fillet.Shape.Faces)
+                    if not isinstance(f.Surface, Part.Plane))
+        Gui.Selection.addSelection(doc.Name, fillet.Name,
+                                   f"Face{face + 1}", *run.place(0.8))
+        _pump()
+        if list(fillet.StopAt) != [30.0, 80.0]:
+            raise RuntimeError(f"click on the fillet: {fillet.StopAt}")
+        panel.table.cellWidget(0, 1).setProperty("rawValue", 2.5)
+        _pump()
+        if fillet.StopSizes[0] != 2.5 or not fillet.isValid():
+            raise RuntimeError(f"typed radius: {fillet.StopSizes}")
+        names["Remove"].click()
+        names["Width"].click()
+        _pump()
+        if len(fillet.StopAt) != 1 or "Width as given" not in \
+                panel.notes.text():
+            raise RuntimeError(f"width: {panel.notes.text()!r}")
+        name = fillet.Name
+        panel.reject()
+        _pump()
+        if doc.getObject(name) is not None:
+            raise RuntimeError("Cancel left the fillet behind")
+    finally:
+        App.closeDocument(doc.Name)
+    return "two clicks, a typed radius, a width, cancel"
+
+
 def plane_definitions():
     """Plane: what was selected chooses the definition; the panel shows
     the inputs of that one only."""
@@ -1260,6 +1323,7 @@ def run():
         check("developable surface", developable_panel)
         check("blend corners", blend_corners)
         check("smooth fillet", smooth_fillet)
+        check("changing fillet", changing_fillet)
         check("plane definitions", plane_definitions)
         check("untrim", untrim_face_and_edges)
         check("comb on a surface", lambda: comb_on_a_surface(tmp))

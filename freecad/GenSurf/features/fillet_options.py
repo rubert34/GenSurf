@@ -1,0 +1,280 @@
+"""What Edge Fillet and Surface Fillet have in common: how large the
+fillet is, whether that changes along the edge, and how it meets the faces.
+
+Size: a radius, or a width from one contact line to the other. A width
+gives contact lines that run side by side, whatever the angle between the
+faces does; the radius then follows from it.
+
+Along: the same size everywhere, or one at the start, one at the end and
+any number in between (``StopAt`` and ``StopSizes``).
+
+Continuity: a round fillet, or one whose sides continue the curvature of
+the faces, with a true arc in the middle (``fillet_engine``).
+"""
+
+import math
+
+import numpy as np
+
+from .base import GenSurfError, KERNEL_ERRORS, WARNING
+from .fillet_engine import SmoothFillet
+from .fillet_radii import CHANGES, ROOM, STRAIGHT, Course, chains, meeting
+from .fillet_fit import Fitted
+
+CONSTANT, CHANGING = ALONG = ("Constant", "Changing")
+RADIUS, WIDTH = SIZES = ("Radius", "Width")
+TANGENT, CURVATURE = CONTINUITY = ("Tangent", "Curvature")
+RADIUS_OF = ("Arc in the middle", "Round fillet it replaces")
+OPTIONS = (
+    ("App::PropertyEnumeration", "Along", "Fillet",
+     "The same size along the whole edge, or one that changes", None),
+    ("App::PropertyEnumeration", "Size", "Fillet",
+     "What is given: the radius, or the width of the fillet from one "
+     "contact line straight across to the other", None),
+    ("App::PropertyDistance", "Radius", "Fillet",
+     "Radius of the fillet; where it starts, if the radius changes", "5 mm"),
+    ("App::PropertyDistance", "EndRadius", "Fillet",
+     "Radius where the fillet ends", "10 mm"),
+    ("App::PropertyDistance", "Width", "Fillet",
+     "Width of the fillet; where it starts, if the width changes", "5 mm"),
+    ("App::PropertyDistance", "EndWidth", "Fillet",
+     "Width where the fillet ends", "10 mm"),
+    ("App::PropertyFloatList", "StopAt", "Fillet",
+     "Places between start and end where the size is given, in percent of "
+     "the length of the edge", []),
+    ("App::PropertyFloatList", "StopSizes", "Fillet",
+     "The radius or width at each of these places, in mm", []),
+    ("App::PropertyEnumeration", "Between", "Fillet",
+     "How the size gets from one place to the next: smoothly, or along a "
+     "straight line", None),
+    ("App::PropertyBool", "FromOtherEnd", "Fillet",
+     "Start at the other end of the edge", False),
+    ("App::PropertyEnumeration", "Continuity", "Fillet",
+     "Tangent: a round fillet. Curvature: sides that continue the "
+     "curvature of the faces, and a true arc in the middle", None),
+    ("App::PropertyPercent", "LeadIn", "Fillet",
+     "How much further out the fillet starts than a round one with the "
+     "radius of its arc. More of it: softer sides, and less of an arc", 50),
+    ("App::PropertyEnumeration", "RadiusOf", "Fillet",
+     "What the radius is that of: the arc in the middle, or the round "
+     "fillet that touches the faces along the same lines", None),
+)
+BUTTONS = ("Along", "Size", "Between", "Continuity", "RadiusOf")
+ENUMS = {"Along": ALONG, "Size": SIZES, "Between": CHANGES,
+         "Continuity": CONTINUITY, "RadiusOf": RADIUS_OF}
+LABELS = {"Along": "Along the edge", "Size": "Size is a",
+          "FromOtherEnd": "Start at the other end"}
+LEAST_LEAD, MOST_LEAD = 5, 90
+
+
+def _mm(value):
+    return f"{value:.4g} mm"
+
+
+def _range(least, most):
+    return _mm(least) + (f" to {_mm(most)}" if most > least * 1.001 else "")
+
+
+class Rounding:
+    """A base for the two features: they say along which edges."""
+
+    CUSTOM_PANEL = "fillet"
+
+    #: what the last recompute measured, for the panel
+    finding = ""
+    #: (place, size in words) of each start, end and stop, for the panel
+    marks = ()
+    #: the chains the size was given along
+    runs = ()
+
+    def unused(self, obj):
+        """What has no effect at the moment."""
+        out = {"Radius", "EndRadius"} if obj.Size == WIDTH \
+            else {"Width", "EndWidth"}
+        if obj.Along == CONSTANT:
+            out |= {"EndRadius", "EndWidth", "Between", "FromOtherEnd"}
+        elif self.runs and all(run.closed for run in self.runs):
+            out |= {"EndRadius", "EndWidth"}   # it ends where it starts
+        if obj.Continuity == TANGENT:
+            out |= {"LeadIn", "RadiusOf"}
+        elif obj.Size == WIDTH:   # the contact lines are given
+            out.add("RadiusOf")
+        return out
+
+    def stops(self, obj):
+        """[(share, size)] as the options say, start and end included."""
+        def size(name):
+            value = getattr(obj, name).getValueAs("mm").Value
+            if value < 1e-9:
+                raise GenSurfError(
+                    "fillet-size", f"the {obj.Size.lower()} has to be more "
+                    "than zero", (name,))
+            return value
+        start = size(obj.Size)
+        if obj.Along == CONSTANT:
+            return [(0.0, start)]
+        places, sizes = list(obj.StopAt), list(obj.StopSizes)
+        if len(places) != len(sizes):
+            raise GenSurfError(
+                "fillet-stops", f"{len(places)} places between start and "
+                f"end, but {len(sizes)} sizes", ("StopAt", "StopSizes"))
+        out = [(0.0, start), (1.0, size("End" + obj.Size))]
+        for place, value in zip(places, sizes):
+            if not 0.0 < place < 100.0 or value < 1e-9:
+                raise GenSurfError(
+                    "fillet-stops", "the places in between have to lie "
+                    "between 0 and 100 %, and their sizes to be more than "
+                    "zero", ("StopAt", "StopSizes"))
+            if any(abs(place / 100.0 - known) < 1e-4 for known, _s in out):
+                raise GenSurfError(
+                    "fillet-stops", f"two sizes are given at {place:g} %",
+                    ("StopAt",))
+            out.append((place / 100.0, value))
+        return out
+
+    def size_at(self, obj, share):
+        """What the size is now at a share of the length."""
+        closed = bool(self.runs) and self.runs[0].closed
+        return float(Course(self.stops(obj), obj.Between, closed)(share))
+
+    def rounded(self, obj, shape, edges, pool):
+        """shape with the fillet along edges. pool: all edges that may
+        belong to the same smooth run as one of them."""
+        self.finding, self.marks, self.runs = "", (), ()
+        stops = self.stops(obj)
+        wider = self._wider(obj)
+        if obj.Along == CONSTANT and obj.Size == RADIUS:
+            size = stops[0][1]
+            ball = size * wider if wider and obj.RadiusOf == RADIUS_OF[0] \
+                else size
+            return self._constant(obj, shape, edges, ball, wider)
+        runs = chains(edges, pool, obj.FromOtherEnd)
+        self.runs = runs
+        if obj.Size == RADIUS and wider and obj.RadiusOf == RADIUS_OF[0]:
+            sizes = [(at, size * wider) for at, size in stops]
+        else:
+            sizes = stops
+        laws = [Course(self._held(sizes, run, meets), obj.Between, run.closed)
+                for run, meets in zip(runs, meeting(runs))]
+        if wider and obj.Between == STRAIGHT and any(
+                len(law.at) > 2 and np.ptp(law.size) for law in laws):
+            raise GenSurfError(
+                "fillet-kinks", "straight changes of size meet at an angle, "
+                "which curvature-continuous sides cannot follow: choose "
+                "Smooth", ("Between", "Continuity"))
+        self._mark(obj, runs, sorted(stops))
+        try:
+            fit = Fitted(shape, list(zip(runs, laws)), obj.Size == WIDTH)
+        except GenSurfError as err:
+            raise self._no_room(obj, err) from err
+        out = fit.shape
+        if wider:
+            out = self._smooth(obj, SmoothFillet(
+                shape, edges, fit.most, fit.most / wider, out, fit.places),
+                fit.least, fit.most)
+        else:
+            self.finding = f"Radius {_range(fit.least, fit.most)}."
+        self.finding += f"\n{obj.Size} as given, within " \
+            f"{max(100.0 * fit.off, 0.001):.1g} %."
+        return out
+
+    @staticmethod
+    def _held(stops, run, meets):
+        """The same size for as long as a corner between fillets takes."""
+        out = dict(stops)
+        for end, meet in zip((0.0, 1.0), meets):
+            if not meet or end not in out:
+                continue
+            at = abs(end - 1.01 * ROOM * out[end] / run.length)
+            others = [x for x in out if x != end]
+            if all(abs(x - end) > abs(at - end) * 1.2 for x in others):
+                out[at] = out[end]
+        return list(out.items())
+
+    @staticmethod
+    def _wider(obj):
+        """How much larger the round fillet with the same contact lines is
+        than the arc; 0 for a round fillet."""
+        if obj.Continuity == TANGENT:
+            return 0.0
+        if not LEAST_LEAD <= obj.LeadIn <= MOST_LEAD:
+            raise GenSurfError(
+                "fillet-lead-in", "the lead-in has to be between "
+                f"{LEAST_LEAD} and {MOST_LEAD} %", ("LeadIn",))
+        return 1.0 + obj.LeadIn / 100.0
+
+    def _constant(self, obj, shape, edges, ball, wider):
+        if wider:
+            return self._smooth(obj, SmoothFillet(
+                shape, edges, ball, ball / wider), ball, ball)
+        try:
+            out = shape.makeFillet(ball, edges)
+        except KERNEL_ERRORS:
+            out = None
+        if out is None or out.isNull() or not out.Faces or (
+                self.algo_version(obj) >= 2 and not out.isValid()):
+            raise GenSurfError(
+                "fillet-failed", f"no fillet with a radius of {_mm(ball)} "
+                "fits here" + _largest(shape, edges, ball), ("Radius",))
+        return out
+
+    def _smooth(self, obj, fillet, least_ball, most_ball):
+        """The fillet with curvature-continuous sides; says in the panel
+        what came out."""
+        result = fillet.build()
+        least = least_ball / fillet.wider
+        most = max(most_ball / fillet.wider, fillet.radii[1])
+        arc = fillet.arcs
+        self.finding = (
+            f"Arc in the middle: radius {_range(least, most)} over "
+            f"{arc[0]:.0%}"
+            + (f" to {arc[1]:.0%}" if arc[1] - arc[0] > 0.01 else "")
+            + " of the turn. Same contact lines as a round fillet of "
+            f"{_range(least_ball, most_ball)}.\nAlong the contact lines: "
+            f"tangent within {max(fillet.angle, 0.001):.1g}°, curvature "
+            f"within {max(fillet.bend, 0.001):.1%} of that of the arc.")
+        wanted = fillet.exceeded
+        if wanted is not None:
+            self.report(obj, GenSurfError(
+                "fillet-sharp-angle", "where the faces meet at a sharp "
+                "angle or bend towards each other, a radius of "
+                f"{_mm(wanted[0])} leaves no arc in the middle: it goes up "
+                f"to {_mm(wanted[1])} there. Less lead-in keeps the radius",
+                ("LeadIn", obj.Size), severity=WARNING))
+        return result
+
+    def _mark(self, obj, runs, stops):
+        marks = []
+        for run in runs:
+            for at, size in stops:
+                if run.closed and at == 1.0:
+                    continue
+                words = {0.0: "Start: ", 1.0: "End: "}.get(
+                    at, f"{100 * at:.4g} %: ")
+                marks.append((run.place(at), words + _mm(size)))
+        self.marks = tuple(marks) if obj.Along == CHANGING else ()
+
+    @staticmethod
+    def _no_room(obj, err):
+        if err.key != "fillet-failed":
+            return err
+        names = (obj.Size, "End" + obj.Size, "StopSizes") \
+            if obj.Along == CHANGING else (obj.Size,)
+        return GenSurfError(err.key, err.message, names)
+
+
+def _largest(shape, edges, ball):
+    """Words for the largest radius that fits, if one is found quickly."""
+    low, high = 0.0, ball
+    for _round in range(7):
+        middle = (low + high) / 2
+        try:
+            fits = shape.makeFillet(middle, edges)
+            fits = bool(fits.Faces) and fits.isValid()
+        except KERNEL_ERRORS:
+            fits = False
+        low, high = (middle, high) if fits else (low, middle)
+    if not low:
+        return ""
+    digit = 10.0 ** math.floor(math.log10(low) - 1)
+    return f": about {math.floor(low / digit) * digit:.2g} mm is the most"
