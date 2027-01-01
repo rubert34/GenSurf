@@ -74,6 +74,8 @@ so.
 | **Intersection, Projection** | The common geometry of two elements; a curve projected onto a surface. |
 | **Extrude, Revolve, Sphere, Offset Surface** | Surfaces from a profile pushed along a direction, turned about an axis, a sphere, or a surface offset along its normals (**Make Solid** fills the space between the two). |
 | **Sweep** | A surface made by moving a profile along one or more rails. GenSurf has four sweeps, named by profile: *Curve* (any curve), *Ruled* (a straight line), *Arc* (a circle or arc) and *Conic* (an exact conic). Their modes are named by geometry, e.g. *2 rails*, *Rail + direction*, *Angle to surface*. |
+| **Solution** (sweeps) | Which of several possible lines or arcs is meant, counted from 0. The panel says how many there are. |
+| **Join with surface** (sweeps) | Cuts the surface off along the line where the sweep touches it, and joins the part that carries on smoothly. |
 | **Conic parameter** | The fullness of a conic section: 0.5 is a parabola, below is an ellipse, above a hyperbola. |
 | **Loft** | A surface through ordered sections, optionally following any number of rails, with optional continuity to supports at the end sections and along the rails at its borders. |
 | **Fill** | An n-sided patch bounded by a closed loop of curves, with per-edge continuity and optional passing points. |

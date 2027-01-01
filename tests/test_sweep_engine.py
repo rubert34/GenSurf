@@ -129,6 +129,7 @@ def test_three_and_five_rails_are_all_followed(doc):
                    (26, 1190, 235))
     conic = _sweep("conic", doc, "Through 5 rails",
                    [keel, low, chine, high, sheer])
+    conic.GenSurfAlgo = 2   # no exact conic passes these everywhere
     assert_recomputes(doc)
     assert max(_off(arc.Shape, r) for r in (keel, chine, sheer)) < 3e-3
     assert max(_off(conic.Shape, r)

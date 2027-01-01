@@ -39,10 +39,12 @@ groups that bring related operators together:
     (or the solid between a surface and its offset).
   - *Surfaces from curves:* four sweeps, one per profile — Sweep Curve
     (1 rail, 2 rails, rail + direction), Sweep Ruled (between rails,
-    rail 2 as middle, angle to a surface, draft from a direction), Sweep
-    Arc (through 3 rails, 2 rails + radius, around a center rail) and
-    Sweep Conic (exact rational conics tangent to 2 surfaces, or through
-    5 rails); Loft GS (sections and any number of rails, with G0 / G1 / G2
+    rail 2 as middle, angle to a surface or curve, draft from a direction,
+    tangent to 1 or 2 surfaces), Sweep Arc (through 3 rails, 2 rails +
+    radius, around a center rail, tangent to a surface from 1 or 2 rails)
+    and Sweep Conic (exact rational conics tangent to 2 surfaces, or
+    through 3, 4 or 5 rails); those that touch a surface can be joined
+    with it; Loft GS (sections and any number of rails, with G0 / G1 / G2
     set for each end section and border rail by itself, measured on the
     finished surface; optional spine; seam point and direction per
     section, matched automatically, with a twist warning; sections

@@ -18,7 +18,7 @@ import FreeCAD as App
 import Part
 
 from .base import KERNEL_ERRORS
-from .continuation import Slopes
+from .skin import Skin, array as _array
 
 _LINES_TURN = 45.0    # degrees: a surface line goes on into another
 SMOOTH = 10.0         # degrees: more than that is meant to be an edge
@@ -26,10 +26,6 @@ _NEXT = 1e-4          # of the size: ends that are the same place
 _MORE = 4             # places per tooth to measure lengths with
 _BEND = 15.0          # degrees from one tooth to the next, at most
 _TINY = 1e-9
-
-
-def _array(vector):
-    return np.array((vector.x, vector.y, vector.z))
 
 
 def _unit(vector):
@@ -114,90 +110,29 @@ def of_edge(edge):
 # -- lines on surfaces ------------------------------------------------------
 
 
-class _Skin:
+class _Skin(Skin):
     """A face, for the curvature along a line on it."""
-
-    def __init__(self, face):
-        self.face, self.surface = face, face.Surface
-        self.slopes = Slopes(self.surface)
-        self.range = np.array(face.ParameterRange).reshape(2, 2)
-        self._near = 1e-4 * face.BoundBox.DiagonalLength
-        self._last = None
-
-    def parameter(self, place):
-        """(u, v) of a place. Places come one after the other, so the
-        search starts where the last one was."""
-        if self._last is not None:
-            at, goal = self._last, _array(place)
-            for _ in range(5):
-                miss = goal - _array(self.surface.value(*at))
-                du, dv = (_array(d) for d in self.slopes.first(*at))
-                e, f, g = du @ du, du @ dv, dv @ dv
-                det, p, q = e * g - f * f, miss @ du, miss @ dv
-                if det < 1e-12 * e * g or det < 1e-300:
-                    break
-                step = np.array(((g * p - f * q) / det,
-                                 (e * q - f * p) / det))
-                at = at + step
-                if (np.abs(step) > 0.1 * np.ptp(self.range, axis=1)).any():
-                    break
-                if (np.abs(step) < 1e-9 * np.ptp(self.range, axis=1)).all():
-                    low, high = self.range.T
-                    if ((at < low) | (at > high)).any() or \
-                            np.linalg.norm(miss) > self._near:
-                        break   # near a border, or lost: the slow way
-                    self._last = at
-                    return at
-        self._last = np.array(self.surface.parameter(place))
-        return self._last
-
-    def _shape(self, u, v):
-        """First derivatives, normal, and how the surface leaves its
-        tangent plane (the second fundamental form)."""
-        middle = self.range.mean(axis=1)
-        for step in (0.0, 1e-4, 1e-3, 1e-2):   # off a pole, if on one
-            at = np.array((u, v)) * (1 - step) + middle * step
-            du, dv = (_array(d) for d in self.slopes.first(*at))
-            normal = np.cross(du, dv)
-            size = np.linalg.norm(normal)
-            if size > 1e-6 * max(du @ du, dv @ dv) and size > 1e-18:
-                break
-        normal = normal / max(size, 1e-300)
-        second = [_array(d) @ normal for d in self.slopes.second(*at)]
-        return du, dv, normal, second
-
-    @staticmethod
-    def _along(du, dv, second, way):
-        """How much the surface bends along a direction in it."""
-        e, f, g = du @ du, du @ dv, dv @ dv
-        p, q = way @ du, way @ dv
-        det = e * g - f * f
-        if det < 1e-300:
-            return 0.0
-        a, b = (g * p - f * q) / det, (e * q - f * p) / det
-        return second[0] * a * a + 2 * second[1] * a * b + \
-            second[2] * b * b
 
     def section(self, edge, across):
         """A line of the face in a plane with that normal."""
         def bend_at(_t, place):
-            du, dv, normal, second = self._shape(*self.parameter(place))
+            du, dv, normal, second = self.forms(*self.parameter(place))
             way = np.cross(across, normal)
             slant = np.linalg.norm(way)
             if slant < 1e-6:   # the plane only touches the surface
                 return np.zeros(3), np.zeros(3)
             way = way / slant
             inward = np.cross(way, across)   # in the plane, across the line
-            return inward * (self._along(du, dv, second, way)
+            return inward * (self.along(du, dv, second, way)
                              / (inward @ normal)), way
         return self._run_along(edge, bend_at)
 
     def own_line(self, edge, axis):
         """A line of constant v (axis 0) or u (axis 1)."""
         def bend_at(_t, place):
-            du, dv, normal, second = self._shape(*self.parameter(place))
+            du, dv, normal, second = self.forms(*self.parameter(place))
             way = _unit((du, dv)[axis])
-            return normal * self._along(du, dv, second, way), way
+            return normal * self.along(du, dv, second, way), way
         return self._run_along(edge, bend_at)
 
     @staticmethod

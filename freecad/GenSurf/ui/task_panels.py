@@ -254,7 +254,7 @@ def build_params_box(obj, skip_names, error_cb, changed=None):
     rows, lengths = [], {}
     toggles = {option[0]: row for row in getattr(obj.Proxy, "TOGGLES", ())
                for option in row[2]}
-    labels = {}
+    labels = dict(getattr(obj.Proxy, "LABELS", {}))
     for ptype, name, _group, doc, _default in \
             getattr(obj.Proxy, "PROPERTIES", ()):
         if name in skip_names or not hasattr(obj, name) or \
@@ -295,7 +295,7 @@ def build_params_box(obj, skip_names, error_cb, changed=None):
         names = unused(obj)
         for name, _doc, w in rows:
             form.setRowVisible(w, name not in names)
-    box.hide_unused = hide_unused
+    box.hide_unused, box.show_lengths = hide_unused, show_lengths
     hide_unused()
     return box
 
@@ -436,9 +436,11 @@ class FeatureTaskPanel(Panel):
         self.notes.setText(text)
         self.notes.setVisible(bool(text))
 
-    def _changed(self, _name):
+    def _changed(self, name):
         """An option was changed: other inputs may matter now."""
         self._tell()
+        if name == "Mode" and self._params is not None:
+            self._params.show_lengths()   # a mode may bring its own
         before = {p for p, box in self._boxes.items() if not box.isHidden()}
         self._hide_unused()
         after = {p for p, box in self._boxes.items() if not box.isHidden()}
@@ -484,7 +486,7 @@ class FeatureTaskPanel(Panel):
         hidden, proxy = unused(self.obj), self.obj.Proxy
         needed = {s[0] for s in self.slots if not s[3]}
         if type(proxy).required is not GSFeature.required:
-            needed &= set(proxy.required(self.obj))
+            needed = set(proxy.required(self.obj))   # as the mode is
         for prop, _label, _expect, _optional, _m in self.slots:
             if prop not in hidden and prop in needed and \
                     not getattr(self.obj, prop, None):

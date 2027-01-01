@@ -9,13 +9,19 @@ Modes:
   * Center rail + radius — full circles centered on rail 1, in the
     plane normal to it (a tube);
   * Center rail + angles — arcs around rail 1; rail 2 gives the radius
-    and the zero direction, and the arc spans Angle 1 to Angle 2.
+    and the zero direction, and the arc spans Angle 1 to Angle 2;
+  * 2 rails + tangent surface — the arc leaves rail 1 along the surface
+    that rail 1 lies on, and ends on rail 2;
+  * Rail + radius + tangent surface — an arc of given radius from rail 1
+    to where it touches the surface;
+  * Rail on surface + radius — arcs of given radius that touch the
+    surface along rail 1, from Angle 1 to Angle 2 measured from there.
 
 At a corner of the rails the arcs are mitred; a tube can be rounded
 instead (Corners; see sweep_corners).
 
-Not implemented: arcs tangent to surfaces, radius and angle laws, end
-limits.
+Not implemented: radius and angle laws, end limits. An arc of given radius
+that touches two surfaces is a Surface Fillet.
 """
 
 
@@ -27,7 +33,10 @@ import Part
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    make_feature)
 from .registry import register
-from .sweep_engine import Rails, TurningFrame, across, arcs, sweep
+from .skin import array
+from .sweep_contacts import (Contact, OnSurface, Rolling, joined, solutions,
+                             surfaces)
+from .sweep_engine import Rails, TurningFrame, across, arcs, conic, sweep
 from .sweep_common import (paired_stations, rail_wire, stations, tangents,
                            project_to_plane, loft_sections)
 
@@ -69,6 +78,12 @@ def section_normal(leg, f):
     return across(leg.heading(f), way(leg, f))
 
 
+THREE, TWO_RADIUS, TUBE, AROUND, TWO_TOUCH, RADIUS_TOUCH, ON = MODES = (
+    "Through 3 rails", "2 rails + radius", "Center rail + radius",
+    "Center rail + angles", "2 rails + tangent surface",
+    "Rail + radius + tangent surface", "Rail on surface + radius")
+
+
 class SweepCircle(GSFeature):
     TYPE_ID = "GenSurf::SweepCircle"
     ALGO_VERSION = 2  # 2: smooth, exact sections (see sweep_engine)
@@ -80,10 +95,13 @@ class SweepCircle(GSFeature):
          True),
         ("Rail3", "Rail curve 3 (three rails)", ("Edge", "Wire"),
          True),
+        ("TangentSurface", "Surface to touch", ("Face",), True),
     )
+    FIRST = ("Mode",)
+    LABELS = {"Join": "Join with surface", "Angle1": "Angle 1",
+              "Angle2": "Angle 2"}
     ENUMS = {
-        "Mode": ("Through 3 rails", "2 rails + radius",
-                 "Center rail + radius", "Center rail + angles"),
+        "Mode": MODES,
         "Corners": ("Mitred", "Rounded"),
     }
     PROPERTIES = (
@@ -98,20 +116,50 @@ class SweepCircle(GSFeature):
         ("App::PropertyDistance", "Radius", "Sweep",
          "Circle radius (radius-based modes)", "20 mm"),
         ("App::PropertyAngle", "Angle1", "Sweep",
-         "Arc start angle (Center rail + angles mode)", "0 deg"),
+         "Where the arc starts", "0 deg"),
         ("App::PropertyAngle", "Angle2", "Sweep",
-         "Arc end angle (Center rail + angles mode)", "180 deg"),
+         "Where the arc ends", "180 deg"),
         ("App::PropertyInteger", "Solution", "Sweep",
-         "Cycles the possible arcs (two rails and radius)", 0),
+         "Another of the possible arcs: 0 is the first one", 0),
         ("App::PropertyEnumeration", "Corners", "Sweep",
          "How a tube (Center rail + radius) turns a corner of its rail: "
          "in a sharp edge, or around a piece of a sphere", None),
+        ("App::PropertyLinkSub", "TangentSurface", "Sweep",
+         "Surface that the arc touches", None),
+        ("App::PropertyBool", "Join", "Sweep",
+         "Cut the surface off where the arc touches it, and join the part "
+         "that carries on smoothly", False),
     )
+
+    #: what the last build found out, for the panel
+    finding = ""
+
+    def required(self, obj):
+        names = {THREE: ("Rail2", "Rail3"), TWO_RADIUS: ("Rail2",),
+                 AROUND: ("Rail2",), TWO_TOUCH: ("Rail2", "TangentSurface"),
+                 RADIUS_TOUCH: ("TangentSurface",),
+                 ON: ("TangentSurface",)}
+        return ("Rail1",) + names.get(obj.Mode, ())
+
+    def unused(self, obj):
+        used = {
+            THREE: {"Rail2", "Rail3"},
+            TWO_RADIUS: {"Rail2", "Radius", "Solution"},
+            TUBE: {"Radius", "Corners"}, AROUND: {"Rail2", "Angle1",
+                                                  "Angle2"},
+            TWO_TOUCH: {"Rail2", "TangentSurface", "Solution", "Join"},
+            RADIUS_TOUCH: {"TangentSurface", "Radius", "Solution", "Join"},
+            ON: {"TangentSurface", "Radius", "Solution", "Angle1", "Angle2",
+                 "Join"},
+        }[obj.Mode]
+        return {"Rail2", "Rail3", "Radius", "Angle1", "Angle2", "Solution",
+                "Corners", "TangentSurface", "Join"} - used
 
     def build(self, obj):
         """Version 2: exact arcs at any position along the rails."""
         if self.algo_version(obj) < 2:
             return self._build_v1(obj)
+        self.finding = ""
         mode = obj.Mode
         wires = [rail_wire(obj.Rail1, "rail curve 1")]
         if mode == "Through 3 rails":
@@ -130,11 +178,21 @@ class SweepCircle(GSFeature):
                     "'Center rail + angles' needs the reference curve "
                     "(rail curve 2)")
             wires.append(rail_wire(obj.Rail2, "reference curve"))
+        elif mode == TWO_TOUCH:
+            if not obj.Rail2:
+                raise GSFeatureError(f"'{mode}' needs rail curve 2")
+            wires.append(rail_wire(obj.Rail2, "rail curve 2"))
+        if "surface" in mode and not obj.TangentSurface:
+            raise GSFeatureError("pick the surface that the arc is to touch")
         radius = obj.Radius.getValueAs("mm").Value
         if "radius" in mode and radius < 1e-9:
             raise GSFeatureError("radius is zero")
 
         rails = Rails(wires)
+        if mode == TWO_TOUCH:
+            return self._along_surface(obj, rails)
+        if mode == RADIUS_TOUCH:
+            return self._to_surface(obj, rails, radius)
         if mode == "Through 3 rails":
             return sweep(self, obj, rails, lambda leg, fs: arcs(
                 [self._through(leg, f) for f in fs]))
@@ -164,9 +222,142 @@ class SweepCircle(GSFeature):
         span = (a2 - a1) % _TWO_PI
         if span < 1e-9:
             span = _TWO_PI
+        if mode == ON:
+            return self._on_surface(obj, rails, radius, a1, span)
         return sweep(self, obj, rails, lambda leg, fs: arcs(
             [self._around(leg, f, a1, span) for f in fs]),
             normal=lambda leg, f: across(leg.tangent(f), way(leg, f)))
+
+    # -- arcs that touch a surface --------------------------------------------
+
+    def _finish(self, obj, rails, shape, skins, place, way):
+        """The sweep, joined with its surface if asked for. way: from the
+        place that is touched into the part of the surface to keep."""
+        if not obj.Join:
+            return shape
+        return joined(self, obj, shape, [(skins, array(place), array(way),
+                                          "Join")])
+
+    def _along_surface(self, obj, rails):
+        """From rail 1, along the surface there, to rail 2."""
+        touch = OnSurface(self, obj, rails, obj.TangentSurface,
+                          "TangentSurface")
+        other = obj.Solution % 2
+        self.finding = solutions(2)
+
+        def start(leg, f):
+            """(rail 1, chord, normal of the section, way along the
+            surface towards rail 2)"""
+            p, q = leg.points(f)
+            n = across(leg.heading(f), q - p)
+            if n is None:
+                raise GSFeatureError("the rails meet: no arc leaves the "
+                                     "surface there")
+            d = touch.normal(p).cross(n)
+            if d.Length < 1e-9:
+                raise GSFeatureError("the surface lies in the plane of the "
+                                     "section")
+            d.normalize()
+            return p, q - p, n, d if d.dot(q - p) > 0 else d.negative()
+
+        def short(leg, f):
+            p, chord, _n, d = start(leg, f)
+            # as a conic it can go through a straight line
+            weight = min(d.dot(chord) / chord.Length, 1.0)
+            if weight < 1e-6:
+                raise GSFeatureError("rail 2 is square above the surface: "
+                                     "half a circle, or none")
+            return conic(p, p * weight + d * (chord.Length / 2), weight,
+                         p + chord)
+
+        def long(leg, f):
+            p, chord, n, d = start(leg, f)
+            up = n.cross(d)
+            high = chord.dot(up)
+            if abs(high) < 1e-9 * chord.Length:
+                raise GSFeatureError("rail 2 is level with the surface: the "
+                                     "longer arc never comes back to it")
+            to_centre = up * (chord.Length ** 2 / (2 * high))
+            # it leaves the other way
+            axis = n if high < 0 else n.negative()
+            a, b = to_centre.negative(), chord - to_centre
+            span = math.atan2(a.cross(b).dot(axis), a.dot(b)) % _TWO_PI
+            return p + to_centre, a, axis, span
+        shape = sweep(
+            self, obj, rails,
+            (lambda leg, fs: arcs([long(leg, f) for f in fs])) if other else
+            (lambda leg, fs: [short(leg, f) for f in fs]),
+            normal=section_normal)
+        leg = rails.legs[len(rails.legs) // 2]
+        p, _chord, _n, d = start(leg, (leg.start + leg.end) / 2)
+        return self._finish(obj, rails, shape, touch.skins, p,
+                            d if other else d.negative())
+
+    def _to_surface(self, obj, rails, radius):
+        """From rail 1 to where a circle of the radius touches."""
+        skins = surfaces(obj.TangentSurface, "TangentSurface")
+        contact = Contact(rails, [skins], [Rolling(radius, 1),
+                                           Rolling(radius, -1)],
+                          obj.Solution, ["TangentSurface", "Radius"])
+        longer = obj.Solution // contact.count % 2
+        self.finding = solutions(2 * contact.count)
+
+        def raw(leg, f):
+            p, t = leg.points(f)[0], leg.tangent(f)
+            found = contact.at(leg, f)
+            centre = App.Vector(*found.problem.centre(
+                array(t), found.places[0], found.normals[0]))
+            a, b = p - centre, App.Vector(*found.places[0]) - centre
+            return centre, a, t, math.atan2(a.cross(b).dot(t), a.dot(b))
+        # which way round is settled once, so that it cannot change
+        turn = raw(*contact.middle)[3]
+        ahead = (turn > 0) != bool(longer)
+
+        def arc(leg, f):
+            centre, a, t, span = raw(leg, f)
+            return centre, a, t if ahead else t.negative(), (
+                span if ahead else -span) % _TWO_PI
+        shape = sweep(self, obj, rails, lambda leg, fs: arcs(
+            [arc(leg, f) for f in fs]), normal=lambda leg, f: leg.tangent(f))
+        centre, a, axis, span = arc(*contact.middle)
+        end = a * math.cos(span) + axis.cross(a) * math.sin(span)
+        return self._finish(obj, rails, shape, skins, centre + end,
+                            axis.cross(end).normalize())
+
+    def _on_surface(self, obj, rails, radius, first, span):
+        """Around a circle that touches the surface at rail 1."""
+        touch = OnSurface(self, obj, rails, obj.TangentSurface,
+                          "TangentSurface")
+        number = obj.Solution % 4
+        self.finding = solutions(4)
+        below, back = -1.0 if number & 1 else 1.0, number & 2
+
+        def arc(leg, f):
+            p, t = leg.points(f)[0], leg.tangent(f)
+            up = touch.normal(p)
+            up = (up - t * up.dot(t)) * below
+            if up.Length < 1e-9:
+                raise GSFeatureError("the surface lies in the plane of the "
+                                     "section")
+            up.normalize()
+            axis = t.negative() if back else t
+            down = up * -radius
+            start = down * math.cos(first) + axis.cross(down) * math.sin(
+                first)
+            return p + up * radius, start, axis, span
+        shape = sweep(self, obj, rails, lambda leg, fs: arcs(
+            [arc(leg, f) for f in fs]), normal=lambda leg, f: leg.tangent(f))
+        leg = rails.legs[len(rails.legs) // 2]
+        centre, start, axis, _span = arc(leg, (leg.start + leg.end) / 2)
+        way = axis.cross(start).normalize()
+        if obj.Join and math.sin(first / 2.0) ** 2 > 1e-12:
+            self.report(obj, GenSurfError(
+                "sweep-not-joined", "the arc starts away from the surface: "
+                "set Angle 1 to 0 to join them", ("Angle1", "Join"),
+                severity=WARNING))
+            return shape
+        return self._finish(obj, rails, shape, touch.skins, centre + start,
+                            way.negative())
 
     @staticmethod
     def _through(leg, f):

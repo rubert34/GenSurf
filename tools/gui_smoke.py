@@ -567,6 +567,43 @@ def sweep_ruled_mode_and_length():
         raise RuntimeError(f"(property, field): {seen}")
 
 
+def sweep_that_touches():
+    """Sweep Ruled touching a tube: only its own slots and values show,
+    and the panel says which solution it is."""
+    from freecad.GenSurf.ui import commands
+    doc = App.ActiveDocument
+    for name, shape in (
+            ("SmokePost", Part.makeLine(App.Vector(30, 0, 0),
+                                        App.Vector(30, 0, 40))),
+            ("SmokeTube", Part.makeCylinder(10, 40).Faces[0])):
+        doc.addObject("Part::Feature", name).Shape = shape
+    doc.recompute()
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.SmokePost, "Edge1")
+    commands._COMMANDS["GenSurf_SweepRuled"].Activated()
+    QtWidgets.QApplication.processEvents()
+    panel = _active_panel()
+    obj = panel.obj
+    panel.form.findChild(QtWidgets.QComboBox).setCurrentText(
+        "Tangent to surface")
+    QtWidgets.QApplication.processEvents()
+    Gui.Selection.addSelection(doc.SmokeTube, "Face1")
+    QtWidgets.QApplication.processEvents()
+    panel._recompute()
+    panel._tell()
+    slots = {name for name, box in panel._boxes.items()
+             if not box.isHidden()}
+    area, finding = obj.Shape.Area, obj.Proxy.finding
+    told = panel.notes.text()
+    panel.reject()
+    for name in ("SmokePost", "SmokeTube"):
+        doc.removeObject(name)
+    if abs(area - 40 * 800 ** 0.5) > 1e-3 or finding != "2 solutions: 0 to 1":
+        raise RuntimeError(f"area {area}, {finding!r}")
+    if slots != {"Rail1", "TangentSurface1"} or finding not in told:
+        raise RuntimeError(f"{slots}, {told!r}")
+
+
 def developable_panel():
     """Developable Surface: end buttons, flat shape on and off, lines on
     the surface, Cancel; the flat shape opens the same panel."""
@@ -1144,6 +1181,7 @@ def run():
         check("loft seams and directions", loft_seams_and_directions)
         check("spline points and tangents", spline_points_and_tangents)
         check("sweep ruled mode and length", sweep_ruled_mode_and_length)
+        check("sweep that touches a surface", sweep_that_touches)
         check("number fields", number_fields)
         check("sketches stay", sketches_stay)
         check("picks keep their place", picks_keep_their_place)

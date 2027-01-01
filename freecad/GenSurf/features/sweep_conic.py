@@ -6,11 +6,18 @@ Modes:
     from rail 1 to rail 2; the end tangents come from the two tangent
     surfaces, rotated by Angle 1/2 out of their tangent planes, and
     Parameter sets the fullness (0.5 = parabola);
-  * Through 5 rails — a section through all five rails at each station
-    (an interpolated curve approximating the exact five-point conic).
+  * Through 3 rails — through rail 2, and tangent to a surface at both
+    ends;
+  * Through 4 rails — through rails 2 and 3, and tangent to a surface at
+    rail 1;
+  * Through 5 rails — through all of them.
 
-Not implemented: 3- and 4-rail conics (mixed point and tangent
-constraints), parameter and angle laws, end limits.
+The section plane holds the first and the last rail and is otherwise
+square to the rails. The rails between them are met where they go through
+that plane. Algorithm 2 took a spline through five points instead, one
+on each rail at the same share of its length.
+
+Not implemented: parameter and angle laws, end limits.
 """
 
 
@@ -23,7 +30,8 @@ from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
 from .registry import register
 from .skinning import through_points
 from .sweep_circle import section_normal
-from .sweep_engine import Rails, across, conic, sweep
+from .conic_fit import through
+from .sweep_engine import Rails, across, conic, crossing, sweep
 from .sweep_common import (paired_stations, rail_wire, stations, tangents,
                            support_face, face_normal_at, project_to_plane,
                            loft_sections, conic_arc)
@@ -38,6 +46,12 @@ def _intersect_lines(p, d1, q, d2, n):
         return None
     s = w.cross(d2).dot(n) / denom
     return p + d1 * s
+
+
+def _last_normal(leg, f):
+    """Normal of the plane through the first and the last rail."""
+    points = leg.points(f)
+    return across(leg.heading(f), points[-1] - points[0])
 
 
 _QUARTER = math.sqrt(0.5)  # rational weight of an exact conic quarter
@@ -66,9 +80,18 @@ def _parallel_tangent_conic(p, q, d1, n, rho):
             conic_arc(shoulder, a2, q, w_rho)]
 
 
+TANGENT, THREE, FOUR, FIVE = MODES = (
+    "Tangent to 2 surfaces", "Through 3 rails", "Through 4 rails",
+    "Through 5 rails")
+_RAILS = {THREE: ("Rail1", "Rail2", "Rail5"),
+          FOUR: ("Rail1", "Rail2", "Rail3", "Rail5"),
+          FIVE: ("Rail1", "Rail2", "Rail3", "Rail4", "Rail5")}
+
+
 class SweepConic(GSFeature):
     TYPE_ID = "GenSurf::SweepConic"
-    ALGO_VERSION = 2  # 2: smooth, exact sections (see sweep_engine)
+    # 2: smooth, exact sections (see sweep_engine); 3: exact through 5 rails
+    ALGO_VERSION = 3
     REQUIRED_LINKS = ("Rail1",)
     INPUT_SLOTS = (
         ("Rail1", "Rail curve 1", ("Edge", "Wire"), False),
@@ -77,11 +100,12 @@ class SweepConic(GSFeature):
         ("Rail4", "Rail curve 4", ("Edge", "Wire"), True),
         ("Rail5", "Last rail curve", ("Edge", "Wire"), True),
         ("TangentSurface1", "Tangent surface at rail 1", ("Face",), True),
-        ("TangentSurface2", "Tangent surface at rail 2", ("Face",), True),
+        ("TangentSurface2", "Tangent surface at the last rail", ("Face",),
+         True),
     )
-    ENUMS = {
-        "Mode": ("Tangent to 2 surfaces", "Through 5 rails"),
-    }
+    FIRST = ("Mode",)
+    ENUMS = {"Mode": MODES}
+    LABELS = {"Angle1": "Angle at rail 1", "Angle2": "Angle at last rail"}
     PROPERTIES = (
         ("App::PropertyEnumeration", "Mode", "Sweep",
          "How the conic section is constrained", None),
@@ -90,15 +114,15 @@ class SweepConic(GSFeature):
         ("App::PropertyLinkSub", "Rail2", "Sweep",
          "Rail curve 2", None),
         ("App::PropertyLinkSub", "Rail3", "Sweep",
-         "Rail curve 3 (five rails)", None),
+         "Rail curve 3 (four or five rails)", None),
         ("App::PropertyLinkSub", "Rail4", "Sweep",
          "Rail curve 4 (five rails)", None),
         ("App::PropertyLinkSub", "Rail5", "Sweep",
-         "Last rail curve (five rails)", None),
+         "Last rail curve (three rails or more)", None),
         ("App::PropertyLinkSub", "TangentSurface1", "Sweep",
          "Tangent surface at rail 1", None),
         ("App::PropertyLinkSub", "TangentSurface2", "Sweep",
-         "Tangent surface at rail 2", None),
+         "Tangent surface at the last rail", None),
         ("App::PropertyAngle", "Angle1", "Sweep",
          "Tangent angle from tangent surface 1", "0 deg"),
         ("App::PropertyAngle", "Angle2", "Sweep",
@@ -107,6 +131,24 @@ class SweepConic(GSFeature):
          "Conic parameter: <0.5 ellipse, 0.5 parabola, >0.5 hyperbola",
          0.5),
     )
+
+    def required(self, obj):
+        if obj.Mode == TANGENT:
+            return ("Rail1", "Rail2", "TangentSurface1", "TangentSurface2")
+        return _RAILS[obj.Mode] + {
+            THREE: ("TangentSurface1", "TangentSurface2"),
+            FOUR: ("TangentSurface1",)}.get(obj.Mode, ())
+
+    def unused(self, obj):
+        names = {"Rail1", "Rail2", "Rail3", "Rail4", "Rail5",
+                 "TangentSurface1", "TangentSurface2"} - set(
+                     self.required(obj))
+        if obj.Mode != TANGENT:
+            names.add("Parameter")
+        for k in (1, 2):
+            if f"TangentSurface{k}" in names:
+                names.add(f"Angle{k}")
+        return names
 
     @staticmethod
     def _tangent_dir(face, p, n, toward, angle_rad):
@@ -129,6 +171,9 @@ class SweepConic(GSFeature):
         """Version 2: exact conics at any position along the rails."""
         if self.algo_version(obj) < 2:
             return self._build_v1(obj)
+        if obj.Mode in (THREE, FOUR) or \
+                obj.Mode == FIVE and self.algo_version(obj) > 2:
+            return self._through_rails(obj)
         if obj.Mode == "Through 5 rails":
             names = [f"Rail{k}" for k in range(1, 6)]
             if not all(getattr(obj, name) for name in names):
@@ -175,6 +220,43 @@ class SweepConic(GSFeature):
         return sweep(self, obj, rails,
                      lambda leg, fs: [section(leg, f) for f in fs],
                      normal=section_normal)
+
+    def _through_rails(self, obj):
+        """Exact conics through the rails, tangent where surfaces are."""
+        names = _RAILS[obj.Mode]
+        if not all(getattr(obj, name) for name in names):
+            raise GSFeatureError(f"'{obj.Mode}' needs the last rail and all "
+                                 "those before it")
+        rails = Rails([rail_wire(getattr(obj, name),
+                                 f"rail curve {name[-1]}") for name in names])
+        ends = [None, None]
+        for k in range({THREE: 2, FOUR: 1}.get(obj.Mode, 0)):
+            link = getattr(obj, f"TangentSurface{k + 1}")
+            if not link:
+                raise GSFeatureError("pick the surface that the conic is "
+                                     "tangent to at rail 1"
+                                     + (" and at the last rail" if k else ""))
+            ends[k] = (support_face(link, f"tangent surface {k + 1}"),
+                       math.radians(getattr(
+                           obj, f"Angle{k + 1}").getValueAs("deg").Value))
+
+        def section(leg, f):
+            points = leg.points(f)
+            p, chord = points[0], points[-1] - points[0]
+            n = across(leg.heading(f), chord)
+            if n is None:
+                raise GSFeatureError("the first and the last rail meet: "
+                                     "the conic has no size there")
+            points[1:-1] = [crossing(leg, k, f, p, n)
+                            for k in range(1, len(points) - 1)]
+            ways = [end and self._tangent_dir(end[0], at, n, toward, end[1])
+                    for end, at, toward in zip(
+                        ends, (p, points[-1]), (chord, chord.negative()))]
+            return through(points, n, *ways,
+                           where=f" ({f * 100:.0f} % of the rails)")
+        return sweep(self, obj, rails,
+                     lambda leg, fs: [section(leg, f) for f in fs],
+                     normal=_last_normal)
 
     def _build_v1(self, obj):
         mode = obj.Mode

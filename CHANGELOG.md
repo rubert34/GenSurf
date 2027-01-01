@@ -116,6 +116,18 @@ current names of the operators.
     compare before and after.
   - The teeth cannot be picked any more and are not exported: they are no
     longer part of the shape. Existing combs follow when they recompute.
+- The sweeps have eight more ways to define their section:
+  - Sweep Ruled: *Angle to curve* (measured from the way to a second
+    curve), *Tangent to surface* (from the rail to where the line touches)
+    and *Tangent to 2 surfaces* (like a belt around two wheels).
+  - Sweep Arc: *2 rails + tangent surface*, *Rail + radius + tangent
+    surface* and *Rail on surface + radius*.
+  - Sweep Conic: *Through 3 rails* (tangent to a surface at both ends) and
+    *Through 4 rails* (tangent at the first one).
+  - Where several lines or arcs fit, the panel says how many, and *Solution*
+    picks one. It stays the same one all along the rail.
+  - *Join with surface* cuts the surface off where the sweep touches it and
+    joins the two smoothly.
 - Zebra (GenSurf Inspect): black and white stripes on the selected surfaces,
   or on everything visible, to see how smoothly they flow into each other.
   - A view, switched on and off with its button; nothing is added to the
@@ -199,6 +211,13 @@ current names of the operators.
   "Upgrade to current algorithm".
 
 ### Changed
+- Sweep Conic *Through 5 rails* is an exact conic. It was a smooth curve
+  through the five points, which is close to one. Where no conic passes the
+  five rails, it now says so and where. Existing ones stay as they are until
+  "Upgrade to current algorithm".
+- The panels of Sweep Ruled, Arc and Conic start with the mode, and show only
+  what that mode uses. In every panel, choosing a mode makes the next click
+  fill that mode's first empty input.
 - Number fields in the panels are FreeCAD's own: they take other units
   ("1 in"), sums and formulas, and keep all the decimals you type. The
   feature is rebuilt once a number is entered, not at every key.

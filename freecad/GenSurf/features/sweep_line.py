@@ -10,24 +10,40 @@ Modes:
     reference surface's tangent plane, over Length 1 (Length 2 extends
     backwards);
   * Draft from direction — the line makes Angle with the draft
-    direction, measured in the plane normal to the rail.
+    direction, measured in the plane normal to the rail;
+  * Angle to curve — the line leaves rail 1 at Angle from the way to
+    rail 2, in the plane normal to rail 1;
+  * Tangent to surface — the line runs from rail 1 to where it touches
+    the surface; Length 1/2 extend it beyond the rail and beyond there;
+  * Tangent to 2 surfaces — the line touches both surfaces, in the plane
+    normal to rail 1, which only guides it.
 
-Not implemented: lines tangent to one or two surfaces, lines ruled from
-a reference curve, a conical draft, length laws and end
-limits.
+Not implemented: a conical draft, length laws and end limits.
 """
 
 
 import math
+
+import numpy as np
 
 import FreeCAD as App
 
 from .base import (GSFeature, GSFeatureError,
                    direction_from_link, make_feature)
 from .registry import register
-from .sweep_engine import Rails, line, sweep
+from .skin import array
+from .sweep_contacts import (Between, Contact, FromRail, joined, solutions,
+                             surfaces)
+from .sweep_engine import Rails, crossing, line, sweep
 from .sweep_common import (paired_stations, rail_wire, stations, tangents,
                            support_face, face_normal_at, ruled_between)
+
+
+BETWEEN, MIDDLE, SURFACE, DRAFT, CURVE, TOUCH, TOUCH_TWO = MODES = (
+    "Between rails", "Rail 2 as middle", "Angle to surface",
+    "Draft from direction", "Angle to curve", "Tangent to surface",
+    "Tangent to 2 surfaces")
+_ANGLED = (SURFACE, DRAFT, CURVE)
 
 
 class SweepLine(GSFeature):
@@ -36,16 +52,18 @@ class SweepLine(GSFeature):
     REQUIRED_LINKS = ("Rail1",)
     INPUT_SLOTS = (
         ("Rail1", "Rail curve 1", ("Edge", "Wire"), False),
-        ("Rail2", "Rail curve 2 / middle curve", ("Edge", "Wire"),
-         True),
+        ("Rail2", "Rail curve 2 / middle / reference curve",
+         ("Edge", "Wire"), True),
         ("ReferenceSurface", "Reference surface", ("Face",), True),
         ("Direction", "Draft direction (edge / planar face)",
          ("Edge", "Face"), True),
+        ("TangentSurface1", "Surface to touch", ("Face",), True),
+        ("TangentSurface2", "Second surface to touch", ("Face",), True),
     )
-    ENUMS = {
-        "Mode": ("Between rails", "Rail 2 as middle",
-                 "Angle to surface", "Draft from direction"),
-    }
+    FIRST = ("Mode",)
+    ENUMS = {"Mode": MODES}
+    LABELS = {"Join1": "Join with surface", "Length1": "Length 1",
+              "Join2": "Join with second surface", "Length2": "Length 2"}
     PROPERTIES = (
         ("App::PropertyEnumeration", "Mode", "Sweep",
          "How the rule line is constructed", None),
@@ -66,7 +84,52 @@ class SweepLine(GSFeature):
          "Rule length (forward / beyond rail 1)", "0 mm"),
         ("App::PropertyDistance", "Length2", "Sweep",
          "Rule length (backward / beyond rail 2)", "0 mm"),
+        ("App::PropertyLinkSub", "TangentSurface1", "Sweep",
+         "Surface that the rule touches", None),
+        ("App::PropertyLinkSub", "TangentSurface2", "Sweep",
+         "Second surface that the rule touches", None),
+        ("App::PropertyInteger", "Solution", "Sweep",
+         "Another way for the rule to touch: 0 is the first one", 0),
+        ("App::PropertyBool", "Join1", "Sweep",
+         "Cut the surface off where the rule touches it, and join the part "
+         "that carries on smoothly", False),
+        ("App::PropertyBool", "Join2", "Sweep",
+         "The same for the second surface", False),
     )
+
+    #: what the last build found out, for the panel
+    finding = ""
+
+    def required(self, obj):
+        names = {BETWEEN: ("Rail2",), MIDDLE: ("Rail2",), CURVE: ("Rail2",),
+                 SURFACE: ("ReferenceSurface",),
+                 TOUCH: ("TangentSurface1",),
+                 TOUCH_TWO: ("TangentSurface1", "TangentSurface2")}
+        return ("Rail1",) + names.get(obj.Mode, ())
+
+    def unused(self, obj):
+        used = {
+            BETWEEN: {"Rail2", "Length1", "Length2"}, MIDDLE: {"Rail2"},
+            SURFACE: {"ReferenceSurface", "Angle", "Length1", "Length2"},
+            DRAFT: {"Direction", "DirectionVector", "Angle", "Length1",
+                    "Length2"},
+            CURVE: {"Rail2", "Angle", "Length1", "Length2"},
+            TOUCH: {"TangentSurface1", "Solution", "Join1", "Length1",
+                    "Length2"},
+            TOUCH_TWO: {"TangentSurface1", "TangentSurface2", "Solution",
+                        "Join1", "Join2", "Length1", "Length2"},
+        }[obj.Mode]
+        names = {"Rail2", "ReferenceSurface", "Direction", "DirectionVector",
+                 "TangentSurface1", "TangentSurface2", "Angle", "Length1",
+                 "Length2", "Solution", "Join1", "Join2"} - used
+        if obj.Direction:
+            names.add("DirectionVector")
+        if obj.Mode == TOUCH and obj.Join1:
+            names.add("Length2")
+        if obj.Mode == TOUCH_TWO:
+            names |= {f"Length{k}" for k in (1, 2)
+                      if getattr(obj, f"Join{k}")}
+        return names
 
     #: Length 1 of a rule that leaves its rail at an angle, until the user
     #: sets it. Between two rails it would only make the surface overhang.
@@ -78,7 +141,7 @@ class SweepLine(GSFeature):
         two rails loses that starting length again."""
         if obj.Length2.Value:
             return
-        if obj.Mode in ("Angle to surface", "Draft from direction"):
+        if obj.Mode in _ANGLED:
             if not obj.Length1.Value:
                 obj.Length1 = self.START_LENGTH
         elif obj.Length1.Value == self.START_LENGTH.Value:
@@ -98,6 +161,7 @@ class SweepLine(GSFeature):
         """Version 2: the rule at any position along the rails."""
         if self.algo_version(obj) < 2:
             return self._build_v1(obj)
+        self.finding = ""
         mode = obj.Mode
         l1 = obj.Length1.getValueAs("mm").Value
         l2 = obj.Length2.getValueAs("mm").Value
@@ -126,9 +190,16 @@ class SweepLine(GSFeature):
             return sweep(self, obj, rails,
                          lambda leg, fs: [rule(leg, f) for f in fs])
 
+        if mode in (TOUCH, TOUCH_TWO):
+            return self._touching(obj, Rails(wires), l1, l2)
+
         # angle-driven modes need a length
         if l1 < 1e-9 and l2 < 1e-9:
             raise GSFeatureError("set Length 1 (and/or Length 2)")
+        if mode == CURVE:
+            if not obj.Rail2:
+                raise GSFeatureError("pick the reference curve as rail 2")
+            wires.append(rail_wire(obj.Rail2, "reference curve"))
         rails = Rails(wires)
         ang = math.radians(obj.Angle.getValueAs("deg").Value)
         if mode == "Angle to surface":
@@ -137,7 +208,7 @@ class SweepLine(GSFeature):
                     "pick the reference surface the angle is measured "
                     "from")
             face = support_face(obj.ReferenceSurface, "reference surface")
-        else:
+        elif mode == DRAFT:
             draft = self._direction(obj)
 
         def rule(leg, f):
@@ -149,6 +220,14 @@ class SweepLine(GSFeature):
                     raise GSFeatureError(
                         "rail tangent is parallel to the surface normal")
                 flat.normalize()
+            elif mode == CURVE:  # from the way to the curve
+                flat = crossing(leg, 1, f, p, t) - p
+                if flat.Length < 1e-9:
+                    raise GSFeatureError(
+                        "the reference curve meets the rail: no angle can "
+                        "be measured there")
+                flat.normalize()
+                up = t.cross(flat)
             else:  # Draft from direction: from draft towards the side
                 flat = draft - t * draft.dot(t)
                 if flat.Length < 1e-9:
@@ -161,6 +240,47 @@ class SweepLine(GSFeature):
         return sweep(self, obj, rails,
                      lambda leg, fs: [rule(leg, f) for f in fs],
                      normal=lambda leg, f: leg.tangent(f))
+
+    def _touching(self, obj, rails, l1, l2):
+        """The rule that touches one surface, or two."""
+        two = obj.Mode == TOUCH_TWO
+        names = ("TangentSurface1", "TangentSurface2")[:2 if two else 1]
+        for name in names:
+            if not getattr(obj, name):
+                raise GSFeatureError("pick the surface that the rule is to "
+                                     "touch")
+        skins = [surfaces(getattr(obj, name), name) for name in names]
+        contact = Contact(rails, skins, [Between() if two else FromRail()],
+                          obj.Solution, names)
+        self.finding = solutions(contact.count)
+        cut = [getattr(obj, f"Join{k}") for k in (1, 2)[:len(names)]]
+        if two:
+            l1, l2 = (0.0 if c else x for c, x in zip(cut, (l1, l2)))
+        elif cut[0]:
+            l2 = 0.0
+
+        def ends(leg, f):
+            places = contact.at(leg, f).places
+            a = App.Vector(*places[0]) if two else leg.points(f)[0]
+            return a, App.Vector(*places[-1])
+
+        def rule(leg, f):
+            a, b = ends(leg, f)
+            u = b - a
+            u.normalize()
+            return line(a - u * l1, b + u * l2)
+        shape = sweep(self, obj, rails,
+                      lambda leg, fs: [rule(leg, f) for f in fs],
+                      normal=lambda leg, f: leg.tangent(f))
+        parts = []
+        for k, wanted in enumerate(cut):
+            if wanted:
+                a, b = (array(x) for x in ends(*contact.middle))
+                on = (b - a) / max(np.linalg.norm(b - a), 1e-12)
+                parts.append((skins[k], a, -on, "Join1")
+                             if two and k == 0 else
+                             (skins[k], b, on, f"Join{k + 1}"))
+        return joined(self, obj, shape, parts) if parts else shape
 
     def _build_v1(self, obj):
         mode = obj.Mode

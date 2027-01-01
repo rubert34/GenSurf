@@ -212,6 +212,31 @@ def across(heading, chord):
     return normal
 
 
+def crossing(leg, k, f, point, normal):
+    """Where rail k goes through a plane, next to position f. Past its ends
+    a rail runs on straight."""
+    def gap(x):
+        place = leg.points(x)[k]
+        return (place - point).dot(normal), place
+    size = 1e-10 * (1.0 + leg.spans[k][0].length)
+    (a, place), x = gap(f), f
+    step = 1e-3 * (leg.end - leg.start)
+    b, _place = gap(x + step)
+    for _ in range(40):
+        if abs(a) <= size:
+            return place
+        if abs(b - a) < 1e-14:
+            break
+        step = max(-0.1, min(0.1, -a * step / (b - a)))
+        x += step
+        new, place = gap(x)
+        # the next slope is that from here back to the last place
+        b, a, step = a, new, -step
+    raise GSFeatureError(
+        f"rail {k + 1} does not go through the plane of the section at "
+        f"{f * 100:.0f} % of the rails")
+
+
 def _turned(ref, t1, t2):
     """ref (square to t1) after the least turn that takes t1 to t2."""
     axis = t1.cross(t2)
