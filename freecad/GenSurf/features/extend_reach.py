@@ -79,7 +79,7 @@ class Reach:
         if min(map(self.distance, starts)) < TOUCH:
             raise GenSurfError(
                 "already-there", "the element already reaches what it "
-                "should be extended to; use Split GS to cut it there",
+                "should be extended to; use Cut GS to cut it there",
                 ("UpTo",))
         length = 1.02 * max(map(self._first_hit, paths)) + 0.01
         self._trying = True  # a trial length is nothing to warn about

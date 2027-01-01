@@ -12,7 +12,7 @@ so.
 | **Construction Set** | A container in the model tree that groups related geometry: helper points, curves and planes apart from the surfaces built from them. Sets can be nested. An *ordered* set keeps its children as a linear history. |
 | **Active set** | The construction set that receives every newly created feature (and new sketches). There is at most one per document; with none, new features go to the top level of the document. A set is created and made active automatically only for the first GenSurf feature of a document (no other GenSurf feature present, no active set); after that GenSurf never creates one by itself. The active set's tree icon carries a check mark. |
 | **Set Active / Set Inactive** | Right-click a construction set (or use the toolbar button) to make it the active one, or, if it already is, to switch it off. |
-| **Operator** | One kind of GenSurf feature (Loft, Fill, Split …), created from a toolbar command. |
+| **Operator** | One kind of GenSurf feature (Loft, Fill, Cut …), created from a toolbar command. |
 | **GS** | Ends the name of a tool, and of its new features in the tree, when FreeCAD has a tool of the same name: *Loft GS*. This glossary leaves it out. |
 | **Feature** | One parametric object made by an operator. It recomputes when its inputs change. |
 | **Input** / **role** | A slot of an operator that takes picked geometry, such as *Profile*, *Rail 1* or *Support*. |
@@ -78,7 +78,8 @@ so.
 | **Loft** | A surface through ordered sections, optionally following rails, with optional continuity to supports at the end sections and along the rails. |
 | **Fill** | An n-sided patch bounded by a closed loop of curves, with per-edge continuity and optional passing points. |
 | **Blend** | A surface between two curves with chosen continuity to the supports on each side. |
-| **Split, Trim** | Split cuts one element by another and keeps one side. Trim cuts two elements by each other and joins what is kept, so each has to go all the way through the other. |
+| **Cut, Trim** | Cut (Split until 0.34) cuts one element by one or more others and keeps the picked part, the rest, or all parts. Trim cuts two or more elements by each other and joins what is kept, so each has to be cut through. The picked part is remembered as its *side* of each cutter, not as a place, so it stays the same part when the model changes. |
+| **Extend Cuts** | In Cut and Trim: where a cutter stops short, the line of the cut goes on to the border, as the cutter itself would go on, or else straight ahead. It only cuts; nothing of it is in the result. |
 | **Join** | Assemble surfaces or curves into one element, with connectivity, manifold and tangency checks. |
 | **Make Solid** | Turn a closed set of surfaces into a solid. |
 | **Surface Fillet, Edge Fillet, Chamfer** | A rolling-ball fillet between two surfaces, each of one or several joined faces; rounding or bevelling the edges of a surface. |

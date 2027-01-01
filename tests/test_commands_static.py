@@ -105,7 +105,7 @@ def test_toolbars_are_task_groups_and_place_each_command_once():
 #: workbench); tools/gui_smoke.py compares with the running FreeCAD
 SHARED_NAMES = {
     "Point", "Line", "Plane", "Circle", "Helix", "Intersection", "Extrude",
-    "Revolve", "Sphere", "Loft", "Split", "Trim", "Join", "Chamfer",
+    "Revolve", "Sphere", "Loft", "Cut", "Trim", "Join", "Chamfer",
     "Rotate", "Scale", "Heal"}
 
 

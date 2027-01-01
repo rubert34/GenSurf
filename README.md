@@ -51,8 +51,11 @@ groups that bring related operators together:
     Developable Surface (the panel between two rails that can be cut from
     a flat sheet, with its flat shape and bending lines).
 - **Edit**
-  - *Cut & combine:* Split GS, Trim GS, Join GS (connectivity, manifold
-    and tangency checks), Make Solid (caps planar openings).
+  - *Cut & combine:* Cut GS (one or more cutters at once; keep a part, the
+    rest, or all parts), Trim GS (two or more elements cut each other and
+    are joined); both carry on a cut that stops short, and the part to keep
+    is clicked in the 3D view. Join GS (connectivity, manifold and tangency
+    checks), Make Solid (caps planar openings).
   - *Edges & fillets:* Surface Fillet (also across joined faces), Edge
     Fillet, Chamfer GS.
   - Extend: curves past their ends and surfaces past their edges, by a

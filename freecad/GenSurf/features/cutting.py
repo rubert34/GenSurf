@@ -82,6 +82,13 @@ def _as_shape(members):
     return Part.makeCompound(members)
 
 
+def _links(piece):
+    """What two pieces share where a cut divides them."""
+    if piece.Solids:
+        return piece.Faces
+    return piece.Edges if piece.Faces else piece.Vertexes
+
+
 def _pieces(shape, cuts):
     if shape.Solids:
         return [s.reversed() if s.Volume < 0 else s for s in shape.Solids]
@@ -92,35 +99,90 @@ def _pieces(shape, cuts):
     return [_as_shape(members) for members in groups]
 
 
-class Cut:
-    """Two shapes cut by each other, in one operation.
+class Trace:
+    """A line that carries a cut on, across the element, where the cutter
+    stops short of its border. ``edge`` lies on the element; ``way`` is +1
+    when it leads away from the cut, ``side`` +1 when (normal of the
+    element x direction away from the cut) points to the positive side of
+    the cutter."""
 
-    ``shapes`` are the two inputs, ``images`` what the cut made of them,
-    ``shared[i]`` the edges and vertices of the other one's image.
+    def __init__(self, cutter, edge, way, side):
+        self.cutter = cutter    # its index
+        self.edge, self.way, self.side = edge, way, side
+        self.known = None
+
+    def to(self, cutter):
+        """The same for a cutter with another number."""
+        return Trace(cutter, self.edge, self.way, self.side)
+
+
+class Cut:
+    """Shapes cut by each other, all in one operation.
+
+    ``shapes`` are the inputs, ``images`` what the cut made of them,
+    ``shared[i]`` the faces, edges and vertices that the image of shape i
+    has in common with any other.
     """
 
-    def __init__(self, first, second, fuzzy=0.0):
-        self.shapes = (first, second)
-        result, _map = Part.makeCompound([first]).generalFuse(
-            [Part.makeCompound([second])], max(fuzzy, 1e-6))
-        self.images = result.childShapes()
-        if len(self.images) != 2:
+    def __init__(self, *shapes, fuzzy=0.0, traces=()):
+        self.shapes, self.traces = shapes, list(traces)
+        first, *others = [Part.makeCompound([s]) for s in shapes] \
+            + [Part.makeCompound([t.edge]) for t in self.traces]
+        result, _map = first.generalFuse(others, max(fuzzy, 1e-6))
+        images = result.childShapes()
+        if len(images) != 1 + len(others):
             raise GSFeatureError("the cut failed")
-        a, b = self.images
-        self.shared = (Known(b.Edges + b.Vertexes),
-                       Known(a.Edges + a.Vertexes))
+        self.images = images[:len(shapes)]
+        parts = [Known(i.Faces + i.Edges + i.Vertexes) for i in self.images]
+        for trace, image in zip(self.traces, images[len(shapes):]):
+            trace.known = Known(image.Edges + image.Vertexes)
+        self._by = {}
+        for i, mine in enumerate(parts):
+            for j, other in enumerate(parts):
+                if i != j:
+                    self._by[i, j] = Known(
+                        s for s in mine if s in other or any(
+                            s in t.known for t in self.traces
+                            if t.cutter == j))
+        self.shared = [
+            Known(s for j in range(len(shapes)) if j != i
+                  for s in self._by[i, j]) for i in range(len(shapes))]
+        self._cut_up = {}
+
+    def by(self, index, other):
+        """What one shape has in common with one other."""
+        return self._by[index, other]
+
+    def parts(self, index=0):
+        """The connected pieces of one of the shapes, cut or not."""
+        if index not in self._cut_up:
+            self._cut_up[index] = _pieces(self.images[index],
+                                          self.shared[index])
+        return self._cut_up[index]
 
     def pieces(self, index=0):
-        """The connected pieces of one of the two shapes."""
-        element, cuts = self.shapes[index], self.shared[index]
-        pieces = _pieces(self.images[index], cuts)
+        """The same; an error when nothing was cut."""
+        element, pieces = self.shapes[index], self.parts(index)
         if len(pieces) <= len(_pieces(element, Known())):
-            raise NotCutThrough(
-                _shortfall(self.images[index], element, cuts))
+            raise NotCutThrough(_shortfall(
+                self.images[index], element, self.shared[index]))
         return pieces
 
-    def side(self, piece, index=0, start=None):
-        """Which side of the other shape a piece lies on, as a sign.
+    def divides(self, index, other):
+        """Does one shape part another: is there a different piece on
+        either side of a line where it cuts?"""
+        cuts, owner = self.by(index, other), {}
+        for k, piece in enumerate(self.parts(index)):
+            for link in _links(piece):
+                if link in cuts:
+                    seen = owner.setdefault(link.hashCode(), [])
+                    if any(n != k and link.isSame(s) for n, s in seen):
+                        return True
+                    seen.append((k, link))
+        return False
+
+    def side(self, piece, index=0, start=None, other=None):
+        """Which side of another shape a piece lies on, as a sign.
 
         * cut by faces: positive along their normal (outside a solid);
         * a surface cut by a curve: positive along (surface normal x
@@ -130,10 +192,14 @@ class Cut:
 
         0.0 when the piece does not touch the other shape.
         """
-        cutter, cuts = self.shapes[1 - index], self.shared[index]
+        if other is None:
+            other = 1 - index
+        cutter, cuts = self.shapes[other], self.by(index, other)
         if piece.Faces:
-            blades = self.images[1 - index]
-            sign = _side_of_faces(piece, cutter, blades, cuts)
+            blades = self.images[other]
+            sign = _side_of_faces(
+                piece, cutter, blades, cuts, self.shared[index],
+                [t for t in self.traces if t.cutter == other])
             inside_out = sum(s.Volume for s in blades.Solids) < 0
             return -sign if inside_out else sign
         if cutter.Faces:
@@ -143,6 +209,58 @@ class Cut:
                 "cannot determine sides for this cutter type")
         near = piece.distToShape(Part.Vertex(start))[0] < 1e-6
         return 1.0 if near else -1.0
+
+    def signs(self, index, start=None, otherwise=None):
+        """For every piece of one shape, its side of every other shape:
+        [{other: -1, 0 or +1}].
+
+        A piece that a cutter does not touch is on the side of the pieces
+        it hangs together with once the other cuts are undone. Where these
+        are on both sides, the cutter ends at another cut and says nothing
+        about the piece: 0. ``otherwise(piece, other)`` tells the side of
+        pieces that were never connected to one that is touched."""
+        parts = self.parts(index)
+        out = [{} for _ in parts]
+        for other in range(len(self.shapes)):
+            if other == index:
+                continue
+            if not parts[0].Faces and not self.shapes[other].Faces:
+                own = [0.0] * len(parts)
+            else:
+                own = [self.side(p, index, start, other) for p in parts]
+            own = [(s > 0) - (s < 0) for s in own]
+            cuts = self.by(index, other)
+            for group in _linked(parts, cuts):
+                found = {own[k] for k in group} - {0}
+                if not parts[0].Faces and not self.shapes[other].Faces:
+                    holds = any(parts[k].distToShape(Part.Vertex(start))[0]
+                                < 1e-6 for k in group)
+                    found = {1 if holds else -1}
+                elif not found and otherwise:
+                    lean = sum(otherwise(parts[k], other) for k in group)
+                    found = {1 if lean >= 0 else -1}
+                for k in group:
+                    out[k][other] = found.copy().pop() \
+                        if len(found) == 1 else own[k]
+        return out
+
+
+def _linked(parts, cuts):
+    """Groups of pieces (by index) that hang together outside cuts."""
+    groups = []
+    for k, piece in enumerate(parts):
+        links = [s for s in _links(piece) if s not in cuts]
+        mine, known, others = [k], Known(links), []
+        for members, seen in groups:
+            if any(s in seen for s in links):
+                mine = members + mine
+                for s in seen:
+                    if s not in known:
+                        known.add(s)
+            else:
+                others.append((members, seen))
+        groups = others + [(mine, known)]
+    return [members for members, _seen in groups]
 
 
 class NotCutThrough(GenSurfError):
@@ -197,7 +315,7 @@ def _shortfall(mine, element, cuts):
 # -- sides ----------------------------------------------------------------
 
 
-def _on_face(face, edge):
+def on_face(face, edge):
     """(u, v) of the middle of one of a face's own edges."""
     found = face.curveOnSurface(edge)
     if found is None:
@@ -212,7 +330,7 @@ def inward(face, edge):
     """(face normal, unit direction into the face) at the middle of one
     of its edges, or None when it cannot be told."""
     first, last = edge.ParameterRange
-    u, v = _on_face(face, edge)
+    u, v = on_face(face, edge)
     normal = face.normalAt(u, v)
     across = normal.cross(edge.tangentAt((first + last) / 2.0))
     if across.Length < 1e-9:
@@ -247,9 +365,9 @@ def _closest_normal(cutter, point):
     return face.Surface.value(u, v), face.normalAt(u, v)
 
 
-def _side_of_faces(piece, cutter, image, cuts):
+def _side_of_faces(piece, cutter, image, cuts, every, traces=()):
     walls = [f for f in piece.Faces
-             if not (piece.Solids and all(e in cuts for e in f.Edges))]
+             if not (piece.Solids and all(e in every for e in f.Edges))]
     blades = [(f, Known(f.Edges)) for f in image.Faces]
     total = 0.0
     for face in walls:
@@ -262,7 +380,12 @@ def _side_of_faces(piece, cutter, image, cuts):
             normal, into = found
             first, last = edge.ParameterRange
             foot = edge.valueAt((first + last) / 2.0)
-            if not blades:
+            trace = next((t for t in traces if edge in t.known), None)
+            if trace is not None:
+                line = trace.edge
+                away = line.tangentAt(line.Curve.parameter(foot)) * trace.way
+                lean = into.dot(normal.cross(away)) * trace.side
+            elif not blades:
                 line = min(cutter.Edges, key=lambda e: e.distToShape(
                     Part.Vertex(foot))[0])
                 lean = into.dot(normal.cross(
@@ -270,7 +393,7 @@ def _side_of_faces(piece, cutter, image, cuts):
             else:
                 # a solid also has lids there, which lie in this very face:
                 # the face that crosses it most steeply tells the side
-                lean = max((into.dot(blade.normalAt(*_on_face(blade, edge)))
+                lean = max((into.dot(blade.normalAt(*on_face(blade, edge)))
                             for blade, known in blades if edge in known),
                            key=abs, default=0.0)
                 if abs(lean) < _GRAZING:  # tangent: look a step further

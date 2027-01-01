@@ -101,7 +101,7 @@ def _edge_fillet(doc, p):
 
 def _split(doc, p):
     obj = gs.make_split(doc)
-    obj.Element, obj.Cutter = p("face"), p("wall")
+    obj.Element, obj.Cutters = p("face"), [p("wall")]
     return obj
 
 

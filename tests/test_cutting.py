@@ -66,13 +66,14 @@ def _build(obj):
     return obj.Proxy.build(obj)
 
 
-def _halves(obj, prop):
-    setattr(obj, prop, False)
-    a = _build(obj)
-    setattr(obj, prop, True)
-    b = _build(obj)
-    setattr(obj, prop, False)
-    return a, b
+def _halves(obj, slot=0):
+    """What is kept on either side of one cutter."""
+    found = []
+    for side in (0, 1):
+        obj.OtherSides = [0] * slot + [side]
+        found.append(_build(obj))
+    obj.OtherSides = []
+    return found
 
 
 @pytest.mark.parametrize("two_faces", [False, True])
@@ -88,8 +89,8 @@ def test_split_an_offset_surface(doc, two_faces, distance):
 
     split = make_split(doc)
     split.Element = (offset, [])
-    split.Cutter = (_add(doc, _sheet(top=900)), ["Face1"])
-    front, back = _halves(split, "KeepOtherSide")
+    split.Cutters = [(_add(doc, _sheet(top=900)), ["Face1"])]
+    front, back = _halves(split)
     assert front.isValid() and back.isValid()
     assert len(front.Shells) <= 1 and len(back.Shells) <= 1
     assert math.isclose(front.Area + back.Area, offset.Shape.Area,
@@ -105,7 +106,7 @@ def test_split_sides_agree_for_a_face_and_a_shell(doc):
     for shape in (face, Part.makeShell([face])):
         split = make_split(doc)
         split.Element = (_add(doc, shape), [])
-        split.Cutter = (sheet, ["Face1"])
+        split.Cutters = [(sheet, ["Face1"])]
         kept.append(_build(split))
     assert math.isclose(kept[0].Area, kept[1].Area, rel_tol=1e-6)
 
@@ -117,13 +118,13 @@ def test_trim_sheet_and_hull(doc, two_faces):
     hull = _hull(two_faces)
     sheet = _sheet()
     trim = make_trim(doc)
-    trim.Element1 = (_add(doc, hull), [])
-    trim.Element2 = (_add(doc, sheet), ["Face1"])
+    trim.Elements = [(_add(doc, hull), ""),
+                     (_add(doc, sheet), ["Face1"])]
 
     areas = {}
     for one in (False, True):
         for two in (False, True):
-            trim.KeepOtherSide1, trim.KeepOtherSide2 = one, two
+            trim.OtherSides = [int(one), int(two)]
             result = _build(trim)
             assert result.isValid()
             areas[one, two] = result.Area
@@ -137,9 +138,9 @@ def test_trim_sheet_and_hull(doc, two_faces):
 def test_trim_result_is_joined_along_the_cut(doc):
     hull, sheet = _hull(True), _sheet()
     trim = make_trim(doc)
-    trim.Element1 = (_add(doc, hull), [])
-    trim.Element2 = (_add(doc, sheet), ["Face1"])
-    best = min(_halves(trim, "KeepOtherSide2"), key=lambda r: r.Area)
+    trim.Elements = [(_add(doc, hull), ""),
+                     (_add(doc, sheet), ["Face1"])]
+    best = min(_halves(trim, 1), key=lambda r: r.Area)
     assert best.ShapeType == "Shell"   # the sheet's part inside the hull
     counts = {}
     for face in best.Faces:
@@ -155,17 +156,20 @@ def test_trim_result_is_joined_along_the_cut(doc):
 
 def test_trim_names_the_element_that_is_not_cut_through(doc):
     trim = make_trim(doc)
-    trim.Element1 = (_add(doc, _hull(True)), [])
-    trim.Element2 = (_add(doc, _sheet(top=700)), ["Face1"])  # sticks out
+    trim.Elements = [(_add(doc, _hull(True)), ""),
+                     (_add(doc, _sheet(top=700)), ["Face1"])]  # sticks out
+    trim.ExtendCuts = False
     with pytest.raises(GenSurfError) as info:
         _build(trim)
     assert info.value.key == "not-cut-through"
-    assert info.value.faulty_properties == ("Element2",)
-    assert "Split" in str(info.value)
+    hull, sheet = (obj.Label for obj, _subs in trim.Elements)
+    assert f"{hull} does not go all the way through {sheet}" \
+        in str(info.value)
+    assert "Cut GS" in str(info.value)
 
     split = make_split(doc)   # which does work
-    split.Element = trim.Element1
-    split.Cutter = trim.Element2
+    split.Element = trim.Elements[0]
+    split.Cutters = [trim.Elements[1]]
     assert _build(split).Faces
 
 
@@ -186,8 +190,8 @@ def test_trim_sheet_by_a_solid(doc):
         assert sides[100] < 0 < sides[800]   # inside, outside the box
 
     trim = make_trim(doc)
-    trim.Element1 = (_add(doc, box), [])
-    trim.Element2 = (_add(doc, sheet), [])
+    trim.Elements = [(_add(doc, box), ""),
+                     (_add(doc, sheet), "")]
     doc.recompute()
     assert trim.Shape.Faces
     assert [i.key for i in trim.Proxy.issues()] == ["solid-trimmed"]
@@ -196,19 +200,19 @@ def test_trim_sheet_by_a_solid(doc):
 def test_trim_cuts_once(doc, monkeypatch):
     """One cut serves both elements: it is the slow part on dense
     surfaces."""
-    from freecad.GenSurf.features import cutting, trim as module
+    from freecad.GenSurf.features import cut_extension as module, cutting
     made = []
 
     class Counting(cutting.Cut):
-        def __init__(self, *args):
+        def __init__(self, *args, **options):
             made.append(args)
-            super().__init__(*args)
+            super().__init__(*args, **options)
 
     monkeypatch.setattr(module, "Cut", Counting)
     monkeypatch.setattr(cutting, "_closest_normal", None)  # no search
     trim = make_trim(doc)
-    trim.Element1 = (_add(doc, _hull(True)), [])
-    trim.Element2 = (_add(doc, _sheet()), ["Face1"])
+    trim.Elements = [(_add(doc, _hull(True)), ""),
+                     (_add(doc, _sheet()), ["Face1"])]
     assert _build(trim).Faces
     assert len(made) == 1
 
@@ -220,8 +224,8 @@ def test_split_joined_curves(doc):
     wall = _wall(10)
     split = make_split(doc)
     split.Element = (_add(doc, corner), [])
-    split.Cutter = (_add(doc, wall), ["Face1"])
-    a, b = _halves(split, "KeepOtherSide")
+    split.Cutters = [(_add(doc, wall), ["Face1"])]
+    a, b = _halves(split)
     assert sorted((round(a.Length, 6), round(b.Length, 6))) == [10.0, 18.0]
 
 
@@ -231,8 +235,8 @@ def test_split_joined_curves_at_their_corner(doc):
     wall = _wall(6)
     split = make_split(doc)
     split.Element = (_add(doc, corner), [])
-    split.Cutter = (_add(doc, wall), ["Face1"])
-    a, b = _halves(split, "KeepOtherSide")
+    split.Cutters = [(_add(doc, wall), ["Face1"])]
+    a, b = _halves(split)
     assert sorted((round(a.Length, 6), round(b.Length, 6))) == [6.0, 10.0]
 
 
@@ -242,8 +246,8 @@ def test_split_a_closed_loop_of_curves(doc):
     wall = _wall(4)
     split = make_split(doc)
     split.Element = (_add(doc, loop), [])
-    split.Cutter = (_add(doc, wall), ["Face1"])
-    a, b = _halves(split, "KeepOtherSide")
+    split.Cutters = [(_add(doc, wall), ["Face1"])]
+    a, b = _halves(split)
     assert sorted((round(a.Length, 6), round(b.Length, 6))) == [18.0, 22.0]
 
 
@@ -252,8 +256,8 @@ def test_split_joined_faces_by_a_curve_on_them(doc):
     shell = Part.makeShell([flat, flat.translated(V(10, 0, 0))])
     split = make_split(doc)
     split.Element = (_add(doc, shell), [])
-    split.Cutter = (_add(doc, Part.makeLine(V(-1, 4, 0), V(21, 4, 0))), [])
-    a, b = _halves(split, "KeepOtherSide")
+    split.Cutters = [(_add(doc, Part.makeLine(V(-1, 4, 0), V(21, 4, 0))), "")]
+    a, b = _halves(split)
     assert sorted((round(a.Area, 6), round(b.Area, 6))) == [80.0, 120.0]
 
 
@@ -263,8 +267,8 @@ def test_split_along_an_edge_the_faces_share(doc):
     wall = _wall(10)
     split = make_split(doc)
     split.Element = (_add(doc, shell), [])
-    split.Cutter = (_add(doc, wall), ["Face1"])
-    a, b = _halves(split, "KeepOtherSide")
+    split.Cutters = [(_add(doc, wall), ["Face1"])]
+    a, b = _halves(split)
     assert math.isclose(a.Area, 100.0) and math.isclose(b.Area, 100.0)
     assert abs(a.CenterOfMass.x - b.CenterOfMass.x) > 9
 
@@ -274,8 +278,8 @@ def test_split_a_solid(doc):
     wall = _wall(3)
     split = make_split(doc)
     split.Element = (_add(doc, box), [])
-    split.Cutter = (_add(doc, wall), ["Face1"])
-    a, b = _halves(split, "KeepOtherSide")
+    split.Cutters = [(_add(doc, wall), ["Face1"])]
+    a, b = _halves(split)
     assert len(a.Solids) == len(b.Solids) == 1
     assert sorted((round(a.Volume, 6), round(b.Volume, 6))) == [300.0, 700.0]
 
@@ -332,8 +336,8 @@ def test_split_a_filled_offset(doc):
     offset.Shape = _build(offset)
     split = make_split(doc)
     split.Element = (offset, [])
-    split.Cutter = (_add(doc, _sheet(top=900)), ["Face1"])
-    a, b = _halves(split, "KeepOtherSide")
+    split.Cutters = [(_add(doc, _sheet(top=900)), ["Face1"])]
+    a, b = _halves(split)
     assert len(a.Solids) == len(b.Solids) == 1
     assert math.isclose(a.Volume + b.Volume, offset.Shape.Volume,
                         rel_tol=1e-4)
@@ -419,7 +423,9 @@ def test_each_side_of_a_wavy_wall_can_be_filleted(doc):
     wall = _curve([(-50, 0, 0), (-20, 12, 0), (15, -6, 0),
                    (50, 5, 0)]).extrude(V(0, 0, 60))
     fillet = _fillet(doc, _level(-50, 50), wall)
-    a, b = _halves(fillet, "ReverseSide1")
+    a = _build(fillet)
+    fillet.ReverseSide1 = True
+    b = _build(fillet)
     assert a.BoundBox.YMax - b.BoundBox.YMax > 30 or \
         b.BoundBox.YMax - a.BoundBox.YMax > 30
 
@@ -489,8 +495,8 @@ def test_older_trims_keep_their_sides(doc):
     """Algorithm 1 judged a piece by its centre; single faces keep that
     until upgraded."""
     trim = make_trim(doc)
-    trim.Element1 = (_add(doc, _hull(False)), ["Face1"])
-    trim.Element2 = (_add(doc, _sheet()), ["Face1"])
+    trim.Elements = [(_add(doc, _hull(False)), ["Face1"]),
+                     (_add(doc, _sheet()), ["Face1"])]
     now = _build(trim).Area
     trim.GenSurfAlgo = 1
     assert _build(trim).Area > now + 1e5   # it kept the whole sheet

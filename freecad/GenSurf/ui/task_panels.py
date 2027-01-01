@@ -351,6 +351,8 @@ class FeatureTaskPanel(Panel):
             self._widgets[prop] = (field, btn)
             self._boxes[prop] = box
 
+        self._add_rows(layout)
+
         self.hint = QtWidgets.QLabel("")
         self.hint.setWordWrap(True)
 
@@ -366,6 +368,9 @@ class FeatureTaskPanel(Panel):
 
         self._hide_unused()
         self._arm_first_empty()
+
+    def _add_rows(self, layout):
+        """Rows of its own that a panel puts below the inputs."""
 
     def _hide_unused(self):
         names = unused(self.obj)

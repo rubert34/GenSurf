@@ -284,12 +284,15 @@ _FEATURES = (
                        "sheet, with its flat shape")),
     # -- edit
     ("GenSurf_Split", "GenSurf::Split",
-     QT_TRANSLATE_NOOP("GenSurf_Split", "Split GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Split", "Cut GS"),
      QT_TRANSLATE_NOOP("GenSurf_Split",
-                       "Split an element by a cutter, keeping one side")),
+                       "Cut a surface, curve or solid with one or more "
+                       "others, and choose what to keep")),
     ("GenSurf_Trim", "GenSurf::Trim",
      QT_TRANSLATE_NOOP("GenSurf_Trim", "Trim GS"),
-     QT_TRANSLATE_NOOP("GenSurf_Trim", "Mutually trim two elements into one")),
+     QT_TRANSLATE_NOOP("GenSurf_Trim",
+                       "Cut two or more elements with each other, and "
+                       "join the parts to keep")),
     ("GenSurf_Join", "GenSurf::Join",
      QT_TRANSLATE_NOOP("GenSurf_Join", "Join GS"),
      QT_TRANSLATE_NOOP("GenSurf_Join",
@@ -420,7 +423,7 @@ _GROUPS = {
     "GenSurf_Group_CutCombine": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_CutCombine", "Cut & combine"),
         QT_TRANSLATE_NOOP("GenSurf_Group_CutCombine",
-                          "Split GS, Trim GS, Join GS and Make Solid"),
+                          "Cut GS, Trim GS, Join GS and Make Solid"),
         ["GenSurf_Split", "GenSurf_Trim", "GenSurf_Join",
          "GenSurf_MakeSolid"]),
     "GenSurf_Group_EdgesFillets": _CommandGroup(

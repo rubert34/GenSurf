@@ -1,10 +1,11 @@
-"""Split — cut an element by a cutter and keep one side.
+"""Cut — cut an element by one or more cutters and keep what is wanted.
 
-The element (a face, an edge, a solid, or several joined ones) is cut
-into connected pieces (see cutting.py); a deterministic side rule then
-selects which pieces survive, and KeepOtherSide flips it.
+The element (a face, an edge, a solid, or several joined ones) is cut by
+all cutters at once into connected pieces (see cutting.py), so their order
+does not matter and one may end at another. ``Keep`` then says what is in
+the result: the picked part, everything else, or all parts.
 
-Side rules:
+The picked part is stored as its side of each cutter (see sides.py):
   * cutter has faces          — along the cutter's normal, read right
                                 beside the cut (works for surface and
                                 curve elements alike).
@@ -12,6 +13,9 @@ Side rules:
                                 read right beside the cut.
   * curve cutting a curve     — the piece containing the element's start
                                 vertex is the default side.
+
+A cut that stops short of the element's border is carried on to it (see
+cut_extension.py), unless ``ExtendCuts`` is off.
 
 Datum planes (App::Plane or a GenSurf datum plane) used as cutters are
 expanded to a face large enough to cover the whole element — the plane
@@ -21,10 +25,12 @@ is infinite conceptually; its display patch size must not matter.
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, GenSurfError,
+from .base import (WARNING, GSFeature, GSFeatureError, GenSurfError,
                    resolve_linksub, make_feature, plane_from_link)
+from .cut_extension import cut_through
 from .cutting import Cut, NotCutThrough
 from .registry import register
+from .sides import Portion, SideChoice
 
 #: what algorithm 1 could cut; joined faces and edges always failed there
 _SINGLE = ("Face", "Edge", "Solid")
@@ -85,7 +91,7 @@ def _split_keep_v1(element, cutter, keep_other, fuzzy):
     _compound, mapping = element.generalFuse([cutter], max(fuzzy, 1e-6))
     pieces = list(mapping[0]) if mapping and mapping[0] else []
     if len(pieces) < 2:
-        Cut(element, cutter, fuzzy).pieces()   # refuses it, says why
+        Cut(element, cutter, fuzzy=fuzzy).pieces()   # refuses it, says why
         raise NotCutThrough()
 
     start = element.Vertexes[0].Point if element.Vertexes else None
@@ -123,43 +129,118 @@ def split_keep(element, cutter, keep_other=False, fuzzy=0.0, algo=2):
     """
     if algo < 2 and element.ShapeType in _SINGLE:
         return _split_keep_v1(element, cutter, keep_other, fuzzy)
-    return kept_pieces(Cut(element, cutter, fuzzy), 0, keep_other)
+    return kept_pieces(Cut(element, cutter, fuzzy=fuzzy), 0, keep_other)
 
 
-class Split(GSFeature):
+def one_by_one(links):
+    """The picks of a list property: [(object, [sub-element])]."""
+    return [(obj, [sub] if sub else []) for obj, subs in links or ()
+            for sub in (subs or ("",))]
+
+
+def name_of(link):
+    """How a message names a pick."""
+    obj, subs = link
+    return f"{obj.Label}.{subs[0]}" if subs else obj.Label
+
+
+class Split(SideChoice, GSFeature):
+    """"Cut GS" for the user; it was called Split before 0.35."""
+
     TYPE_ID = "GenSurf::Split"
     ALGO_VERSION = 2  # 2: sides read beside the cut, not from the centre
-    HIDE_INPUTS = ("Element",)  # the cutter stays visible
-    REQUIRED_LINKS = ("Element", "Cutter")
+    CUSTOM_PANEL = "cut"
+    HIDE_INPUTS = ("Element",)  # the cutters stay visible
+    REQUIRED_LINKS = ("Element", "Cutters")
     INPUT_SLOTS = (
-        ("Element", "Element to split (surface or curve)",
+        ("Element", "Element to cut (surface or curve)",
          ("Face", "Shell", "Edge", "Wire"), False),
-        ("Cutter", "Cutting element (surface, plane or curve)",
-         ("Face", "Shell", "Edge", "Wire"), False),
+        ("Cutters", "Cutting elements (surfaces, planes or curves)",
+         ("Face", "Shell", "Edge", "Wire"), False, True),
     )
     PROPERTIES = (
-        ("App::PropertyLinkSub", "Element", "Split",
-         "Element to be split", None),
-        ("App::PropertyLinkSub", "Cutter", "Split",
-         "Element that does the cutting", None),
-        ("App::PropertyBool", "KeepOtherSide", "Split",
-         "Keep the other side of the cut", False),
-        ("App::PropertyDistance", "Tolerance", "Split",
+        ("App::PropertyLinkSub", "Element", "Cut",
+         "Element to be cut", None),
+        ("App::PropertyLinkSubList", "Cutters", "Cut",
+         "Elements that do the cutting; their order does not matter", None),
+        ("App::PropertyEnumeration", "Keep", "Cut",
+         "What is in the result: the picked part, everything except it, or "
+         "all the parts", None),
+        ("App::PropertyIntegerList", "OtherSides", "Cut",
+         "The picked part, as its side of each cutter: 0 where the cutter's "
+         "normal points to, 1 on the other side", None),
+        ("App::PropertyBool", "ExtendCuts", "Cut",
+         "Carry a cut that stops short on to the border of the element",
+         True),
+        ("App::PropertyDistance", "Tolerance", "Cut",
          "Extra boolean tolerance for near-touching geometry (fuzzy)",
          "0 mm"),
     )
+    ENUMS = {"Keep": ("Picked part", "The rest", "All parts")}
+    SEGMENTED = ("Keep",)
+
+    @staticmethod
+    def side_slot(_element, other):
+        return other - 1   # only the element is split: one side per cutter
 
     def build(self, obj):
+        self.portions = ()
         element = resolve_linksub(obj.Element)
-        cutter = cutter_shape_for(obj.Cutter, element)
-        fuzzy = getattr(obj, "Tolerance", None)
-        fuzzy = fuzzy.getValueAs("mm").Value if fuzzy else 0.0
-        kept = split_keep(element, cutter, obj.KeepOtherSide, fuzzy,
-                          self.algo_version(obj))
+        links = one_by_one(obj.Cutters)
+        cutters = [cutter_shape_for(link, element) for link in links]
+        fuzzy = obj.Tolerance.getValueAs("mm").Value
+        if self.algo_version(obj) < 2 and element.ShapeType in _SINGLE \
+                and len(cutters) == 1 and obj.Keep == "Picked part":
+            kept = _split_keep_v1(element, cutters[0],
+                                  self.flipped(obj, 0, 1), fuzzy)
+        else:
+            kept = self._kept(obj, element, cutters, links, fuzzy)
         return kept[0] if len(kept) == 1 else Part.makeCompound(kept)
 
+    def _kept(self, obj, element, cutters, links, fuzzy):
+        cut, used = self._cut(obj, element, cutters, links, fuzzy)
+        start = element.Vertexes[0].Point if element.Vertexes else None
+        found = cut.signs(0, start, lambda piece, other: side_value(
+            piece, cut.shapes[other], start))
+        self.portions = [
+            Portion(piece, 0, {used[k - 1]: sign
+                               for k, sign in signs.items()})
+            for piece, signs in zip(cut.parts(0), found)]
+        for portion in self.portions:
+            picked = self.picked(obj, portion)
+            portion.kept = {"Picked part": picked, "The rest": not picked,
+                            "All parts": True}[obj.Keep]
+        kept = [p.shape for p in self.portions if p.kept]
+        if not kept:
+            raise self.nothing_kept()
+        return kept
 
-def make_split(doc, name="Split"):
+    def _cut(self, obj, element, cutters, links, fuzzy):
+        """The cut, and the numbers (from 1) of the cutters in it."""
+        used = list(range(1, len(cutters) + 1))
+        if obj.ExtendCuts:
+            cut = cut_through([element, *cutters], fuzzy, reach=True)
+        else:
+            cut = Cut(element, *cutters, fuzzy=fuzzy)
+        idle = [k for k in used if not cut.divides(0, k)]
+        if not idle:
+            return cut, used
+        if len(idle) == len(used):
+            cut.pieces(0)   # says how far it is off
+            raise NotCutThrough()
+        self.report(obj, GenSurfError(
+            "cutter-unused", " and ".join(name_of(links[k - 1]) for k in idle)
+            + " does not cut the element in two and was left out",
+            ("Cutters",), severity=WARNING))
+        # without the slit that it leaves
+        used = [k for k in used if k not in idle]
+        cut = Cut(element, *(cut.shapes[k] for k in used), fuzzy=fuzzy,
+                  traces=[t.to(used.index(t.cutter) + 1) for t in cut.traces
+                          if t.cutter in used])
+        return cut, used
+
+
+def make_split(doc, name="Cut"):
     return make_feature(doc, Split, name)
 
 

@@ -263,7 +263,7 @@ class Job:
         if len(kept) != 1:
             raise GenSurfError(
                 "not-shortened", "the surface cannot be shortened by that "
-                "length here; use Split GS", ("Length",))
+                "length here; use Cut GS", ("Length",))
         return kept[0], [], []
 
     def _by_limits(self, length, reach, separate):
@@ -635,7 +635,7 @@ class Extension:
         if not self.separate and piece.Area < self.shape.Area * (1 - 1e-6):
             raise GenSurfError(
                 "crosses", "the chosen element also cuts through the "
-                "surface itself; use Split GS for that", ("UpTo",))
+                "surface itself; use Cut GS for that", ("UpTo",))
         return piece
 
     def _meetings(self):

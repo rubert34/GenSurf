@@ -349,6 +349,50 @@ def extend_several_edges():
     return "two edges, four edges, up to a plane"
 
 
+def cut_by_clicking():
+    """Cut: two cutters, and a click on the part to keep."""
+    from freecad.GenSurf.ui import commands
+    doc = App.ActiveDocument
+    plate = doc.addObject("Part::Feature", "SmokeCutPlate")
+    plate.Shape = Part.makePlane(100, 100)
+    walls = []
+    for a, b in (((40, -5), (40, 80)), ((45, 30), (90, 30))):
+        wall = doc.addObject("Part::Feature", "SmokeCutter")
+        wall.Shape = Part.makeLine(
+            App.Vector(*a, -10), App.Vector(*b, -10)).extrude(
+                App.Vector(0, 0, 20))
+        walls.append(wall)
+    doc.recompute()
+    Gui.Selection.clearSelection()
+    commands._COMMANDS["GenSurf_Split"].Activated()
+    panel = _active_panel()
+    cut = panel.obj
+    try:
+        for picked in (plate, *walls):
+            Gui.Selection.addSelection(doc.Name, picked.Name, "Face1")
+            QtWidgets.QApplication.processEvents()
+        areas = []
+        for x, y in ((10, 10), (80, 10), (80, 90)):
+            Gui.Selection.addSelection(
+                doc.Name, plate.Name, "Face1", x, y, 0)
+            areas.append(round(cut.Shape.Area))
+            for _n in range(3):
+                QtWidgets.QApplication.processEvents()
+        if areas != [4000, 1800, 4200] or len(cut.Cutters) != 2:
+            raise RuntimeError(f"{areas}, {len(cut.Cutters)} cutters")
+        if panel.count.text() != "3 / 3":
+            raise RuntimeError(f"count: {panel.count.text()}")
+        panel.steps[1].click()
+        if round(cut.Shape.Area) != 4000:
+            raise RuntimeError(f"next: {cut.Shape.Area}")
+    finally:
+        panel.reject()
+        Gui.Selection.clearSelection()
+    if not plate.ViewObject.Visibility:
+        raise RuntimeError("the element stayed hidden")
+    return "three parts, by click and with Next"
+
+
 def nothing_left_half_done():
     """An error while a tool starts takes everything back."""
     from freecad.GenSurf.ui import commands, task_panels
@@ -782,6 +826,7 @@ def run():
         check("sketches stay", sketches_stay)
         check("picks keep their place", picks_keep_their_place)
         check("extend several edges", extend_several_edges)
+        check("cut by clicking", cut_by_clicking)
         check("nothing left half done", nothing_left_half_done)
         check("developable surface", developable_panel)
         check("blend corners", blend_corners)

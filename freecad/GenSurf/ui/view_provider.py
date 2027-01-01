@@ -147,6 +147,7 @@ def upgrade_algorithm(obj):
 #: CUSTOM_PANEL of a feature class -> (module, class)
 _PANELS = {
     None: ("task_panels", "FeatureTaskPanel"),
+    "cut": ("cut_panel", "CutTaskPanel"),
     "blend": ("blend_panel", "BlendTaskPanel"),
     "developable": ("developable_panel", "DevelopableTaskPanel"),
     "loft": ("loft_panel", "LoftTaskPanel"),

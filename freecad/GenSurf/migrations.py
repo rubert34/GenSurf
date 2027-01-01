@@ -143,6 +143,10 @@ LEGACY_DEFAULTS = {
                               "AlignStart2": False, "AlignEnd2": False},
     # 0.35 began to follow smooth borders; older ones extend what was picked
     "GenSurf::Extend": {"Propagation": "None"},
+    # 0.35 began to carry on cuts that stop short; before, such a cut was
+    # an error, or left a slit
+    "GenSurf::Split": {"ExtendCuts": False},
+    "GenSurf::Trim": {"ExtendCuts": False},
 }
 
 
@@ -194,9 +198,39 @@ def _blend_corners(obj, _saved_type):
     obj.removeProperty("Borders")
 
 
+def _in_lists(obj, group, links, sides, target):
+    """Several links, and a switch for each, became two lists."""
+    if not any(hasattr(obj, name) for name in links):
+        return
+    found = [getattr(obj, name, None) for name in links]
+    if not hasattr(obj, target):
+        obj.addProperty("App::PropertyLinkSubList", target, group, "")
+    setattr(obj, target, [(link[0], list(link[1]) or [""])
+                          for link in found if link])
+    if not hasattr(obj, "OtherSides"):
+        obj.addProperty("App::PropertyIntegerList", "OtherSides", group, "")
+    obj.OtherSides = [int(getattr(obj, name, False)) for name in sides]
+    for name in links + sides:
+        if hasattr(obj, name):
+            obj.removeProperty(name)
+
+
+def _several_cutters(obj, _saved_type):
+    """Before 0.35 there was one cutter."""
+    _in_lists(obj, "Cut", ("Cutter",), ("KeepOtherSide",), "Cutters")
+
+
+def _several_trimmed(obj, _saved_type):
+    """Before 0.35 two elements were trimmed."""
+    _in_lists(obj, "Trim", ("Element1", "Element2"),
+              ("KeepOtherSide1", "KeepOtherSide2"), "Elements")
+
+
 CUSTOM_STEPS = {
     "GenSurf::BlendSurface": [_blend_corners],
     "GenSurf::Extract": [_extract_rows],
+    "GenSurf::Split": [_several_cutters],
+    "GenSurf::Trim": [_several_trimmed],
 }
 
 

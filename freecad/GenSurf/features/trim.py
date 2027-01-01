@@ -1,41 +1,48 @@
-"""Trim — mutual cut of two elements, keeping one side of each, joined
-into a single result.
+"""Trim — elements that cut each other, one part kept of each, joined into
+a single result.
 
-The two elements are cut by each other in one operation (see cutting.py);
-the kept pieces are then sewn via Part.makeShell for surface results (or
+All elements are cut by each other in one operation (see cutting.py); the
+kept pieces are then sewn via Part.makeShell for surface results (or
 assembled into wires for curve results), falling back to a compound when
-they do not join cleanly.
+they do not join cleanly. Which part is kept is stored as its side of
+every other element (see sides.py).
+
+A cut that stops short of an element's border is carried on to it (see
+cut_extension.py), unless ``ExtendCuts`` is off.
 """
 
 import Part
 
-from .base import (KERNEL_ERRORS, WARNING, GSFeature, GSFeatureError,
+from .base import (INFO, KERNEL_ERRORS, WARNING, GSFeature, GSFeatureError,
                    GenSurfError, make_feature, resolve_linksub)
+from .cut_extension import cut_through
 from .cutting import Cut, NotCutThrough
 from .registry import register
-from .split import cutter_shape_for, kept_pieces, split_keep
+from .sides import Portion, SideChoice
+from .split import (_SINGLE, _split_keep_v1, cutter_shape_for, name_of,
+                    one_by_one, side_value)
 
 
-class Trim(GSFeature):
+class Trim(SideChoice, GSFeature):
     TYPE_ID = "GenSurf::Trim"
     ALGO_VERSION = 2  # 2: sides read beside the cut, not from the centre
-    HIDE_INPUTS = ("Element1", "Element2")
-    REQUIRED_LINKS = ("Element1", "Element2")
+    CUSTOM_PANEL = "cut"
+    HIDE_INPUTS = ("Elements",)
+    REQUIRED_LINKS = ("Elements",)
     INPUT_SLOTS = (
-        ("Element1", "First element",
-         ("Face", "Shell", "Edge", "Wire"), False),
-        ("Element2", "Second element",
-         ("Face", "Shell", "Edge", "Wire"), False),
+        ("Elements", "Elements to trim with each other (two or more)",
+         ("Face", "Shell", "Edge", "Wire"), False, True),
     )
     PROPERTIES = (
-        ("App::PropertyLinkSub", "Element1", "Trim",
-         "First element to trim", None),
-        ("App::PropertyLinkSub", "Element2", "Trim",
-         "Second element to trim", None),
-        ("App::PropertyBool", "KeepOtherSide1", "Trim",
-         "Keep the other side of the first element", False),
-        ("App::PropertyBool", "KeepOtherSide2", "Trim",
-         "Keep the other side of the second element", False),
+        ("App::PropertyLinkSubList", "Elements", "Trim",
+         "Elements that cut each other", None),
+        ("App::PropertyIntegerList", "OtherSides", "Trim",
+         "The part kept of each element, as its side of the others: for the "
+         "first two, the side of the first and the side of the second; "
+         "four more for a third one, and so on", None),
+        ("App::PropertyBool", "ExtendCuts", "Trim",
+         "Carry a cut that stops short on to the border of the element",
+         True),
         ("App::PropertyDistance", "Tolerance", "Trim",
          "Extra boolean tolerance for near-touching geometry (fuzzy)",
          "0 mm"),
@@ -73,63 +80,98 @@ class Trim(GSFeature):
         raise GSFeatureError("trim result is empty")
 
     def build(self, obj):
-        e1 = resolve_linksub(obj.Element1)
-        e2 = resolve_linksub(obj.Element2)
-
-        cutter_for_1 = cutter_shape_for(obj.Element2, e1)
-        cutter_for_2 = cutter_shape_for(obj.Element1, e2)
-
-        fuzzy = getattr(obj, "Tolerance", None)
-        fuzzy = fuzzy.getValueAs("mm").Value if fuzzy else 0.0
-        algo = self.algo_version(obj)
-
-        sides = (obj.KeepOtherSide1, obj.KeepOtherSide2)
-        if algo >= 2 and cutter_for_1.isSame(e2) and cutter_for_2.isSame(e1):
-            both = Cut(e1, e2, fuzzy)   # one cut serves both elements
-
-            def keep(index):
-                return kept_pieces(both, index, sides[index])
-        else:   # a datum plane cuts as if it had no end
-            inputs = ((e1, cutter_for_1), (e2, cutter_for_2))
-
-            def keep(index):
-                return split_keep(*inputs[index], sides[index], fuzzy, algo)
-
-        for index, (name, element) in enumerate(
-                (("Element1", e1), ("Element2", e2))):
-            if element.Solids:
+        self.portions = ()
+        links = one_by_one(obj.Elements)
+        if len(links) < 2:
+            self.report(obj, GenSurfError(
+                "input-missing", "waiting for a second element",
+                ("Elements",), severity=INFO))
+            return None
+        shapes = [resolve_linksub(link) for link in links]
+        fuzzy = obj.Tolerance.getValueAs("mm").Value
+        for link, shape in zip(links, shapes):
+            if shape.Solids:
                 self.report(obj, GenSurfError(
                     "solid-trimmed",
-                    f"the {('first', 'second')[index]} element is a "
-                    "solid, and Trim gives surfaces: use Split GS to cut it "
-                    "and keep a solid", (name,), severity=WARNING))
-
-        kept, uncut = [], {}
-        for index, name in enumerate(("Element1", "Element2")):
-            try:
-                kept += keep(index)
-            except NotCutThrough as err:
-                uncut[name] = err.short
+                    f"{name_of(link)} is a solid, and Trim gives surfaces: "
+                    "use Cut GS to cut it and keep a solid",
+                    ("Elements",), severity=WARNING))
+        if self.algo_version(obj) < 2 and len(links) == 2 and \
+                all(s.ShapeType in _SINGLE for s in shapes):
+            return self._join([piece for k in (0, 1) for piece in
+                               _split_keep_v1(
+                                   shapes[k],
+                                   cutter_shape_for(links[1 - k], shapes[k]),
+                                   self.flipped(obj, k, 1 - k), fuzzy)])
+        self.portions, uncut = self._portions(obj, links, shapes, fuzzy)
         if uncut:
-            raise self._not_through(uncut)
-        return self._join(kept)
+            raise self._not_through(links, uncut)
+        for portion in self.portions:
+            portion.kept = self.picked(obj, portion)
+        kept = [p for p in self.portions if p.kept]
+        if len({p.element for p in kept}) < len(links):
+            raise self.nothing_kept()
+        return self._join([p.shape for p in kept])
+
+    def _portions(self, obj, links, shapes, fuzzy):
+        """(the parts of all elements, {element not cut: how short})"""
+        numbers = range(len(shapes))
+
+        def cut_of(shapes, elements):
+            return cut_through(shapes, fuzzy, elements) if obj.ExtendCuts \
+                else Cut(*shapes, fuzzy=fuzzy)
+
+        cutters = [[shapes[i] if j == i else
+                    cutter_shape_for(links[j], shapes[i]) for j in numbers]
+                   for i in numbers]
+        alike = all(cutters[i][j].isSame(shapes[j])
+                    for i in numbers for j in numbers)
+        if alike:       # one cut serves all elements
+            both = cut_of(shapes, numbers)
+            cuts = [both] * len(shapes)
+        else:           # a datum plane cuts as if it had no end
+            cuts = [cut_of(cutters[i], (i,)) for i in numbers]
+
+        portions, uncut = [], {}
+        for i, cut in enumerate(cuts):
+            idle = [j for j in numbers if j != i and not cut.divides(i, j)]
+            if len(idle) == len(shapes) - 1:
+                try:
+                    cut.pieces(i)
+                    uncut[i] = None
+                except NotCutThrough as err:
+                    uncut[i] = err.short
+                continue
+            shape = shapes[i]
+            start = shape.Vertexes[0].Point if shape.Vertexes else None
+            found = cut.signs(i, start, lambda piece, other, cut=cut,
+                              start=start: side_value(
+                                  piece, cut.shapes[other], start))
+            for piece, signs in zip(cut.parts(i), found):
+                for j in idle:   # leaves the element in one piece
+                    signs[j] = 0
+                portions.append(Portion(piece, i, signs))
+        return portions, uncut
 
     @staticmethod
-    def _not_through(uncut):
+    def _not_through(links, uncut):
         gap = max((g for g in uncut.values() if g), default=None)
         gap = f" ({NotCutThrough.describe_gap(gap)})" if gap else ""
-        if len(uncut) == 2:
+        names = [name_of(link) for link in links]
+        whole = " and ".join(names[i] for i in uncut)
+        if len(links) > 2:
+            text = (f"none of the others goes all the way through {whole}"
+                    f"{gap}: extend one of them, or leave {whole} out")
+        elif len(uncut) == 2:
             text = ("neither element goes all the way through the other"
                     f"{gap}, so there is nothing to trim: extend one of "
                     "them")
         else:
-            whole, short = ("first", "second") if "Element1" in uncut \
-                else ("second", "first")
-            text = (f"the {short} element does not go all the way through "
-                    f"the {whole} one{gap}, and Trim cuts both. Use Split "
-                    f"to cut only the {short} element, or extend the "
-                    f"{short} element")
-        return GenSurfError("not-cut-through", text, tuple(uncut))
+            short = next(n for i, n in enumerate(names) if i not in uncut)
+            text = (f"{short} does not go all the way through {whole}{gap}, "
+                    f"and Trim cuts both. Use Cut GS to cut only {short}, or "
+                    f"extend {short}")
+        return GenSurfError("not-cut-through", text, ("Elements",))
 
 
 def make_trim(doc, name="Trim"):

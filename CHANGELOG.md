@@ -37,6 +37,16 @@ current names of the operators.
     a curve.
   Extend features in existing files stay as they are until you right-click
   them and choose "Upgrade to current algorithm".
+- Cut (called Split before) and Trim:
+  - Several cutters at once, in any order; one may end at another. Trim
+    takes more than two elements.
+  - Click the part to keep in the 3D view, where the parts are labelled, or
+    step through them with Previous and Next.
+  - *Keep*, in Cut: the picked part, the rest, or all parts.
+  - *Extend Cuts*: a cutter that stops short no longer fails. The cut goes on
+    to the border as the cutter itself would, so a small plane or cylinder
+    cuts like a large one; where that leads nowhere, it goes straight ahead.
+  - A cutter that does nothing is named and left out.
 - The names and hints of the tools, toolbars and menus can be translated.
 - `SECURITY.md`, and checks that run on GitHub for every change: the
   code, `package.xml` and the whole test suite on FreeCAD 26.3.
@@ -78,6 +88,10 @@ current names of the operators.
   feature is rebuilt once a number is entered, not at every key.
 - FreeCAD starts faster with GenSurf installed: the tools load when the
   workbench is first used or a file needs them, not at every start.
+- Split is now called Cut. Existing files open as before. Scripts need the
+  new properties: `Cutters` and `OtherSides` instead of `Cutter` and
+  `KeepOtherSide`; in Trim, `Elements` and `OtherSides` instead of
+  `Element1`, `Element2`, `KeepOtherSide1` and `KeepOtherSide2`.
 - The code moved from `gensurf` to `freecad.GenSurf`, the layout FreeCAD
   recommends. Files from earlier versions open as before, and macros that
   import `gensurf` keep working. A file saved with this version does not

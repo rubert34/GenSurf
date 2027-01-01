@@ -679,15 +679,15 @@ def test_split_surface_by_face(doc):
     cutter = _vertical_cut_face(doc)
     sp = make_split(doc)
     sp.Element = (support, ["Face1"])
-    sp.Cutter = (cutter, ["Face1"])
+    sp.Cutters = [(cutter, ["Face1"])]
     assert_recomputes(doc)
 
     # one deterministic side is kept (sign follows the cutter's own
-    # face orientation); KeepOtherSide must select the opposite one
+    # face orientation); OtherSides must select the opposite one
     assert math.isclose(sp.Shape.Area, 200.0, rel_tol=1e-6)
     x_default = sp.Shape.CenterOfMass.x
 
-    sp.KeepOtherSide = True
+    sp.OtherSides = [1]
     assert_recomputes(doc)
     assert math.isclose(sp.Shape.Area, 200.0, rel_tol=1e-6)
     assert (sp.Shape.CenterOfMass.x - 10) * (x_default - 10) < 0
@@ -703,7 +703,7 @@ def test_split_surface_by_datum_plane_ignores_patch_size(doc):
         App.Vector(10, 0, 0), App.Rotation(App.Vector(0, 1, 0), 90))
     sp = make_split(doc)
     sp.Element = (support, ["Face1"])
-    sp.Cutter = (yz, [])
+    sp.Cutters = [(yz, "")]
     assert_recomputes(doc)
     assert math.isclose(sp.Shape.Area, 200.0, rel_tol=1e-6)
 
@@ -714,13 +714,13 @@ def test_split_curve_by_plane(doc):
     cutter = _vertical_cut_face(doc)
     sp = make_split(doc)
     sp.Element = (line, [])
-    sp.Cutter = (cutter, ["Face1"])
+    sp.Cutters = [(cutter, ["Face1"])]
     assert_recomputes(doc)
 
     assert math.isclose(sp.Shape.Length, 10.0, rel_tol=1e-6)
     mid_default = sp.Shape.CenterOfMass.x
 
-    sp.KeepOtherSide = True
+    sp.OtherSides = [1]
     assert_recomputes(doc)
     assert math.isclose(sp.Shape.Length, 10.0, rel_tol=1e-6)
     assert (sp.Shape.CenterOfMass.x - 10) * (mid_default - 10) < 0
@@ -732,12 +732,12 @@ def test_split_surface_by_curve_on_it(doc):
     curve = _line_edge(doc, (0, 10, 0), (20, 10, 0))  # lies on the face
     sp = make_split(doc)
     sp.Element = (support, ["Face1"])
-    sp.Cutter = (curve, [])
+    sp.Cutters = [(curve, "")]
     assert_recomputes(doc)
     assert math.isclose(sp.Shape.Area, 200.0, rel_tol=1e-6)
     y_default = sp.Shape.CenterOfMass.y
 
-    sp.KeepOtherSide = True
+    sp.OtherSides = [1]
     assert_recomputes(doc)
     assert (sp.Shape.CenterOfMass.y - 10) * (y_default - 10) < 0  # flipped
 
@@ -751,7 +751,7 @@ def test_split_no_intersection_errors(doc):
         App.Vector(0, 0, 10))
     sp = make_split(doc)
     sp.Element = (support, ["Face1"])
-    sp.Cutter = (far, ["Face1"])
+    sp.Cutters = [(far, ["Face1"])]
     with pytest.raises(GSFeatureError):
         sp.Proxy.execute(sp)
 
@@ -768,15 +768,14 @@ def test_trim_two_crossing_surfaces(doc):
         App.Vector(10, 0, -5), App.Vector(10, 20, -5)).extrude(
         App.Vector(0, 0, 10))
     tr = make_trim(doc)
-    tr.Element1 = (horiz, ["Face1"])
-    tr.Element2 = (vert, ["Face1"])
+    tr.Elements = [(horiz, ["Face1"]), (vert, ["Face1"])]
     assert_recomputes(doc)
 
     # half of horiz (200) + half of vert (100), joined
     assert math.isclose(tr.Shape.Area, 300.0, rel_tol=1e-6)
     x_default = tr.Shape.CenterOfMass.x
 
-    tr.KeepOtherSide1 = True
+    tr.OtherSides = [1, 0]
     assert_recomputes(doc)
     assert math.isclose(tr.Shape.Area, 300.0, rel_tol=1e-6)
     assert (tr.Shape.CenterOfMass.x - 10) * (x_default - 10) < 0
@@ -787,8 +786,7 @@ def test_trim_two_crossing_curves(doc):
     l1 = _line_edge(doc, (0, 0, 0), (20, 0, 0), name="L1")
     l2 = _line_edge(doc, (10, -10, 0), (10, 10, 0), name="L2")
     tr = make_trim(doc)
-    tr.Element1 = (l1, [])
-    tr.Element2 = (l2, [])
+    tr.Elements = [(l1, ""), (l2, "")]
     assert_recomputes(doc)
 
     # each keeps the piece containing its start point: L-shape of 10 + 10
@@ -797,7 +795,7 @@ def test_trim_two_crossing_curves(doc):
     ys = [v.Y for v in tr.Shape.Vertexes]
     assert min(xs) <= 1e-6 and min(ys) <= -10 + 1e-6
 
-    tr.KeepOtherSide1 = True
+    tr.OtherSides = [1, 0]
     assert_recomputes(doc)
     assert min(v.X for v in tr.Shape.Vertexes) >= 10 - 1e-6
 
@@ -816,8 +814,7 @@ def test_trim_parametric_chain(doc):
 
     vert.Shape = vert_shape(10)
     tr = make_trim(doc)
-    tr.Element1 = (horiz, ["Face1"])
-    tr.Element2 = (vert, ["Face1"])
+    tr.Elements = [(horiz, ["Face1"]), (vert, ["Face1"])]
     assert_recomputes(doc)
     area_at_10 = tr.Shape.Area
     assert math.isclose(area_at_10, 300.0, rel_tol=1e-6)
@@ -3816,8 +3813,7 @@ def test_trim_surface_by_curve_keeps_curve(doc):
     support = _support_face(doc)                      # 20x20 at z=0
     cut = _line_edge(doc, (10, -5, 0), (10, 25, 0), name="TCut")
     tr = make_trim(doc)
-    tr.Element1 = (support, ["Face1"])
-    tr.Element2 = (cut, "")
+    tr.Elements = [(support, ["Face1"]), (cut, "")]
     assert_recomputes(doc)
     # both the kept surface half AND the kept curve half must survive
     assert tr.Shape.Faces and tr.Shape.Area > 1
@@ -3929,7 +3925,7 @@ def test_split_fuzzy_tolerance(doc):
         App.Vector(0, 0, 10))
     sp = make_split(doc)
     sp.Element = (support, ["Face1"])
-    sp.Cutter = (cutter, ["Face1"])
+    sp.Cutters = [(cutter, ["Face1"])]
     sp.Tolerance = "0.01 mm"
     assert_recomputes(doc)  # must split cleanly with fuzzy
     assert math.isclose(sp.Shape.Area, 200.0, rel_tol=1e-3)
