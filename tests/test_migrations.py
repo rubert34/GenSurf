@@ -177,7 +177,7 @@ def test_type_rename_updates_gstype_and_proxy(doc, monkeypatch):
 
 def test_old_proxy_module_path_resolves(doc, tmp_path, monkeypatch):
     """A document whose proxy names a module that no longer exists opens
-    through the alias module registered for it."""
+    through the stand-in that the former package makes for it."""
     import sys
     from freecad.GenSurf.features import make_offset_surface
     from freecad.GenSurf.features.offset_surface import OffsetSurface
@@ -201,10 +201,10 @@ def test_old_proxy_module_path_resolves(doc, tmp_path, monkeypatch):
 
     monkeypatch.setitem(
         migrations.LEGACY_PROXIES, "gensurf.features.gone_offset",
-        {"GoneOffset": "freecad.GenSurf.features.offset_surface:OffsetSurface"})
+        {"GoneOffset": "freecad.GenSurf.features.offset_surface:"
+                       "OffsetSurface"})
     monkeypatch.delitem(sys.modules, "gensurf.features.gone_offset",
                         raising=False)
-    migrations.install_legacy_modules()
     try:
         reopened = App.openDocument(patched)
         try:

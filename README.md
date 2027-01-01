@@ -151,6 +151,7 @@ reproducible — and reproducible issues get fixed fast.
 GenSurf/
 ├── package.xml            addon metadata
 ├── freecad/GenSurf/
+│   ├── init.py            loads the former names at every start
 │   ├── init_gui.py        workbench + toolbars (GUI only)
 │   ├── containers/        construction sets, active-set logic
 │   ├── features/          feature framework + one file per operator

@@ -26,9 +26,11 @@ def _fresh(code):
 
 def test_starting_freecad_loads_no_tools():
     assert _fresh(
-        "import sys, FreeCAD, freecad.GenSurf\n"
-        "print([n for n in sys.modules if n in ('Part', 'numpy') or "
-        "n.startswith(('freecad.GenSurf.', 'gensurf'))])") == "[]"
+        "import sys, FreeCAD, freecad.GenSurf, freecad.GenSurf.init\n"
+        "print(sorted(n for n in sys.modules if n in ('Part', 'numpy') or "
+        "n.startswith(('freecad.GenSurf.', 'gensurf'))))") == str(
+            ["freecad.GenSurf.init", "freecad.GenSurf.migrations",
+             "gensurf"])
 
 
 def test_former_names_resolve_in_a_fresh_session():
@@ -42,11 +44,25 @@ def test_former_names_resolve_in_a_fresh_session():
     for first in (old[0], old[1], old[-1]):  # whichever comes first
         names = [first] + old
         assert _fresh(
-            "import FreeCAD, importlib\n"
+            "import FreeCAD, freecad.GenSurf.init, importlib, sys\n"
             f"for m, c in {names!r}:\n"
             "    cls = getattr(importlib.import_module(m), c)\n"
             "    assert cls.__module__.startswith('freecad.GenSurf.'), m\n"
+            "    now = sys.modules[cls.__module__]\n"
+            "    assert now.__spec__.name == cls.__module__, m\n"
             "print('fine')") == "fine"
+
+
+def test_macros_with_the_former_name():
+    assert _fresh(
+        "import FreeCAD, gensurf\n"
+        "from freecad import GenSurf\n"
+        "import freecad.GenSurf.features.loft as loft\n"
+        "from gensurf.features import make_loft\n"
+        "import gensurf.features.loft\n"
+        "assert gensurf.features.loft is loft\n"
+        "assert gensurf.__version__ == GenSurf.__version__\n"
+        "print(make_loft.__module__)").startswith("freecad.GenSurf.")
 
 
 def test_package_xml():

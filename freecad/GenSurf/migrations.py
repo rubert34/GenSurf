@@ -12,7 +12,7 @@ Tables (all keyed by the *current* type identifier unless noted):
   ``{old_module: {old_class: "new.module:NewClass"}}``. FreeCAD restores
   a Python proxy by importing ``module`` and reading ``class``; the
   ``gensurf`` package, GenSurf's former name, makes those imports
-  resolve to the current classes (see ``install_legacy_modules``).
+  resolve to the current classes (see ``alias_module``).
 * ``TYPE_RENAMES`` — ``{old GSType: new GSType}`` (chains are followed).
 * ``PROPERTY_RENAMES`` — ``{type: {old property: new property}}``.
 * ``ENUM_RENAMES`` — ``{type: {property: {old value: new value}}}``.
@@ -28,7 +28,6 @@ the set container call it from ``onDocumentRestored`` before adding any
 missing properties.
 """
 
-import sys
 import types
 
 # -- 0.29: GenSurf's own vocabulary --------------------------------------
@@ -224,11 +223,13 @@ def _resolve(target):
     return getattr(module, class_name)
 
 
-def _alias_module(old_module, classes):
+def alias_module(old_module):
+    """A stand-in for a module of ``LEGACY_PROXIES``, under its old name."""
     mod = types.ModuleType(old_module)
     mod.__doc__ = "Alias of a renamed GenSurf module, for old documents."
 
     def __getattr__(name):
+        classes = LEGACY_PROXIES[old_module]
         if name in classes:
             return _resolve(classes[name])
         raise AttributeError(f"module {old_module!r} has no attribute "
@@ -236,15 +237,6 @@ def _alias_module(old_module, classes):
 
     mod.__getattr__ = __getattr__
     return mod
-
-
-def install_legacy_modules():
-    """Register alias modules for every old proxy module path.
-    Idempotent; never shadows a real module."""
-    for old_module, classes in LEGACY_PROXIES.items():
-        if old_module in sys.modules:
-            continue
-        sys.modules[old_module] = _alias_module(old_module, classes)
 
 
 # -- object migration ------------------------------------------------------
