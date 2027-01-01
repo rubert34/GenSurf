@@ -33,8 +33,9 @@ current names of the operators.
   - Even Length: the same length all along the edge.
   - It says when an exact continuation starts to curl up, closes, or
     cannot go that far.
-  - A negative length shortens in every mode, and past more than one edge of
-    a curve.
+  - *Shorten*: takes a length off instead, at the ends of a curve or along
+    the edges of a surface, in every mode. It is a negative length. Up to
+    does the same where the chosen element crosses the curve or surface.
   Extend features in existing files stay as they are until you right-click
   them and choose "Upgrade to current algorithm".
 - Cut (called Split before) and Trim:

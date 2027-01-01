@@ -118,6 +118,34 @@ def _buttons(obj, name, chosen):
     return holder
 
 
+def _with_sign(field, texts, signed):
+    """A number field with a button for what each sign does, such as
+    Extend and Shorten. signed() is the value now; the buttons follow it,
+    and turn it round."""
+    holder, row = _button_row()
+    row.addWidget(field)
+    group = QtWidgets.QButtonGroup(holder)
+    buttons = [QtWidgets.QPushButton(text) for text in texts]
+
+    def follow(*_):
+        buttons[signed() < 0.0].setChecked(True)
+
+    def turn(negative):
+        value = signed()
+        if (value < 0.0) != negative:
+            field.setProperty("rawValue", -value)
+        follow()   # a formula keeps its own sign
+    for negative, button in enumerate(buttons):
+        button.setCheckable(True)
+        button.clicked.connect(lambda _=False, n=bool(negative): turn(n))
+        group.addButton(button)
+        row.addWidget(button)
+    row.addStretch()
+    follow()
+    field.valueChanged.connect(follow)
+    return holder
+
+
 def make_param_widget(obj, ptype, name, error_cb, changed=None):
     """One live-editing widget for a feature property, or None."""
 
@@ -141,9 +169,12 @@ def make_param_widget(obj, ptype, name, error_cb, changed=None):
         return field
 
     if ptype in _LENGTH_TYPES:
-        return number(name, getattr(obj, name),
-                      lambda v: setattr(obj, name, f"{v} mm"),
-                      lowest=0.0 if ptype == "App::PropertyLength" else -1e9)
+        field = number(name, getattr(obj, name),
+                       lambda v: setattr(obj, name, f"{v} mm"),
+                       lowest=0.0 if ptype == "App::PropertyLength" else -1e9)
+        signs = getattr(obj.Proxy, "SIGNS", {}).get(name)
+        return _with_sign(field, signs, lambda: getattr(obj, name).Value) \
+            if signs else field
 
     if ptype == "App::PropertyAngle":
         return number(name, getattr(obj, name),

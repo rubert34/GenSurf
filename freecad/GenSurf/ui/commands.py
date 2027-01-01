@@ -315,8 +315,9 @@ _FEATURES = (
     ("GenSurf_Extend", "GenSurf::Extend",
      QT_TRANSLATE_NOOP("GenSurf_Extend", "Extend"),
      QT_TRANSLATE_NOOP("GenSurf_Extend",
-                       "Continue a curve past its ends, or a surface past "
-                       "its edges, by a length or up to an element")),
+                       "Continue a curve past its ends or a surface past "
+                       "its edges, or shorten it there, by a length or to "
+                       "an element")),
     ("GenSurf_Translate", "GenSurf::Translate",
      QT_TRANSLATE_NOOP("GenSurf_Translate", "Translate"),
      QT_TRANSLATE_NOOP("GenSurf_Translate",

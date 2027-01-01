@@ -126,7 +126,7 @@ class Through:
             at = basis(self.knots, inside)
             now, then = (np.abs(at @ m).sum(axis=1).max()
                          for m in (self.matrix, self.matrix + change))
-            if then > self._MOST:
+            if then > max(now, self._MOST):
                 change *= np.clip((self._MOST - now) / (then - now), 0, 1)
             self.matrix = self.matrix + change
 

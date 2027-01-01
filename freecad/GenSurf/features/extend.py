@@ -59,6 +59,7 @@ class Extend(GSFeature):
         "Result": ("Combined", "Separate"),
     }
     SEGMENTED = ("Mode", "Limit", "Result")
+    SIGNS = {"Length": ("Extend", "Shorten")}   # what + and - do
     PROPERTIES = (
         ("App::PropertyLinkSub", "Boundary", "Extend",
          "End points of a curve, or free edges of a surface", None),
@@ -70,12 +71,13 @@ class Extend(GSFeature):
          "straight on. Curvature: an arc, bent as the element is at the "
          "border", None),
         ("App::PropertyEnumeration", "Limit", "Extend",
-         "Extend by a length, or up to a surface, plane or curve", None),
+         "By a length, or up to a surface, plane or curve: on to it, or "
+         "back to it where it crosses the element", None),
         ("App::PropertyDistance", "Length", "Extend",
-         "How far to extend, square to the edge; a negative length "
-         "shortens", "10 mm"),
+         "How far to extend, square to the edge. A negative length "
+         "shortens: as much is taken off", "10 mm"),
         ("App::PropertyLinkSub", "UpTo", "Extend",
-         "Where the extension stops. A flat face or plane counts as "
+         "Where the element should end. A flat face or plane counts as "
          "endless", None),
         ("App::PropertyEnumeration", "Propagation", "Extend",
          "Tangent: also the edges that continue the picked one smoothly. "

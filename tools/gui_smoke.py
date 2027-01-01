@@ -335,8 +335,15 @@ def extend_several_edges():
                     if e.CenterOfMass.x > 19)
         Gui.Selection.addSelection(doc.Name, plate.Name, edge)
         hidden = [panel._boxes["UpTo"].isHidden()]
-        next(b for b in panel.form.findChildren(QtWidgets.QPushButton)
-             if b.text() == "Up to").click()
+        press = {b.text(): b for b in
+                 panel.form.findChildren(QtWidgets.QPushButton)}
+        press["Shorten"].click()
+        areas = [round(ex.Shape.Area, 3)]
+        press["Extend"].click()
+        areas.append(round(ex.Shape.Area, 3))
+        if areas != [200.0, 600.0]:
+            raise RuntimeError(f"shorter and longer: {areas}")
+        press["Up to"].click()
         hidden.append(panel._boxes["UpTo"].isHidden())
         if hidden != [True, False] or panel.armed != "UpTo":
             raise RuntimeError(f"hidden {hidden}, armed {panel.armed}")
@@ -346,7 +353,7 @@ def extend_several_edges():
     finally:
         panel.reject()
         Gui.Selection.clearSelection()
-    return "two edges, four edges, up to a plane"
+    return "two edges, four edges, shorter, up to a plane"
 
 
 def cut_by_clicking():

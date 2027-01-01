@@ -169,7 +169,7 @@ def _wire(edges):
     return Part.Wire(sorter(edges)[0])
 
 
-def extend_curves(shape, points, reach):
+def extend_curves(shape, points, reach, separate=False):
     """(the whole element extended at the given end points, the added
     parts)."""
     wires = wires_of(shape)
@@ -184,8 +184,17 @@ def extend_curves(shape, points, reach):
                     if any((v.Point - point).Length < _TOUCH
                            for v in e.Vertexes)]
         end = End(touching[0], point)
-        edge, extra = end.up_to(reach) if reach.length is None \
-            else end.longer(reach.length, reach)
+        if reach.length is None:
+            def ahead(end=end):
+                both = end.up_to(reach)
+                return both, both[1].Length
+            both, rest = reach.nearest(wire, [point], ahead, separate)
+            if both is None:
+                wires[index] = _wire([e for p in rest for e in p.Edges])
+                continue
+            edge, extra = both
+        else:
+            edge, extra = end.longer(reach.length, reach)
         added.append(extra)
         rest = [e for e in wire.Edges if not e.isSame(touching[0])]
         wires[index] = _wire(rest + [edge]) if edge is not None \
@@ -212,7 +221,7 @@ def joined(shapes):
 
 
 def extension(shape, points, reach, separate):
-    wires, added = extend_curves(shape, points, reach)
+    wires, added = extend_curves(shape, points, reach, separate)
     if separate:
         return joined([Part.Wire([e]) for e in added])
     return joined(wires)

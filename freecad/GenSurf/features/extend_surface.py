@@ -282,8 +282,12 @@ class Job:
             new[2 * k + end] = limit
         if new[0] >= new[1] or new[2] >= new[3]:
             raise GenSurfError(
-                "nothing-left", "the surface is shorter than the length to "
-                "take off", ("Length",))
+                "nothing-left", "the face is shorter than the length to "
+                "take off" + (", and shortening stops at the edge to the "
+                              "next face; Cut GS can go further"
+                              if any(e in self.shared
+                                     for e in self.face.Edges) else ""),
+                ("Length",))
         self._keep_open(new, reach)
         grown = grown_surface(self.surface, *new)
         whole = grown.toShape(*new).Faces[0]
@@ -623,6 +627,16 @@ class Extension:
             whole, strips, _tips = self.make(reach.length)
             return self._joined(strips if self.separate else whole,
                                 reach.length)
+        spots = [b.edge.valueAt(t) for job in self.jobs.values()
+                 for b in job.borders for t in _spots(b.first, b.last, 6)]
+        found, rest = reach.nearest(self.shape, spots, self._ahead,
+                                    self.separate)
+        return joined([f for p in rest for f in p.Faces]) \
+            if found is None else found
+
+    def _ahead(self):
+        """Extended to the target, and by how much."""
+        reach = self.reach
         paths = [b.path(t, reach.mode).point for job in self.jobs.values()
                  for b in job.borders for t in _spots(b.first, b.last, 6)]
 
@@ -636,7 +650,7 @@ class Extension:
             raise GenSurfError(
                 "crosses", "the chosen element also cuts through the "
                 "surface itself; use Cut GS for that", ("UpTo",))
-        return piece
+        return piece, length
 
     def _meetings(self):
         """(border, border of another face, point where they meet)"""

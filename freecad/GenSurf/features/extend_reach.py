@@ -4,7 +4,9 @@
 length or an element to stop at. Stopping at an element is done by making
 the extension a little too long, cutting it with the element, and keeping
 the part next to where it starts; so the first crossing counts, and the
-new end lies on the element itself.
+new end lies on the element itself. Where the element crosses what is to
+be extended, nearer than it lies ahead, what is beyond the crossing is
+taken off instead.
 """
 
 import math
@@ -93,6 +95,44 @@ class Reach:
         finally:
             self._trying = False
         raise self._missed()
+
+    def nearest(self, whole, points, ahead, separate):
+        """To the target, ahead or back, whichever is nearer. points: some
+        of the border; ahead() gives (the extended shape, the length) and
+        refuses if the target is not there. None: back, and then the
+        second value is what is left of the shape."""
+        back = self._shortened(whole, points)
+        if back is None:
+            return ahead()
+        rest, off = back
+        try:
+            found, length = ahead()
+            if length < off:
+                return found, length
+        except GenSurfError as err:
+            if err.key == "already-there":
+                raise
+        if separate:
+            raise GenSurfError(
+                "nothing-separate", "the chosen element crosses what should "
+                "be extended, which is shortened to it, so there is no "
+                "separate extension; choose Combined", ("UpTo", "Result"))
+        return None, rest
+
+    def _shortened(self, whole, points):
+        """(the pieces of the shape on the near side of the target, how far
+        back that is from the points), or None."""
+        try:
+            pieces = Cut(whole, self.cutter(whole)).pieces()
+        except KERNEL_ERRORS + (GenSurfError,):
+            return None
+        spots = [Part.Vertex(p) for p in points]
+        rest = [p for p in pieces
+                if all(p.distToShape(s)[0] > 1e-4 for s in spots)]
+        if not rest or len(rest) == len(pieces):
+            return None
+        return rest, max(min(p.distToShape(s)[0] for p in rest)
+                         for s in spots)
 
     def _first_hit(self, path):
         """How far to go along a path to meet the target. It cannot be

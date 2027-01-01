@@ -253,6 +253,89 @@ def test_curve_shortened_past_an_edge(doc):
     assert math.isclose(ex.Shape.Length, wire.Length - 9.0, rel_tol=1e-9)
 
 
+# -- shortening -------------------------------------------------------------
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_surfaces_can_be_shortened(doc, mode):
+    """An outline, a hole, and corners between picked edges."""
+    plate = put(doc, Part.makePlane(40, 30).cut(
+        Part.makeCylinder(5, 2, V(20, 15, -1))).Faces[0])
+    right = edge_names(plate, lambda e: e.BoundBox.XMin > 39)
+    top = edge_names(plate, lambda e: e.BoundBox.YMin > 29)
+    hole = edge_names(plate, lambda e: abs(e.Length - 10 * math.pi) < 1e-3)
+    size = plate.Shape.Area
+    for edges, less in ((right, 90), (right + top, 90 + 120 - 9),
+                        (hole, math.pi * (64 - 25))):
+        ex = extend(plate, edges, Length="-3 mm", Mode=mode,
+                    Propagation="None")
+        face, = ex.Shape.Faces
+        assert face.isValid()
+        assert face.Area == pytest.approx(size - less, rel=1e-6)
+
+
+def test_shortened_to_an_element_that_crosses(doc):
+    """Up to: on to the element, or back to it, whichever is nearer."""
+    wall = put(doc, Part.makePlane(90, 90, V(15, -45, -45), V(1, 0, 0)))
+    line = put(doc, Part.makeLine(V(), V(40, 0, 0)))
+    to_wall = dict(Limit="Up to", UpTo=(wall, ["Face1"]))
+    for end, length in ((V(40, 0, 0), 15), (V(), 25)):
+        ex = extend(line, [vertex_name(line, end)], **to_wall)
+        assert ex.Shape.Length == pytest.approx(length)
+    assert refused(line, ["Vertex1"], Result="Separate",
+                   **to_wall) == "nothing-separate"
+    plate = put(doc, Part.makePlane(40, 30))
+    right = edge_names(plate, lambda e: e.BoundBox.XMin > 39)
+    ex = extend(plate, right, Propagation="None", **to_wall)
+    assert ex.Shape.Area == pytest.approx(15 * 30)
+    # past the edge between two joined faces
+    pair = Part.makeShell([Part.makePlane(20, 30),
+                           Part.makePlane(20, 30, V(20, 0, 0))])
+    pair.sewShape()
+    pair = put(doc, pair)
+    right = edge_names(pair, lambda e: e.BoundBox.XMin > 39)
+    ex = extend(pair, right, Propagation="None", **to_wall)
+    assert ex.Shape.Area == pytest.approx(15 * 30)
+    assert "next face" in str(_error(pair, right, Length="-25 mm"))
+
+
+def _error(obj, subs, **options):
+    ex = make_extend(obj.Document)
+    ex.Boundary = (obj, subs)
+    for name, value in options.items():
+        setattr(ex, name, value)
+    with pytest.raises(GenSurfError) as caught:
+        ex.Proxy.build(ex)
+    obj.Document.removeObject(ex.Name)
+    return caught.value
+
+
+def test_up_to_takes_the_nearer_way_around(doc):
+    """A quarter circle and a plane that its circle meets on both sides:
+    back is 30 degrees, ahead is 150."""
+    arc = put(doc, Part.makeCircle(10, V(), V(0, 0, 1), 0, 90))
+    a = math.radians(60)
+    plane = put(doc, Part.makePlane(1, 1, V(10 * math.cos(a), 0, 0),
+                                    V(1, 0, 0)))
+    ex = extend(arc, [vertex_name(arc, V(0, 10, 0))], Limit="Up to",
+                UpTo=(plane, ["Face1"]))
+    assert ex.Shape.Length == pytest.approx(10 * a)
+    beyond = put(doc, Part.makePlane(1, 1, V(-5, 0, 0), V(1, 0, 0)))
+    ex.UpTo = (beyond, ["Face1"])
+    assert_recomputes(doc)
+    assert ex.Shape.Length == pytest.approx(10 * 2 * a)
+
+
+def test_both_ends_to_one_element(doc):
+    """One end back to it, the other on to it."""
+    ring = put(doc, Part.makeCylinder(10, 40, V(0, 0, -20)).Faces[0])
+    line = put(doc, Part.makeLine(V(-5, 0, 0), V(25, 0, 0)))
+    ex = extend(line, ["Vertex1", "Vertex2"], Limit="Up to",
+                UpTo=(ring, ["Face1"]))
+    assert ex.Shape.BoundBox.XMin == pytest.approx(-10)
+    assert ex.Shape.BoundBox.XMax == pytest.approx(10)
+
+
 def test_curves_that_cannot_be_extended(doc):
     circle = put(doc, Part.makeCircle(5))
     assert refused(circle, ["Vertex1"]) == "not-an-end"
@@ -485,7 +568,7 @@ def test_up_to_something_it_does_not_meet(doc):
     small = put(doc, Part.makeSphere(5, V(120, 50, 0)))
     assert refused(obj, name, Limit="Up to",
                    UpTo=(small, ["Face1"])) == "out-of-reach"
-    behind = put(doc, Part.makePlane(9, 9, V(50, 0, 0), V(1, 0, 0)))
+    behind = put(doc, Part.makePlane(9, 9, V(-50, 0, 0), V(1, 0, 0)))
     assert refused(obj, name, Limit="Up to",
                    UpTo=(behind, ["Face1"])) == "out-of-reach"
     waiting = extend(obj, name, Limit="Up to")

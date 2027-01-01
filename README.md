@@ -60,7 +60,7 @@ groups that bring related operators together:
   - *Edges & fillets:* Surface Fillet (also across joined faces), Edge
     Fillet, Chamfer GS.
   - Extend: curves past their ends and surfaces past their edges, by a
-    length or up to another element. Natural continues the underlying
+    length or up to another element; or shortens them there. Natural continues the underlying
     mathematics exactly; Tangent goes straight on, Curvature in an arc.
     The result is combined with the element, as one curve or surface where
     possible, or separate.
