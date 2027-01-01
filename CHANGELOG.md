@@ -13,6 +13,17 @@ current names of the operators.
   side edge continues the border of the support there. While the panel is
   open the corners are named in the 3D view, blue where aligned and grey
   where free. Start is the end where curve 1 starts, for both curves.
+- Developable Surface: a third choice for Start and End, *Spread*. The
+  surface reaches the line between the ends of the rails without an extra
+  face there; the panel twists a little for it, and the panel window says
+  by how much.
+
+### Fixed
+- Developable Surface: where a rail ends on the other one, the panel now
+  stops there. It used to carry on along the rest of the longer rail, which
+  left a useless sliver (a spike in the flat shape) or an error. Surfaces
+  in existing files stay as they are until you right-click them and choose
+  "Upgrade to current algorithm".
 
 ### Changed
 - Blend: the option `Borders` (all corners or none) became the four options

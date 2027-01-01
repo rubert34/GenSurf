@@ -41,7 +41,7 @@ from .base import GenSurfError
 from .loft_sections import AT_TANGENT, Section, split_at_breaks
 from .sweep_engine import sewn
 
-FAN, STOP = "Fan", "Stop"
+FAN, STOP, SPREAD = "Fan", "Stop", "Spread"
 #: what a stretch of the panel is: both rails run, or one waits
 RUN, WAITS_1, WAITS_2 = 0, 1, 2
 
@@ -57,6 +57,8 @@ _FOLDED = math.pi / 2.0  # beyond, the panel would fold back on itself
 _EXACT = 1e-4            # radians: twist that counts as none
 _TRIFLE = 4e-3           # radians: twist that no sheet would notice
 _MOST = 400              # stations along one face
+_BORDER = 0.01           # Spread: one rail waiting at its own end, per length
+_MEET = 1e-3             # rails this close, per width, have met
 _WEIGHTS = (1e-3, 1e-5, 1e-7, 1e-9, 1e-12)  # of smoothness against twist
 _TINY = 1e-12
 
@@ -273,9 +275,10 @@ def _crease(angle):
     return np.maximum(angle - _TRIFLE, 0.0) ** 2 + 0.04 * angle ** 2
 
 
-def search(rail1, rail2):
+def search(rail1, rail2, spread=(False, False)):
     """The cheapest path: [(kind, [(i, j), ...])] in grid nodes, and the
-    grid."""
+    grid. spread: no fan from the first, or from the last, points of the
+    rails; the path heads for the line between those points instead."""
     grid = _Grid(rail1, rail2)
     a = [n[0] for n in grid.a]
     b = [n[0] for n in grid.b]
@@ -289,6 +292,8 @@ def search(rail1, rail2):
     node = (miss2 + _NEAR * grid.twist ** 2 + _EVEN * (fa - fb) ** 2).tolist()
     fan = (_FAN_LENGTH + _FAN_AHEAD * (fa - fb) ** 2).tolist()
     crease1, crease2 = grid.crease1, grid.crease2
+    border = (0 if spread[0] else None, n if spread[1] else None,
+              0 if spread[0] else None, m if spread[1] else None)
     inf = float("inf")
     cost = [[[inf] * 3 for _ in range(m + 1)] for _ in range(n + 1)]
     back = [[[None] * 3 for _ in range(m + 1)] for _ in range(n + 1)]
@@ -313,6 +318,11 @@ def search(rail1, rail2):
                         back[i][j][kind] = (i, j, source)
             run, waits1, waits2 = here
             own = node[i][j]
+            idle1 = idle2 = 0.0
+            if i in border[:2]:  # rail 1 is at an end that has no fan
+                waits1, idle1 = inf, _BORDER
+            if j in border[2:]:
+                waits2, idle2 = inf, _BORDER
             corner1, corner2 = i in crease1, j in crease2
             if j < m:
                 if corner2:
@@ -323,7 +333,7 @@ def search(rail1, rail2):
                 else:
                     step = b[j + 1] - b[j]
                     reach(i, j + 1, RUN,
-                          run + step * (own + node[i][j + 1]) / 2.0,
+                          run + step * (idle1 + (own + node[i][j + 1]) / 2.0),
                           (i, j, RUN))
                     reach(i, j + 1, WAITS_1, waits1 + step * fan[i][j + 1],
                           (i, j, WAITS_1))
@@ -336,7 +346,7 @@ def search(rail1, rail2):
                 else:
                     step = a[i + 1] - a[i]
                     reach(i + 1, j, RUN,
-                          run + step * (own + node[i + 1][j]) / 2.0,
+                          run + step * (idle2 + (own + node[i + 1][j]) / 2.0),
                           (i, j, RUN))
                     reach(i + 1, j, WAITS_2, waits2 + step * fan[i + 1][j],
                           (i, j, WAITS_2))
@@ -725,6 +735,8 @@ class Panel:
         self.stretches = stretches
         self.rails = rails
         self.closed = closed
+        #: length of each rail beyond the point where the two meet
+        self.beyond = (0.0, 0.0)
         self.twist, self.twist_at = 0.0, None
         for part in stretches:
             if part.peak[0] > self.twist:
@@ -754,9 +766,10 @@ class Panel:
         """Length of each rail left without surface."""
         first, last = self.stretches[0], self.stretches[-1]
         return tuple(
-            float(rail[0][0] + 1.0 - rail[1][-1]) * length.length
-            for rail, length in (((first.a, last.a), self.rails[0]),
-                                 ((first.b, last.b), self.rails[1])))
+            float(rail[0][0] + 1.0 - rail[1][-1]) * length.length + beyond
+            for rail, length, beyond in (
+                ((first.a, last.a), self.rails[0], self.beyond[0]),
+                ((first.b, last.b), self.rails[1], self.beyond[1])))
 
 
 # -- the whole ----------------------------------------------------------------
@@ -774,6 +787,24 @@ def _facing(first, second):
                    zip(first.samples(25), other.samples(25)))
     back = second.reversed()
     return back if apart(back) < apart(second) * (1.0 - 1e-6) else second
+
+
+def _until_they_meet(first, second):
+    """Two open rails, each cut where the other one ends on it: the panel
+    has closed there, and nothing is left to span beyond."""
+    pairs = zip(first.samples(25), second.samples(25))
+    near = _MEET * max((p - q).Length for p, q in pairs)
+    spans = []
+    for rail, other in ((first, second), (second, first)):
+        span = [0.0, 1.0]
+        for side, point in enumerate((other.start(), other.end())):
+            f = rail.nearest_fraction(point)
+            inside = min(f, 1.0 - f) * rail.length > near
+            if inside and (rail.point_at(f) - point).Length <= near:
+                span[side] = f
+        spans.append(span if span[0] < span[1] else [0.0, 1.0])
+    return [rail if span == [0.0, 1.0] else rail.part(*span)
+            for rail, span in zip((first, second), spans)]
 
 
 def _cut_open(first, second):
@@ -807,9 +838,10 @@ def _cut_open(first, second):
     return first, second.rotated(start)
 
 
-def panel(wire1, wire2, start=FAN, end=FAN):
+def panel(wire1, wire2, start=FAN, end=FAN, meet=True):
     """The Panel between two wires; start and end say what happens where
-    one rail has nothing left to pair with: a fan, or stop there."""
+    one rail has nothing left to pair with: a fan, stop there, or spread
+    what is left over the panel. meet: it ends where the rails meet."""
     first = Section.from_wire(wire1)
     second = Section.from_wire(wire2)
     if first.closed != second.closed:
@@ -819,15 +851,21 @@ def panel(wire1, wire2, start=FAN, end=FAN):
             "or two closed ones", ["Rail1", "Rail2"])
     closed = first.closed
     second = _facing(first, second)
+    beyond = (0.0, 0.0)
     if closed:
         first, second = _cut_open(first, second)
+    elif meet:
+        whole = first.length, second.length
+        first, second = _until_they_meet(first, second)
+        beyond = whole[0] - first.length, whole[1] - second.length
     rails = Rail(first), Rail(second)
     size = max(r.length for r in rails)
     if size < 1e-6:
         raise GenSurfError("rails-too-short", "the rails have no length",
                            ["Rail1", "Rail2"])
     tolerance = min(max(2e-7 * size, 1e-5), 1e-3)
-    path, grid = search(*rails)
+    path, grid = search(*rails, spread=(not closed and start == SPREAD,
+                                        not closed and end == SPREAD))
     solver = _Solver(*rails)
 
     # where one stretch meets the next, to an exact ruling
@@ -888,6 +926,7 @@ def panel(wire1, wire2, start=FAN, end=FAN):
                            ["Rail1", "Rail2"])
     result = Panel(stretches, rails, closed)
     result.tolerance = tolerance
+    result.beyond = beyond
     if result.twist > _FOLDED:
         raise GenSurfError(
             "panel-folds-back",

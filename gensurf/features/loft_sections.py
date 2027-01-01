@@ -120,6 +120,15 @@ class Section:
         pieces = [after] + self.pieces[k + 1:] + self.pieces[:k] + [before]
         return Section(pieces, True, self.wire_edges)
 
+    def part(self, low, high):
+        """The open section between two length fractions."""
+        (k0, u0), (k1, u1) = self.locate(low), self.locate(high)
+        pieces = []
+        for k in range(k0, k1 + 1):
+            c, a, b = self.pieces[k]
+            pieces.append((c, u0 if k == k0 else a, u1 if k == k1 else b))
+        return Section(pieces, False, self.wire_edges)
+
     # -- evaluation ----------------------------------------------------
 
     def _locate(self, frac):

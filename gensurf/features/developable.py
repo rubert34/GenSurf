@@ -8,7 +8,11 @@ nothing left to pair with, Start and End offer:
   * Fan — the rest is covered from one point, so both rails are used from
     end to end;
   * Stop — the surface ends at the last ruling of its own, which leaves
-    part of a rail unused.
+    part of a rail unused;
+  * Spread — no extra face: the surface runs on to the line between the
+    ends of the rails, and twists a little for it.
+Where a rail ends on the other one the panel is closed: it stops there,
+and the rest of the other rail is left alone.
 
 Twist and Stretch tell how well the result flattens: 0 when it does so
 exactly. Where no such panel fits the two rails the nearest one is built,
@@ -23,7 +27,7 @@ change of the rails that would make them developable.
 import math
 
 from .base import GSFeature, GenSurfError, INFO, WARNING, make_feature
-from .developable_engine import FAN, STOP, panel
+from .developable_engine import FAN, SPREAD, STOP, panel
 from .flat_shape import Unrolled
 from .registry import register
 from .sweep_common import rail_wire
@@ -35,13 +39,14 @@ EXACT, WARN = 0.02, 0.5
 
 class Developable(GSFeature):
     TYPE_ID = "GenSurf::Developable"
+    ALGO_VERSION = 2  # 2: the panel ends where the rails meet
     CUSTOM_PANEL = "developable"
     REQUIRED_LINKS = ("Rail1", "Rail2")
     INPUT_SLOTS = (
         ("Rail1", "Rail 1", ("Edge", "Wire"), False),
         ("Rail2", "Rail 2", ("Edge", "Wire"), False),
     )
-    ENUMS = {"Start": (FAN, STOP), "End": (FAN, STOP)}
+    ENUMS = {"Start": (FAN, STOP, SPREAD), "End": (FAN, STOP, SPREAD)}
     #: options shown as buttons side by side
     SEGMENTED = ("Start", "End")
     #: results, read-only and not offered in the panel
@@ -53,10 +58,12 @@ class Developable(GSFeature):
          "Second edge of the panel", None),
         ("App::PropertyEnumeration", "Start", "Developable",
          "Where one rail starts before the other: Fan covers it from one "
-         "point, Stop leaves it uncovered", None),
+         "point, Stop leaves it uncovered, Spread covers it without an "
+         "extra face, for a little twist", None),
         ("App::PropertyEnumeration", "End", "Developable",
          "Where one rail ends after the other: Fan covers it from one "
-         "point, Stop leaves it uncovered", None),
+         "point, Stop leaves it uncovered, Spread covers it without an "
+         "extra face, for a little twist", None),
         ("App::PropertyInteger", "BendLines", "Developable",
          "Bending lines drawn on the flat shape (0 = the bare outline)",
          20),
@@ -78,7 +85,8 @@ class Developable(GSFeature):
         self._panel = self._flat = None
         self._panel = panel(rail_wire(obj.Rail1, "rail 1"),
                             rail_wire(obj.Rail2, "rail 2"),
-                            obj.Start, obj.End)
+                            obj.Start, obj.End,
+                            meet=self.algo_version(obj) >= 2)
         self._flat = Unrolled(self._panel)
         return self._panel
 
@@ -132,9 +140,12 @@ class Developable(GSFeature):
         lines.append("Flat size {:.0f} × {:.0f} mm".format(*flat.size())
                      if max(flat.size()) >= 100.0 else
                      "Flat size {:.1f} × {:.1f} mm".format(*flat.size()))
-        for name, length in zip(("Rail 1", "Rail 2"), found.unused()):
+        for name, length, beyond in zip(("Rail 1", "Rail 2"),
+                                        found.unused(), found.beyond):
             if length > 1e-3:
-                lines.append(f"{name}: {length:.4g} mm not used")
+                lines.append(f"{name}: {length:.4g} mm not used" + (
+                    ", past the point where the rails meet"
+                    if beyond > 0.5 * length else ""))
         return head, "\n".join(lines)
 
 

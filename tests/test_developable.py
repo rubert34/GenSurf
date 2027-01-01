@@ -7,7 +7,8 @@ import FreeCAD as App
 import Part
 import pytest
 
-from gensurf.features.developable_engine import STOP, panel
+from gensurf.features.base import GenSurfError
+from gensurf.features.developable_engine import SPREAD, STOP, panel
 from gensurf.features.flat_shape import Unrolled
 
 V = App.Vector
@@ -194,6 +195,58 @@ def test_stop_leaves_the_end_of_a_rail_unused():
     assert stop.shape(1e-3).Area < fans.shape(1e-3).Area
 
 
+#: a keel that carries on up the stem, past the chine that ends on it
+STEM = KEEL[::-1] + [(0, 0, 420), (-150, 0, 700)]
+
+
+def _meeting(past=True):
+    """The chine and the keel line; they meet where the chine ends."""
+    keel = _spline(STEM)
+    edge = keel.Edges[0]
+    at = edge.Curve.parameter(V(*CHINE[0]))
+    if not past:
+        keel = Part.Wire([Part.Edge(edge.Curve, edge.FirstParameter, at)])
+    return _spline(CHINE), keel, edge.Curve.length(at, edge.LastParameter)
+
+
+@pytest.mark.parametrize("swapped", (False, True))
+def test_the_panel_ends_where_the_rails_meet(swapped):
+    chine, keel, tail = _meeting()
+    _same, short, _tail = _meeting(past=False)
+    rails = (keel, chine) if swapped else (chine, keel)
+    found, wanted = panel(*rails), panel(chine, short)
+    shape = found.shape(found.tolerance)
+    assert shape.isValid()
+    assert shape.Area == pytest.approx(
+        wanted.shape(wanted.tolerance).Area, rel=1e-5)
+    assert found.unused()[0 if swapped else 1] == pytest.approx(tail,
+                                                               rel=1e-4)
+    assert not found.folds
+    face = Unrolled(found).face()
+    assert face.Area == pytest.approx(shape.Area, rel=1e-3)
+    # without the rule the panel turns back at the stem
+    with pytest.raises(GenSurfError) as error:
+        panel(*rails, meet=False)
+    assert error.value.key == "panel-folds-back"
+
+
+def test_spread_reaches_the_ends_without_a_fan():
+    rails = _spline(SHEER), _spline(CHINE)
+    fans = panel(*rails)
+    extra = [k for k in (0, -1) if fans.stretches[k].kind]
+    assert extra
+    found = panel(*rails, SPREAD, SPREAD)
+    assert len(found.stretches) < len(fans.stretches)
+    assert found.unused() == pytest.approx((0.0, 0.0), abs=1e-6)
+    shape = found.shape(found.tolerance)
+    assert shape.isValid()
+    assert _off_rails(shape, *rails) < 2e-3
+    # the twist is what the line between the ends of the rails has
+    ends = max(math.degrees(abs(s.turn[i])) for s, i in
+               ((found.stretches[0], 0), (found.stretches[-1], -1)))
+    assert math.degrees(found.twist) < 1.3 * ends + 0.3
+
+
 def test_square_to_round_is_flats_and_corner_cones():
     square = _polygon([(-100, -100, 0), (100, -100, 0), (100, 100, 0),
                        (-100, 100, 0), (-100, -100, 0)])
@@ -285,6 +338,21 @@ def test_the_flat_shape_follows_and_stays_where_it_is_put(doc):
     assert flat.Shape.BoundBox.ZMin == pytest.approx(30, abs=1e-6)
     assert flat.Shape.ShapeType == "Face"
     assert "Rail 1" in obj.Proxy.verdict(obj)[1]
+
+
+def test_surfaces_saved_before_keep_what_they_spanned(doc):
+    chine, keel, _tail = _meeting()
+    surface = _surface(doc, chine, keel)
+    doc.recompute()
+    assert not _keys(surface)
+    assert "where the rails meet" in surface.Proxy.verdict(surface)[1]
+    surface.GenSurfAlgo = 1
+    surface.touch()
+    doc.recompute()
+    assert "panel-folds-back" in _keys(surface)
+    surface.Proxy.upgrade_algorithm(surface)
+    doc.recompute()
+    assert not _keys(surface)
 
 
 def test_rails_that_allow_no_panel_are_said_so(doc):
