@@ -48,6 +48,15 @@ current names of the operators.
     to the border as the cutter itself would, so a small plane or cylinder
     cuts like a large one; where that leads nowhere, it goes straight ahead.
   - A cutter that does nothing is named and left out.
+- Zebra (GenSurf Inspect): black and white stripes on the selected surfaces,
+  or on everything visible, to see how smoothly they flow into each other.
+  - A view, switched on and off with its button; nothing is added to the
+    document. OK closes the panel and the stripes stay while you use other
+    tools, and follow every change.
+  - *Reflection*: the stripes run over the surface as you turn the model.
+    *Fixed*: they stay on the model, along X, Y or Z.
+  - The number of stripes, how much is black, and whether edges are shown.
+  - Each surface gets a fine mesh of its own, whatever its display settings.
 - Loft is rebuilt around its rails and supports:
   - Any number of rails, also between the borders.
   - Position, Tangent or Curvature on each rail along the border and on the

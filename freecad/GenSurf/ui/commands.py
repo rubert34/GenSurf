@@ -80,6 +80,53 @@ class _SetActive:
 NAME_SUFFIX = " GS"
 
 
+class _Zebra:
+    """A way of looking: pressed in while the stripes are on."""
+    NAME = "GenSurf_Zebra"
+    _following = False   # FreeCAD takes a change of the button for a press
+
+    def GetResources(self):
+        return {
+            "MenuText": QT_TRANSLATE_NOOP("GenSurf_Zebra", "Zebra"),
+            "ToolTip": QT_TRANSLATE_NOOP(
+                "GenSurf_Zebra",
+                "Show stripes on the selected surfaces, or on everything "
+                "visible, to see how smoothly they flow into each other; "
+                "press again to take them away"),
+            "Pixmap": _icon("GenSurf_Zebra"),
+            "Checkable": False,   # not pressed in to start with
+        }
+
+    def IsActive(self):
+        return App.ActiveDocument is not None
+
+    def Activated(self, _index=0):
+        if self._following:
+            return
+        from freecad.GenSurf.ui import zebra
+        zebra.tell(self._show_state)
+        doc = App.ActiveDocument
+        if zebra.running(doc):
+            zebra.switch_off(doc)
+            return
+        view = zebra.switch_on(doc, Gui.Selection.getSelection(doc.Name))
+        if not Gui.Control.activeDialog():
+            from freecad.GenSurf.ui.zebra_panel import ZebraPanel
+            Gui.Selection.clearSelection()
+            Gui.Control.showDialog(ZebraPanel(view))
+
+    def _show_state(self):
+        from freecad.GenSurf.ui import zebra
+        command = Gui.Command.get(self.NAME)
+        on = zebra.running(App.ActiveDocument) is not None
+        self._following = True
+        try:
+            for action in command.getAction() if command else ():
+                action.setChecked(on)
+        finally:
+            self._following = False
+
+
 class _FeatureCommand:
     def __init__(self, type_id, menu_text, tooltip, icon):
         self.type_id = type_id
@@ -351,6 +398,7 @@ _COMPANIONS = (("GenSurf_FlatShape", "GenSurf::FlatShape"),)
 _COMMANDS = {
     "GenSurf_ConstructionSet": _InsertConstructionSet(),
     "GenSurf_SetActive": _SetActive(),
+    _Zebra.NAME: _Zebra(),
 }
 _COMMANDS.update({
     name: _FeatureCommand(type_id, text, tip, f"{name}.svg")
@@ -460,7 +508,7 @@ TOOLBARS = (
         "GenSurf_Group_CutCombine", "GenSurf_Group_EdgesFillets",
         "GenSurf_Extend", "GenSurf_Group_Transform", "GenSurf_Heal"]),
     (QT_TRANSLATE_NOOP("Workbench", "GenSurf Inspect"), [
-        "GenSurf_CurvatureComb"]),
+        "GenSurf_Zebra", "GenSurf_CurvatureComb"]),
 )
 
 

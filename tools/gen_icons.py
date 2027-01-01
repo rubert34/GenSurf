@@ -423,6 +423,16 @@ ICONS["Workbench"] = (
     f'<circle cx="50" cy="13" r="9.5" fill="url(#gsph)" stroke="{GOLD_S}" stroke-width="2"/>'
 )
 
+_ZEBRA = "M4 52 Q 20 6 61 11 L 61 61 Q 30 61 4 52 Z"
+ICONS["Zebra"] = (
+    f'<clipPath id="z"><path d="{_ZEBRA}"/></clipPath>'
+    f'<path d="{_ZEBRA}" fill="#f4f4f4"/><g clip-path="url(#z)">' + "".join(
+        f'<path d="{d}" fill="none" stroke="#111" stroke-width="6.5"/>'
+        for d in ("M8 64 Q 20 22 66 19", "M22 66 Q 32 36 66 33",
+                  "M37 66 Q 44 48 66 47", "M52 67 Q 56 60 66 60"))
+    + f'</g><path d="{_ZEBRA}" fill="none" stroke="{BLUE_S}" '
+      'stroke-width="2.6" stroke-linejoin="round"/>')
+
 # ---------------------------------------------------------------- write
 for name, body in ICONS.items():
     with open(os.path.join(OUT, f"GenSurf_{name}.svg"), "w") as f:

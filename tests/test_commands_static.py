@@ -82,7 +82,7 @@ def test_every_operator_has_one_command_with_an_icon():
     for name, *_rest in features + companions:
         assert os.path.isfile(os.path.join(ICONS, f"{name}.svg")), name
     for name in ("GenSurf_ConstructionSet", "GenSurf_SetActive",
-                 "GenSurf_Workbench"):
+                 "GenSurf_Zebra", "GenSurf_Workbench"):
         assert os.path.isfile(os.path.join(ICONS, f"{name}.svg")), name
 
 
@@ -96,7 +96,7 @@ def test_toolbars_are_task_groups_and_place_each_command_once():
         for item in items:
             placed.extend(groups.get(item, [item]))
     expected = [name for name, *_r in features] + [
-        "GenSurf_ConstructionSet", "GenSurf_SetActive"]
+        "GenSurf_ConstructionSet", "GenSurf_SetActive", "GenSurf_Zebra"]
     assert sorted(placed) == sorted(expected)
     assert all(len(cmds) >= 2 for cmds in groups.values())
 
@@ -137,5 +137,5 @@ def test_no_unused_icons():
     companions = ast.literal_eval(_constants()["_COMPANIONS"])
     used = {f"{name}.svg" for name, *_r in features + companions} | {
         "GenSurf_ConstructionSet.svg", "GenSurf_SetActive.svg",
-        "GenSurf_Workbench.svg"}
+        "GenSurf_Zebra.svg", "GenSurf_Workbench.svg"}
     assert set(os.listdir(ICONS)) - used == set()

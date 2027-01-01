@@ -67,7 +67,12 @@ groups that bring related operators together:
   - *Transform:* Translate, Rotate GS, Scale GS (about a point, plane
     or line), Symmetry.
   - Heal GS: geometry repair, small-edge clean-up, simplification.
-- **Inspect** — Curvature Comb.
+- **Inspect** — Zebra: stripes on the selected surfaces, or on everything
+  visible, that show how smoothly they flow into each other. Switched on
+  and off like a view; the stripes follow while you go on working. They
+  are drawn on a fine mesh of their own, with the direction of the surface
+  taken from its mathematics, so a kink in a stripe is a kink in the
+  surface. Curvature Comb.
 
 A tool whose name FreeCAD already uses ends with "GS", for GenSurf: Loft
 GS is not the Loft of FreeCAD's Part workbench.

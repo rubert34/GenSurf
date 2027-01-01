@@ -356,6 +356,44 @@ def extend_several_edges():
     return "two edges, four edges, shorter, up to a plane"
 
 
+def zebra_stripes():
+    """Zebra: on for everything, follows changes, leaves nothing behind."""
+    from freecad.GenSurf.ui import zebra
+    doc = App.newDocument("SmokeZebra")
+    wait = QtCore.QEventLoop()
+
+    def pause(ms):
+        QtCore.QTimer.singleShot(ms, wait.quit)
+        wait.exec()
+    try:
+        ball = doc.addObject("Part::Feature", "Ball")
+        ball.Shape = Part.makeSphere(10)
+        doc.recompute()
+        button = Gui.Command.get("GenSurf_Zebra").getAction()[0]
+        Gui.runCommand("GenSurf_Zebra")
+        view = zebra.running(doc)
+        if not (view and button.isChecked() and Gui.Control.activeDialog()):
+            raise RuntimeError("not on")
+        before = view.coats["Ball"].points.point.getNum()
+        ball.Shape = Part.makeBox(5, 5, 5)
+        doc.addObject("Part::Feature", "Later").Shape = Part.makeBox(1, 1, 1)
+        pause(400)
+        after = view.coats["Ball"].points.point.getNum()
+        if after >= before or "Later" not in view.coats:
+            raise RuntimeError(f"changes: {before}, {after}, "
+                               f"{sorted(view.coats)}")
+        Gui.Control.closeDialog()
+        Gui.runCommand("GenSurf_Zebra")
+        left = [o.Name for o in doc.Objects
+                if zebra._parts(o.ViewObject.RootNode, zebra._MARK)]
+        if left or zebra.running(doc) or button.isChecked():
+            raise RuntimeError(f"left behind: {left}")
+        return f"{before} points, then {after}"
+    finally:
+        zebra.switch_off(doc)
+        App.closeDocument(doc.Name)
+
+
 def cut_by_clicking():
     """Cut: two cutters, and a click on the part to keep."""
     from freecad.GenSurf.ui import commands
@@ -834,6 +872,7 @@ def run():
         check("picks keep their place", picks_keep_their_place)
         check("extend several edges", extend_several_edges)
         check("cut by clicking", cut_by_clicking)
+        check("zebra stripes", zebra_stripes)
         check("nothing left half done", nothing_left_half_done)
         check("developable surface", developable_panel)
         check("blend corners", blend_corners)
