@@ -65,10 +65,9 @@ class LoftTaskPanel(Panel):
         self.hint = QtWidgets.QLabel("")
         self.hint.setWordWrap(True)
 
-        params = build_params_box(
+        self.params = build_params_box(
             obj, set(), lambda m: self.hint.setText(m))
-        if params is not None:
-            layout.addWidget(params)
+        layout.addWidget(self.params)
         layout.addWidget(self.hint)
         layout.addStretch()
 
@@ -157,7 +156,9 @@ class LoftTaskPanel(Panel):
         self._show_hint()
 
     def _show_hint(self):
-        """The current prompt, then the feature's warnings."""
+        """The current prompt, then the feature's warnings; and only the
+        options that matter now."""
+        self.params.hide_unused()
         parts = (_PROMPTS.get(self.mode, ""), issues_text(self.obj),
                  self.obj.Proxy.measured)
         self.hint.setText("\n".join(p for p in parts if p))

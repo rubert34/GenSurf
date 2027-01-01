@@ -581,6 +581,121 @@ def blend_corners():
     return "four buttons, four names, cancel"
 
 
+def position_without_support():
+    """Blend and Loft: without a support there is only Position, and a
+    support alone changes nothing; the options of a support come with
+    Tangent and Curvature."""
+    import Part
+    from freecad.GenSurf.features import make_blend_surface, make_loft
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
+    doc = App.newDocument("Sides")
+    try:
+        plates = []
+        for x, z in ((0, 0), (40, 15)):
+            plate = doc.addObject("Part::Feature", "Plate")
+            plate.Shape = Part.makePlane(20, 20, App.Vector(x, 0, z))
+            plates.append(plate)
+        blend = make_blend_surface(doc)
+        open_feature_dialog(blend)
+        panel = _active_panel()
+        for name, sub in ((plates[0], "Edge3"), (plates[0], "Face1"),
+                          (plates[1], "Edge1"), (plates[1], "Face1")):
+            panel.addSelection(doc.Name, name.Name, sub, (0, 0, 0))
+            if sub == "Edge3" and "Continuity1" not in \
+                    blend.Proxy.unused(blend):
+                raise RuntimeError("continuity without a support")
+        straight = blend.Shape.Area
+        if [blend.Continuity1, blend.Continuity2] != ["G0 Position"] * 2 or \
+                abs(straight - 500.0) > 1e-3:
+            raise RuntimeError(f"a support is not Position: {straight}")
+        if panel.overlay.content.getNumChildren():
+            raise RuntimeError("corners named without an effect")
+        blend.Continuity1 = "G1 Tangent"
+        doc.recompute()
+        panel._changed("Continuity1")
+        if blend.Shape.Area < straight + 1 or \
+                panel.overlay.content.getNumChildren() != 2 or \
+                "Measured" not in panel.notes.text():
+            raise RuntimeError("Tangent did not take effect")
+        panel.reject()
+
+        loft = make_loft(doc)
+        loft.Sections = [(plates[0], "Edge3"), (plates[1], "Edge1")]
+        loft.SectionSupports = [(plates[0], "Face1")]
+        loft.SectionSupportRows = [0]
+        doc.recompute()
+        open_feature_dialog(loft)
+        panel = _active_panel()
+        if "AlignSides" not in loft.Proxy.unused(loft):
+            raise RuntimeError("side edges offered with Position")
+        panel._set_row_cont("SectionContinuities", panel.sec_table, 0, 1)
+        if loft.Proxy.unused(loft) or abs(loft.Shape.Area - 500) < 1:
+            raise RuntimeError("Tangent did not take effect on the Loft")
+        panel.reject()
+    finally:
+        App.closeDocument(doc.Name)
+    return "position by default, options with Tangent"
+
+
+def moving_tools():
+    """Translate and Symmetry: a click on a face picks the whole object,
+    once; the inputs follow the mode; the panel says what was measured;
+    what was moved, or is part of the result, is hidden."""
+    import Part
+    from freecad.GenSurf import features as gs
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
+    doc = App.newDocument("Moves")
+    try:
+        box = doc.addObject("Part::Feature", "Box")
+        box.Shape = Part.makeBox(10, 10, 10)
+        doc.recompute()
+
+        def opened(maker):
+            obj = maker(doc)
+            open_feature_dialog(obj, created=True)
+            return obj, _active_panel()
+
+        def pick(panel, *subs):
+            for sub in subs:
+                panel.addSelection(doc.Name, box.Name, sub, (0, 0, 0))
+
+        move, panel = opened(gs.make_translate)
+        pick(panel, "Face6", "Edge1")
+        if [(o.Name, tuple(s)) for o, s in move.Elements] not in (
+                [(box.Name, ("",))], [(box.Name, ())]):
+            raise RuntimeError(f"picked {move.Elements}")
+        if not panel._boxes["From"].isHidden() or \
+                panel._boxes["DirectionRef"].isHidden():
+            raise RuntimeError("inputs of another mode")
+        move.Mode = "Points"
+        panel._changed("Mode")
+        if panel._boxes["From"].isHidden() or panel.armed != "From":
+            raise RuntimeError(f"Points waits for {panel.armed}")
+        pick(panel, "Vertex1", "Vertex8")
+        if "Distance" not in panel.notes.text():
+            raise RuntimeError(f"notes: {panel.notes.text()!r}")
+        panel.accept()
+        if box.ViewObject.Visibility:
+            raise RuntimeError("what was moved is still where it was")
+        box.ViewObject.Visibility = True
+
+        both, panel = opened(gs.make_symmetry)
+        pick(panel, "Face1")
+        both.Result = "Mirrored"
+        panel._arm("Reference")
+        pick(panel, "Face1")
+        both.Result = "Joined"
+        doc.recompute()
+        if abs(both.Shape.Volume - 2000) > 1e-6:
+            raise RuntimeError(f"joined: {both.Shape.Volume}")
+        panel.accept()
+        if box.ViewObject.Visibility:
+            raise RuntimeError("the original lies inside the result")
+    finally:
+        App.closeDocument(doc.Name)
+    return "whole objects, modes, notes, what stays visible"
+
+
 def edit_existing(obj):
     from freecad.GenSurf.ui.view_provider import open_feature_dialog
     open_feature_dialog(obj, created=False)
@@ -876,6 +991,8 @@ def run():
         check("nothing left half done", nothing_left_half_done)
         check("developable surface", developable_panel)
         check("blend corners", blend_corners)
+        check("position without a support", position_without_support)
+        check("moving tools", moving_tools)
         App.setActiveDocument("Smoke")
         for name, _type_id, text, _tip in commands._FEATURES:
             check(f"command {text}",

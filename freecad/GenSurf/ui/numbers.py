@@ -30,10 +30,33 @@ def show(field, value):
     field.blockSignals(blocked)
 
 
+def _nothing(*_):
+    pass
+
+
+def _field(kind):
+    """One of FreeCAD's own number fields. Once anything has listed the
+    widgets of a panel, as other add-ons do, a field made after it was
+    closed can come to lie in the same place in memory and take over its
+    dead signals. Then another one is made, in another place."""
+    dead = []
+    while True:
+        field = Gui.UiLoader().createWidget(kind)
+        try:
+            field.valueChanged.connect(_nothing)
+        except RuntimeError:
+            dead.append(field)
+            if len(dead) > 50:
+                raise
+        else:
+            field.valueChanged.disconnect(_nothing)
+            return field
+
+
 def number_field(value, changed, lowest=-1e9, highest=1e9, step=1.0):
     """A field showing `value`, a number or a quantity; `changed(number)`
     is called with each new value, in mm or degrees if it has a unit."""
-    field = Gui.UiLoader().createWidget("Gui::QuantitySpinBox")
+    field = _field("Gui::QuantitySpinBox")
     field.setProperty("keyboardTracking", False)
     if hasattr(value, "Value"):
         field.setProperty("unit", "deg" if value.Unit.Type == "Angle"
@@ -66,7 +89,7 @@ def count_field(obj, name, changed, highest=100000):
     """The same for a whole number."""
     def entered(number):
         changed(None if binding.hasExpression() else number)
-    field = Gui.UiLoader().createWidget("Gui::IntSpinBox")
+    field = _field("Gui::IntSpinBox")
     field.setKeyboardTracking(False)
     field.setRange(0, highest)
     field.setValue(int(getattr(obj, name)))

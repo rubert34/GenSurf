@@ -27,7 +27,8 @@ Lofts made by earlier versions keep their geometry until upgraded:
   6. one construction for rails and supports, as above. Until then
      supports were met approximately, along rails often not at all, and
      there could be no more than two rails, and no supports on the
-     sections together with rails.
+     sections together with rails. The side edges could not continue the
+     borders of the supports (AlignSides) either.
 """
 
 import FreeCAD as App
@@ -89,6 +90,11 @@ class Loft(GSFeature):
          "Per-section continuity: 0 = G0 Position, 1 = G1 Tangent, "
          "2 = G2 Curvature "
          "(only the first and last sections take effect)", None),
+        ("App::PropertyBool", "AlignSides", "Loft",
+         "Where no rail runs along a side, its edge continues the borders "
+         "of the supports of the first and last section, in their "
+         "direction, and with Curvature in their bend too; off: it goes "
+         "straight for the other section", True),
         ("App::PropertyLinkSubList", "SeamPoints", "Loft",
          "Seam points of closed sections, vertices or points (see "
          "SeamPointRows); other closed sections are matched "
@@ -118,6 +124,27 @@ class Loft(GSFeature):
          "Intermediate stations per span (with rails or end supports); "
          "more are added where the surface would leave a rail", 8),
     )
+
+    def unused(self, obj):
+        """Options without effect at the moment; the panel hides them."""
+        rows = list(obj.SectionSupportRows or [])
+        conts = list(obj.SectionContinuities or [])
+        ends = {0, len(self._entries_flat(obj.Sections)) - 1}
+        return set() if any(
+            row in ends and row < len(conts) and conts[row]
+            for row in rows) else {"AlignSides"}
+
+    @staticmethod
+    def _without_support(obj):
+        """In words, the rows that are Position for want of a support."""
+        rows = [f"{what} {k + 1}" for what, conts, supported in (
+                    ("section", obj.SectionContinuities,
+                     obj.SectionSupportRows),
+                    ("rail", obj.RailContinuities, obj.RailSupportRows))
+                for k, cont in enumerate(conts or [])
+                if cont and k not in (supported or [])]
+        return f"Position, without a support: {', '.join(rows)}." \
+            if rows else ""
 
     # -- shared sampling helpers ------------------------------------------
 
@@ -189,7 +216,7 @@ class Loft(GSFeature):
     @staticmethod
     def _row_support(entries, rows, conts, k, what):
         """(face, continuity) for row k of a (supports, rows, conts)
-        triple, or (None, 0)."""
+        triple; (None, 0) for Position, and without a support."""
         cont = conts[k] if k < len(conts) else 0
         if cont <= 0:
             return None, 0
@@ -208,10 +235,7 @@ class Loft(GSFeature):
                             "face")
                     shape = faces[0]
                 return shape, cont
-        raise GSFeatureError(
-            f"{what} {k + 1} has "
-            f"{('Tangent', 'Curvature')[cont - 1]} continuity but no "
-            "support surface")
+        return None, 0
 
     @classmethod
     def _rail_support_of(cls, obj, k):
@@ -542,7 +566,7 @@ class Loft(GSFeature):
     measured = ""   # how close the last surface came, for the panel
 
     def build(self, obj):
-        self.measured = ""
+        self.measured = self._without_support(obj)
         sections = resolve_linksublist(obj.Sections)
         if len(sections) < 2:
             raise GSFeatureError("pick at least two section curves")
@@ -726,6 +750,10 @@ class Loft(GSFeature):
             points = [p for _f, p in rail.hits(section_wires, k + 1)]
             rails.append((loft_sections.split_at_breaks(
                 rail.path, loft_sections.AT_TANGENT)[0], points))
+        ends = {end: loft_engine.End(
+                    face, order, "SectionSupports",
+                    (0, 1) if obj.AlignSides else ())
+                for end, (face, order) in end_supports.items()}
         supports = {k: self._rail_support_of(obj, k)
                     for k in range(len(rails))}
         spine = None
@@ -735,12 +763,13 @@ class Loft(GSFeature):
         try:
             loft = loft_engine.Loft(
                 matched, rails,
-                {k: s for k, s in supports.items() if s[1]}, end_supports,
+                {k: s for k, s in supports.items() if s[1]}, ends,
                 spine, obj.Ruled, min(max(int(obj.Samples), 8), 100),
                 min(max(int(obj.Stations), 1), _MAX_STATIONS))
             for issue in loft.issues:
                 self.report(obj, issue)
-            self.measured = loft.measured()
+            self.measured = "\n".join(filter(None, (
+                loft.measured(), self.measured)))
             return loft.shape()
         except KERNEL_ERRORS as err:
             raise GSFeatureError(f"loft failed: {err}")

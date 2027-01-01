@@ -15,6 +15,9 @@ Described: every point of the surface is found on its own, from its place
      added fades to nothing, with its slope and bend, by the next rail or
      section, so the supports of all four sides add up without disturbing
      each other, the sections, or the rails.
+     In that plane the surface still has a choice of direction. Where no
+     rail decides it, a side edge of the surface can go on where the
+     border of the support ends (see Flow).
 
 Where a section is not itself tangent to the support of a rail, or a rail
 to the support of a section, no surface can have both. The section and the
@@ -29,6 +32,7 @@ one that was measured.
 """
 
 import math
+from collections import namedtuple
 
 import FreeCAD as App
 import numpy as np
@@ -124,15 +128,47 @@ class Foot:
         return None
 
 
+class Flow:
+    """How the surface turns aside along a section, so that its side edges
+    continue the borders of the support. What each corner asks for lessens
+    evenly towards the other one: where both ask for the same, as on a
+    skewed strip, all of the surface does it, and nothing swings back in
+    between. A rail knows its own way, so it ends there."""
+
+    def __init__(self):
+        self._corners = []
+
+    def add(self, side, reach, rail, turn, curl):
+        """side: the corner, u = 0 or 1; reach: how far from there, and
+        whether a rail is what ends it; turn: the angle in the plane that
+        touches the support; curl: the curvature in that plane."""
+        self._corners.append((side, reach, 3 if rail else 1, turn, curl))
+
+    def at(self, us):
+        """(how much of it is asked for, turn, curl) at each u"""
+        out = np.zeros((3, len(us)))
+        for side, reach, power, turn, curl in self._corners:
+            share = np.clip(1 - np.abs(us - side) / reach, 0, 1) ** power
+            out += share * np.array([[1.0], [turn], [curl]])
+        return out
+
+
 class Support:
     """The surface a border has to meet, and what that takes."""
 
-    def __init__(self, face, order, at_end, width, name):
+    def __init__(self, face, order, at_end, width, name, slot,
+                 square=False, pull=1.0, back=False):
         """order: 1 tangent, 2 curvature; at_end: the border is the last
         one, so the surface arrives there; width: how far into the loft
-        it has effect."""
+        it has effect; slot: the property it was picked in; square: leave
+        it square to the border instead of straight for the next section;
+        pull: how far it is followed (1 = as usual); back: leave it on
+        the side where it lies itself."""
         self.face, self.order = face, order
         self.at_end, self.width, self.name = at_end, width, name
+        self.slot, self._square, self._pull = slot, square, pull
+        self._back = back
+        self.flow = None
         self.slopes = Slopes(face.Surface)
         self.foot = Foot(face.Surface, self.slopes)
         self.side = None
@@ -166,24 +202,77 @@ class Support:
             lean = unit(leave).dot(across)
             votes += lean * 4 if abs(lean) > 0.2 else \
                 1 if self._outside(point, across) else -1
-        self.side = 1.0 if votes >= 0 else -1.0
+        self.side = 1.0 if (votes >= 0) != self._back else -1.0
 
-    def wanted(self, points, aheads, leaving, bends):
+    def _aim(self, normal, ahead, leave):
+        """(where to go in the plane that touches the support instead of
+        leave, how far leave points out of it)"""
+        steep = leave.dot(normal)
+        across = self.side * unit(np.cross(normal, ahead))
+        if self._square:
+            return across, steep
+        return unit(leave - normal * steep + across * steep ** 2), steep
+
+    def corner(self, point, ahead, leave):
+        """What the border of the support that ends at this end of the
+        section asks for: (its direction, turn, curl), see Flow."""
+        normal = self._plane(point)[0]
+        found = self._border(point, ahead)
+        speed = np.linalg.norm(leave)
+        if found is None or speed < 1e-12:
+            return None
+        way, bend = found
+        if self._back:
+            way = -way
+        aim = self._aim(normal, ahead, leave / speed
+                        * (-1.0 if self.at_end else 1.0))[0]
+        if way.dot(self.side * np.cross(normal, ahead)) < 0.05:
+            return None     # it would go back into the support
+        return way, math.atan2(np.cross(normal, aim).dot(way),
+                               aim.dot(way)), bend.dot(np.cross(normal, way))
+
+    def _border(self, point, ahead):
+        """Where the border of the support that ends at the point would go
+        on, and its curvature there."""
+        for edge in self.face.Edges:
+            if edge.Degenerated:
+                continue
+            for u, way in zip(edge.ParameterRange, (-1.0, 1.0)):
+                if np.linalg.norm(array(edge.valueAt(u)) - point) > CLOSE:
+                    continue
+                rate = array(edge.derivative1At(u))
+                speed = np.linalg.norm(rate)
+                if speed < 1e-12:
+                    continue
+                rate /= speed
+                if abs(rate.dot(ahead)) > 0.95:
+                    continue    # the section itself, or what extends it
+                bend = array(edge.derivative2At(u)) / speed ** 2
+                return rate * way, bend - rate * bend.dot(rate)
+        return None
+
+    def wanted(self, points, aheads, leaving, bends, us=None):
         """What to add to the first and to the second derivative across
-        the border, and the angle now missing."""
+        the border, and the angle now missing. us: where on the section,
+        if the border is one."""
         way = -1.0 if self.at_end else 1.0
         first, second = np.zeros((2, len(points), 3))
         angles, gaps, self.bends = np.zeros((3, len(points)))
+        shares, turns, curls = np.zeros((3, len(points))) if \
+            us is None or self.flow is None else self.flow.at(us)
         for i, (point, ahead) in enumerate(zip(points, aheads)):
             normal, du, dv, (uu, uv, vv) = self._plane(point)
             leave = leaving[i] * way
             speed = np.linalg.norm(leave)
             if speed < 1e-12:
                 continue
-            steep = leave.dot(normal) / speed
-            across = self.side * unit(np.cross(normal, ahead))
-            aim = leave / speed - normal * steep + across * steep ** 2
-            aim = unit(aim) * speed
+            aim, steep = self._aim(normal, ahead, leave / speed)
+            if turns[i]:
+                aim = aim * math.cos(turns[i]) + np.cross(
+                    normal, aim) * math.sin(turns[i])
+            beside = np.cross(normal, aim)
+            speed *= self._pull
+            aim = aim * speed
             first[i] = (aim - leave) * way
             angles[i] = math.asin(min(abs(steep), 1.0))
             if self.order == 2:
@@ -191,7 +280,8 @@ class Support:
                     np.column_stack((du, dv)), aim, rcond=None)[0]
                 bend = normal.dot(uu * a * a + 2 * uv * a * b + vv * b * b)
                 miss = bend - bends[i].dot(normal)
-                second[i] = normal * miss
+                second[i] = normal * miss + beside * (
+                    curls[i] * speed ** 2 - shares[i] * bends[i].dot(beside))
                 gaps[i] = miss / speed ** 2
                 self.bends[i] = bend / speed ** 2
         return first, second, angles, gaps
@@ -281,6 +371,7 @@ class Run:
         self.side_rails = {}  # 0, 1: the rails along u = 0, 1
         self.sides = {}       # and their supports
         self.ends = {}        # 0, 1: supports of the sections at v = 0, 1
+        self.borders = {}     # of these supports, where the sections end
         self._end_values = {}
         self.corners = []     # v where a rail has one
         self.stops = self.vs  # the sections and these
@@ -415,14 +506,16 @@ class Run:
         return support.additions(vs, support.wanted(
             *self._border(side, vs)))
 
-    def set_end(self, end, support):
-        """The first or last section has a support."""
+    def set_end(self, end, support, aligned=()):
+        """The first or last section has a support; aligned: the sides, 0
+        and 1, where the surface continues its borders."""
         frame = self.frame
         probe = np.linspace(0.05, 0.95, 9)
         points, aheads, leaving, _bends = self._edge(end, probe)
         support.choose_side(points, aheads,
                             -leaving if support.at_end else leaving)
         self.ends[end] = support
+        self._align(end, support, aligned)
         us = np.array(sorted({float(u if np.isscalar(u) else u[-end])
                               for u in frame.rail_u}))
         if not len(us):
@@ -430,7 +523,7 @@ class Run:
         nodes = np.unique(np.concatenate((us, [0.0, 1.0])))
         reaches = np.array([_FADE * np.abs(u - nodes)[
             np.abs(u - nodes) > 1e-9].min() for u in us])
-        values = support.wanted(*self._edge(end, us))
+        values = support.wanted(*self._edge(end, us), us)
         found = support.settle(
             us, reaches, (Cyclic if frame.closed else Through)(us), values)
         for side in self.sides:   # a rail with a support of its own
@@ -442,6 +535,27 @@ class Run:
         return [(rails.index(us[i]), values[2][i], values[3][i])
                 for i in found]
 
+    def _align(self, end, support, aligned):
+        self.borders[end] = {}
+        if self.frame.closed:
+            return
+        flow = Flow()
+        rails = [float(u if np.isscalar(u) else u[-end])
+                 for u in self.frame.rail_u]
+        for side in (0, 1):
+            reach = min((abs(u - side) for u in rails), default=1.0)
+            if reach < 1e-9:
+                continue    # a rail is the side edge
+            points, aheads, leaving, _bends = self._edge(
+                end, np.array([float(side)]))
+            found = support.corner(points[0], aheads[0], leaving[0])
+            if found is None:
+                continue
+            self.borders[end][side] = points[0], found[0]
+            if side in aligned:
+                flow.add(side, reach, bool(rails), *found[1:])
+        support.flow = flow
+
     def _twists(self, end, side, support):
         """Whether two supports that meet at a corner ask for different
         twists of the surface there."""
@@ -449,7 +563,7 @@ class Run:
         us = side + offsets
         points, aheads, leaving, bends = self._edge(end, us)
         first, second = support.additions(us, support.wanted(
-            points, aheads, leaving, bends))
+            points, aheads, leaving, bends, us))
         normal = self.sides[side]._plane(points[0])[0]
         across = np.linalg.norm(self.guided(
             np.array([0.0, 1.0]), np.array([float(end)]))[1, 0, side])
@@ -492,7 +606,7 @@ class Run:
         if key not in self._end_values:
             support = self.ends[end]
             self._end_values[key] = support.additions(
-                us, support.wanted(*self._edge(end, us)))
+                us, support.wanted(*self._edge(end, us), us))
         return self._end_values[key]
 
     # -- the description --------------------------------------------------
@@ -885,16 +999,26 @@ class Check:
 # -- putting it together ----------------------------------------------------
 
 
+class End(namedtuple("End", "face order slot aligned square pull back",
+                     defaults=((0, 1), False, 1.0, False))):
+    """The support of the first or last section: aligned are the sides, 0
+    and 1, where the surface continues its borders; for the others see
+    Support."""
+
+
 class Loft:
     """Builds the surface; issues holds what there is to say about it."""
 
-    def __init__(self, matched, rails, rail_supports, end_supports,
-                 spine=None, ruled=False, samples=24, stations=8):
+    def __init__(self, matched, rails, rail_supports, ends,
+                 spine=None, ruled=False, samples=24, stations=8,
+                 names=None):
         """rails: for each, the curve (a Section) and its points on the
-        sections; rail_supports: {rail: (face, order)}; end_supports: the
-        same for the first and the last section, {0 or 1: ...}."""
+        sections; rail_supports: {rail: (face, order)}; ends: an End for
+        the first and the last section, {0 or 1: ...}; names: what the
+        sections are called."""
         self.issues = []
         count = len(matched.sections)
+        self.names = names or [f"section {i + 1}" for i in range(count)]
         self.frame = Frame(matched, [points for _path, points in rails])
         walks, positions = [], []
         for path, points in rails:
@@ -917,7 +1041,7 @@ class Loft:
                 "a clear angle; the points of the rails are paired by length "
                 "instead", ["Spine"], severity=WARNING))
         self._support_rails(rail_supports)
-        self._support_ends(end_supports, count)
+        self._support_ends(ends)
         self._off_support()
         self.fit = Fit(self.runs, self.frame, samples, stations)
         self.surface = self._finish()
@@ -939,22 +1063,23 @@ class Loft:
             width = min(abs(u - w) for w in us if abs(u - w) > 1e-9)
             for run in self.runs:
                 support = Support(face, order, bool(side), width,
-                                  f"rail {k + 1}")
+                                  f"rail {k + 1}", "RailSupports")
                 for section, angle, gap in run.set_side(side, k, support):
                     told[k, section] = angle, gap
         for (k, section), (angle, gap) in told.items():
-            self._clash(f"section {section + 1}", f"rail {k + 1}", angle,
+            self._clash(self.names[section], f"rail {k + 1}", angle,
                         gap, ["Sections", "RailSupports"])
 
-    def _support_ends(self, supports, count):
-        for end, (face, order) in supports.items():
+    def _support_ends(self, ends):
+        for end, at in ends.items():
             run = self.runs[-end]
             width = run.vs[1] if not end else 1.0 - run.vs[-2]
-            name = f"section {count if end else 1}"
-            support = Support(face, order, bool(end), width, name)
-            for k, angle, gap in run.set_end(end, support):
+            name = self.names[-end]
+            support = Support(at.face, at.order, bool(end), width, name,
+                              at.slot, at.square, at.pull, at.back)
+            for k, angle, gap in run.set_end(end, support, at.aligned):
                 self._clash(f"rail {k + 1}", name, angle, gap,
-                            ["Rails", "SectionSupports"])
+                            ["Rails", at.slot])
 
     def _clash(self, curve, border, angle, gap, properties):
         """curve meets the support of border at an angle, or bends
@@ -984,8 +1109,7 @@ class Loft:
                         "off-support",
                         f"{support.name} does not lie on its support (up "
                         f"to {support.off:.3g} mm away)",
-                        ["RailSupports" if support.name.startswith("rail")
-                         else "SectionSupports"], severity=WARNING))
+                        [support.slot], severity=WARNING))
 
     def _finish(self):
         """The fitted surface, with fewer control points if it stays as
@@ -1029,7 +1153,7 @@ class Loft:
             gap, i = check.sections[0]
             self.issues.append(GenSurfError(
                 "section-deviation",
-                f"the surface leaves section {i + 1} by up to {gap:.3f} mm",
+                f"the surface leaves {self.names[i]} by up to {gap:.3f} mm",
                 ["Sections"], severity=WARNING))
         for run, net in zip(self.runs, self.fit.nets):
             v = net.turns_over()
@@ -1037,20 +1161,20 @@ class Loft:
                 first = run.low + int(np.searchsorted(run.vs, v))
                 self.issues.append(GenSurfError(
                     "loft-folds",
-                    f"the surface doubles back on itself between sections "
-                    f"{first} and {first + 1}: a rail runs sideways or "
-                    "backwards there, or the sections are too close for "
-                    "how they turn", ["Rails", "Sections"],
-                    severity=WARNING))
+                    "the surface doubles back on itself between "
+                    f"{self.names[first - 1]} and {self.names[first]}: "
+                    "a rail or a border runs sideways or backwards there, or "
+                    "they are too close for how they turn",
+                    ["Rails", "Sections"], severity=WARNING))
                 break
+        slots = {s.name: s.slot for s in self._all_supports()}
         for name, (angle, _gap, _most) in check.supports.items():
             if angle > _CONFLICT:
                 self.issues.append(GenSurfError(
                     "support-missed",
                     f"the surface meets the support of {name} at up to "
                     f"{math.degrees(angle):.2f}°, not tangent",
-                    ["RailSupports" if name.startswith("rail") else
-                     "SectionSupports"], severity=WARNING))
+                    [slots[name]], severity=WARNING))
 
     def measured(self):
         """In words, how close the surface is."""
@@ -1068,9 +1192,12 @@ class Loft:
                        "curvature of the support")
         return "Measured, at most: " + ", ".join(out) + "."
 
+    def _all_supports(self):
+        return [s for run in self.runs for s in (
+            *run.sides.values(), *run.ends.values())]
+
     def _orders(self):
-        return {s.name: s.order for run in self.runs for s in (
-            *run.sides.values(), *run.ends.values())}
+        return {s.name: s.order for s in self._all_supports()}
 
     def shape(self):
         return self.fit.faces(self.surface)

@@ -450,7 +450,7 @@ def _cross_curvature_vector(face, p, edge_dir):
 
 
 @pytest.mark.parametrize("continuity, curvature_gap", [
-    ("G1 Tangent", (0.049, 0.051)),     # flat at the edge: full gap
+    ("G1 Tangent", (0.045, 0.055)),     # nearly flat at the edge
     ("G2 Curvature", (0.0, 0.0005)),    # matches the cylinder (1/20)
 ])
 def test_blend_g2_matches_support_curvature(doc, continuity,
@@ -482,15 +482,18 @@ def test_blend_g2_matches_support_curvature(doc, continuity,
         assert min(angle, 180 - angle) < 1e-3  # G1 either way
         assert lo <= (kb - kc).Length <= hi
 
-def test_blend_tangency_without_support_errors(doc):
+@pytest.mark.parametrize("algo", (2, 3))
+def test_blend_without_a_support_is_position(doc, algo):
     from freecad.GenSurf.features import make_blend_surface
     e1, _supA, e2, _supB = _blend_setup(doc)
     blend = make_blend_surface(doc)
     blend.Curve1 = (e1, [])
     blend.Curve2 = (e2, [])
     blend.Continuity1 = "G1 Tangent"
-    with pytest.raises(GSFeatureError):
-        blend.Proxy.execute(blend)
+    blend.GenSurfAlgo = algo
+    assert_recomputes(doc)
+    assert math.isclose(_blend_z_at(blend, 5, 5), 2.5, abs_tol=1e-3)
+    assert "Continuity1" in blend.Proxy.unused(blend)
 
 
 def test_blend_auto_orient_prevents_twist(doc):
@@ -1744,14 +1747,17 @@ def test_loft_both_end_supports(doc):
     assert ms.Shape.distToShape(s1.Shape)[0] < 5e-3
 
 
-def test_loft_continuity_needs_support(doc):
+def test_loft_section_without_a_support_is_position(doc):
     from freecad.GenSurf.features import make_loft
     _sup, s0, s1, _s2 = _loft_support_setup(doc)
     ms = make_loft(doc)
     ms.Sections = [(s0, ""), (s1, "")]
+    assert_recomputes(doc)
+    area = ms.Shape.Area
     ms.SectionContinuities = [1, 0]
-    with pytest.raises(GSFeatureError):
-        ms.Proxy.execute(ms)
+    assert_recomputes(doc)
+    assert math.isclose(ms.Shape.Area, area, rel_tol=1e-9)
+    assert ms.Proxy.measured.endswith("without a support: section 1.")
 
 
 def test_loft_supports_with_rails_were_refused(doc):
@@ -1841,15 +1847,15 @@ def test_loft_rail_support_curvature_builds(doc):
     assert ms.Shape.BoundBox.YMin < -0.2  # tangency held
 
 
-def test_loft_rail_continuity_needs_support(doc):
+def test_loft_rail_without_a_support_is_position(doc):
     from freecad.GenSurf.features import make_loft
     s0, s1, gb, _gt, _sup = _loft_rail_support_setup(doc)
     ms = make_loft(doc)
     ms.Sections = [(s0, ""), (s1, "")]
     ms.Rails = [(gb, "")]
     ms.RailContinuities = [1]
-    with pytest.raises(GSFeatureError):
-        ms.Proxy.execute(ms)
+    assert_recomputes(doc)
+    assert ms.Proxy.measured.endswith("without a support: rail 1.")
 
 
 # -- Bridge Curve ---------------------------------------------------------

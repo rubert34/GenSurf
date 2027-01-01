@@ -8,15 +8,24 @@ continuity to their support surfaces on each side:
                    curvature (sampled by finite differences on the
                    support).
 
-Method (no single OCC API builds such blends): both curves are
-discretized (matched by length or by parameter, auto-oriented), a quintic
-Hermite curve is built per sample pair from the end conditions, and the
-family is lofted via BRepOffsetAPI_ThruSections (Part.makeLoft). Tension
-scales the end derivative magnitudes (1 = chord-proportional speed).
+It is the surface that a Loft makes between two sections with supports
+(loft_engine), with two differences: it leaves a support square to the
+curve, and Tension says how far it follows each support (1 = as far as
+suits the distance to the other curve).
 
 At each of its four corners a side edge of the blend can continue the
 border of the support that ends there (AlignStart1 .. AlignEnd2), or leave
-freely. Start is the end where curve 1 starts, for both curves.
+square to the curve. What the two corners of a curve ask for is shared out
+evenly along it. Start is the end where curve 1 starts, for both curves.
+With Position, or without a support, a blend goes straight across.
+
+Blends made by earlier versions keep their geometry until upgraded:
+
+  1. a side edge turned back into the support where the face uses its
+     border backwards;
+  2. only the outer fifth of the blend turned with its side edges, so it
+     bulged there, with Position too; curvature was compared square to the
+     curve, whichever way the blend went.
 """
 
 from collections import namedtuple
@@ -24,7 +33,7 @@ from collections import namedtuple
 import FreeCAD as App
 import Part
 
-from . import skinning
+from . import loft_engine, loft_sections, skinning
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    CONTINUITY, resolve_linksub, make_feature, curve_wires,
                    KERNEL_ERRORS)
@@ -37,10 +46,13 @@ from .registry import register
 Corner = namedtuple("Corner", "side end option point border")
 
 
+_ENDS = ("Start", "End")
+
+
 class BlendSurface(GSFeature):
     TYPE_ID = "GenSurf::BlendSurface"
-    ALGO_VERSION = 2  # 2: side edges continue the supports' borders
-    #                   whichever way those edges run
+    ALGO_VERSION = 3  # 2: side edges continue the supports' borders
+    #                   whichever way those edges run; 3: loft_engine
     REQUIRED_LINKS = ("Curve1", "Curve2")
     INPUT_SLOTS = (
         ("Curve1", "First curve", ("Edge", "Wire"), False),
@@ -63,9 +75,9 @@ class BlendSurface(GSFeature):
         ("App::PropertyLinkSub", "Support2", "Blend",
          "Support surface of the second curve", None),
         ("App::PropertyEnumeration", "Continuity1", "Blend",
-         "Continuity with the first support", None),
+         "Continuity with the first support; Position without one", None),
         ("App::PropertyEnumeration", "Continuity2", "Blend",
-         "Continuity with the second support", None),
+         "Continuity with the second support; Position without one", None),
         ("App::PropertyBool", "AlignStart1", "Blend",
          "At the start of curve 1, the side edge continues the border of "
          "its support", True),
@@ -240,12 +252,10 @@ class BlendSurface(GSFeature):
             if obj.Support1 else None
         sup2 = resolve_linksub(obj.Support2, expect="Face") \
             if obj.Support2 else None
-        if obj.Continuity1 != CONTINUITY[0] and sup1 is None:
-            raise GSFeatureError(
-                f"Continuity1 = {obj.Continuity1} needs Support1")
-        if obj.Continuity2 != CONTINUITY[0] and sup2 is None:
-            raise GSFeatureError(
-                f"Continuity2 = {obj.Continuity2} needs Support2")
+
+        self.finding = ""
+        if self.algo_version(obj) >= 3:
+            return self._build_as_loft(obj, (w1, w2), (sup1, sup2))
 
         n = min(max(int(obj.Samples), 5), 200)
         pts1 = self._sample(w1, n, obj.Matching)
@@ -335,6 +345,59 @@ class BlendSurface(GSFeature):
         if surface.isNull() or not surface.Faces:
             raise GSFeatureError("blend produced no surface")
         return surface
+
+
+    def _build_as_loft(self, obj, wires, supports):
+        """Algorithm version 3."""
+        matched = loft_sections.match(loft_sections.prepare(
+            wires, {}, [], obj.AutoOrient), obj.Matching)
+        ends = {}
+        for i, support in enumerate(supports):
+            side = i + 1
+            order = CONTINUITY.index(getattr(obj, f"Continuity{side}"))
+            if order and support is not None:
+                ends[i] = loft_engine.End(
+                    support, order, f"Support{side}",
+                    [k for k, end in enumerate(("Start", "End"))
+                     if getattr(obj, f"Align{end}{side}")], True,
+                    max(getattr(obj, f"Tension{side}"), 0.05),
+                    getattr(obj, f"ReverseTangent{side}"))
+        try:
+            if not ends:
+                self.corners = [Corner(side, end, f"Align{end}{side}",
+                                       None, None)
+                                for side in (1, 2) for end in _ENDS]
+                return loft_sections.skin_matched(matched, True)
+            loft = loft_engine.Loft(
+                matched, [], {}, ends, None, False,
+                min(max(int(obj.Samples), 8), 100), names=("curve 1",
+                                                           "curve 2"))
+        except KERNEL_ERRORS as err:
+            raise GSFeatureError(f"blend failed: {err}")
+        borders = loft.runs[0].borders
+        self.corners = [
+            Corner(i + 1, end, f"Align{end}{i + 1}", *(
+                App.Vector(*v) for v in borders[i][k]))
+            if k in borders.get(i, ()) else
+            Corner(i + 1, end, f"Align{end}{i + 1}", None, None)
+            for i in (0, 1) for k, end in enumerate(_ENDS)]
+        for issue in loft.issues:
+            self.report(obj, issue)
+        self.finding = loft.measured()
+        return loft.shape()
+
+    def unused(self, obj):
+        """Options without effect at the moment; the panel hides them."""
+        names = set()
+        for side in (1, 2):
+            free = not getattr(obj, f"Support{side}")
+            if free:
+                names.add(f"Continuity{side}")
+            if free or self.algo_version(obj) >= 3 and getattr(
+                    obj, f"Continuity{side}") == CONTINUITY[0]:
+                names |= {f"{name}{side}" for name in (
+                    "AlignStart", "AlignEnd", "Tension", "ReverseTangent")}
+        return names
 
 
 def make_blend_surface(doc, name="Blend"):
