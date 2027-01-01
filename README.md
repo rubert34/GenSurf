@@ -55,9 +55,11 @@ groups that bring related operators together:
     and tangency checks), Make Solid (caps planar openings).
   - *Edges & fillets:* Surface Fillet (also across joined faces), Edge
     Fillet, Chamfer GS.
-  - Extend: natural continuation of curves and surfaces (the underlying
-    mathematics is continued exactly), or tangent or curvature
-    extension.
+  - Extend: curves past their ends and surfaces past their edges, by a
+    length or up to another element. Natural continues the underlying
+    mathematics exactly; Tangent goes straight on, Curvature in an arc.
+    The result is combined with the element, as one curve or surface where
+    possible, or separate.
   - *Transform:* Translate, Rotate GS, Scale GS (about a point, plane
     or line), Symmetry.
   - Heal GS: geometry repair, small-edge clean-up, simplification.

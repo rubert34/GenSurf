@@ -66,7 +66,7 @@ def _support_rows(edge, face, order, n=15, reach=0.02, least=0.05):
     tangency (G1), two following the osculating cross-section for
     curvature (G2). Rows cover the central 90% of the edge to avoid
     fighting the corner constraints."""
-    from .extend import _osculating_continue
+    from .extend_first import _osculating_continue
 
     eps = max(edge.Length * reach, least)
     surf = face.Surface

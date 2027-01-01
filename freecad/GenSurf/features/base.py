@@ -196,6 +196,10 @@ class GSFeature:
     def build(self, obj):
         raise NotImplementedError
 
+    def required(self, obj):
+        """The inputs that must be filled, with the options as they are."""
+        return self.REQUIRED_LINKS
+
     # -- FreeCAD lifecycle ------------------------------------------------
 
     def report(self, obj, issue):
@@ -260,7 +264,7 @@ class GSFeature:
         self._issues = []
         self._arrangement = picks.arrangement(obj)
         self._left_behind = False
-        missing = [n for n in self.REQUIRED_LINKS if not getattr(obj, n, None)]
+        missing = [n for n in self.required(obj) if not getattr(obj, n, None)]
         if missing:
             issue = GenSurfError(
                 "input-missing",

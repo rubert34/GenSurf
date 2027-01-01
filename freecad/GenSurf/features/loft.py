@@ -356,7 +356,7 @@ class Loft(GSFeature):
         inside the constraint's influence zone are dropped, and the
         tangent magnitude (Scale=False) spans that zone.
         """
-        from .extend import _osculating_continue
+        from .extend_first import _osculating_continue
 
         total = sum((b - a).Length for a, b in zip(base, base[1:]))
         influence = total * 0.30
@@ -438,7 +438,7 @@ class Loft(GSFeature):
         section: the cross-boundary direction of the support (scaled to
         m), and for Curvature an extra point on the support's osculating
         continuation to shape the initial curvature."""
-        from .extend import _osculating_continue
+        from .extend_first import _osculating_continue
 
         surf = support.Surface
         u, v = surf.parameter(point)

@@ -1030,57 +1030,58 @@ def _spline_obj(doc):
     return obj
 
 
+def _on_the_continuation(curve, edge, start):
+    """Largest distance of an edge, from a parameter on, to the formula of
+    a spline's last piece."""
+    worst = 0.0
+    for f in (0.1, 0.5, 0.9):
+        t = start + f * (edge.LastParameter - start)
+        p = edge.valueAt(t)
+        lo, hi = curve.LastParameter - 0.5, curve.LastParameter + 3.0
+        for _ in range(80):  # golden section, for the closest point
+            m1, m2 = lo + (hi - lo) * 0.382, lo + (hi - lo) * 0.618
+            if (p - curve.value(m1)).Length < (p - curve.value(m2)).Length:
+                hi = m2
+            else:
+                lo = m1
+        worst = max(worst, (p - curve.value((lo + hi) / 2)).Length)
+    return worst
+
+
 def test_extend_spline_polynomial_continuation(doc):
     from freecad.GenSurf.features import make_extend
     sp = _spline_obj(doc)
-    orig = sp.Shape.Length
+    curve = sp.Shape.Edges[0].Curve
     ex = make_extend(doc)
     ex.Boundary = (sp, [_pick_vertex_sub(sp, (15, 4, 0))])
     ex.Length = "4 mm"
     assert_recomputes(doc)
+    assert math.isclose(ex.Shape.Length, sp.Shape.Length + 4.0,
+                        rel_tol=1e-6)
+    edge, = ex.Shape.Edges  # one curve, no joint
+    assert edge.Curve.NbPoles == curve.NbPoles
+    # what was there has not moved, at the same parameters
+    for t in (curve.FirstParameter, 1.0, curve.LastParameter):
+        assert (edge.valueAt(t) - curve.value(t)).Length < 1e-9
+    assert _on_the_continuation(curve, edge, curve.LastParameter) < 1e-7
 
-    assert math.isclose(ex.Shape.Length, orig + 4.0, rel_tol=1e-6)
 
-    # exact polynomial continuation: extension points must lie on the
-    # underlying B-spline evaluated beyond its knot range
-    bs = sp.Shape.Edges[0].Curve
-
-    def dist_to_continuation(p):
-        lo, hi = bs.LastParameter - 0.5, bs.LastParameter + 3.0
-        for _ in range(80):  # golden-section refine of closest point
-            m1 = lo + (hi - lo) * 0.382
-            m2 = lo + (hi - lo) * 0.618
-            if (p - bs.value(m1)).Length < (p - bs.value(m2)).Length:
-                hi = m2
-            else:
-                lo = m1
-        return (p - bs.value((lo + hi) / 2)).Length
-
-    ext_edge = max(ex.Shape.Edges, key=lambda e: e.CenterOfMass.x)
-    for f in (0.1, 0.5, 0.9):
-        p = ext_edge.valueAt(
-            ext_edge.FirstParameter
-            + f * (ext_edge.LastParameter - ext_edge.FirstParameter))
-        assert dist_to_continuation(p) < 1e-7, \
-            "extension deviates from natural continuation"
-
-    # tangent continuity across the junction
-    orig_edge = sp.Shape.Edges[0]
-    t_orig = orig_edge.tangentAt(orig_edge.LastParameter)
-    j = App.Vector(15, 4, 0)
-    t_ext = ext_edge.tangentAt(
-        ext_edge.FirstParameter
-        if (ext_edge.valueAt(ext_edge.FirstParameter) - j).Length < 1e-6
-        else ext_edge.LastParameter)
-    assert t_orig.cross(t_ext).Length < 1e-6
-
-    # and it is genuinely curved (not a tangent-line ribbon)
-    a = ext_edge.Vertexes[0].Point
-    b = ext_edge.Vertexes[-1].Point
-    mid = ext_edge.valueAt(
-        (ext_edge.FirstParameter + ext_edge.LastParameter) / 2)
-    chord_dev = (mid - (a + b) * 0.5).Length
-    assert chord_dev > 1e-3
+def test_extend_in_older_files_stays_in_two_pieces(doc):
+    """Algorithm 1, for features saved before 0.35."""
+    from freecad.GenSurf.features import make_extend
+    sp = _spline_obj(doc)
+    curve = sp.Shape.Edges[0].Curve
+    ex = make_extend(doc)
+    ex.GenSurfAlgo = 1
+    ex.Boundary = (sp, [_pick_vertex_sub(sp, (15, 4, 0))])
+    ex.Length = "4 mm"
+    assert_recomputes(doc)
+    assert len(ex.Shape.Edges) == 2
+    added = max(ex.Shape.Edges, key=lambda e: e.CenterOfMass.x)
+    assert _on_the_continuation(curve, added, added.FirstParameter) < 1e-7
+    assert ex.Proxy.upgrade_algorithm(ex)
+    assert_recomputes(doc)
+    assert len(ex.Shape.Edges) == 1
 
 
 def test_extend_plane_face(doc):

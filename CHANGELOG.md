@@ -17,11 +17,35 @@ current names of the operators.
   surface reaches the line between the ends of the rails without an extra
   face there; the panel twists a little for it, and the panel window says
   by how much.
+- Extend does much more:
+  - *Result*: Combined (the element with its extension) or Separate (the
+    extension alone).
+  - *Limit*: a length, or up to a surface, plane or curve. The new edge lies
+    exactly on that element.
+  - Several picks at once: both ends of a curve, or several edges of a
+    surface, with the corners between them filled. *Propagation* follows
+    the smooth border from one pick, across joined faces; the other faces
+    stay in the result.
+  - Trimmed edges, the edges of holes, and the rims of tubes cut at an angle.
+  - Natural gives one curve or one surface without a joint, instead of two
+    pieces. Tangent and Curvature do too where the element is straight or
+    round there anyway.
+  - Even Length: the same length all along the edge.
+  - It says when an exact continuation starts to curl up, closes, or
+    cannot go that far.
+  - A negative length shortens in every mode, and past more than one edge of
+    a curve.
+  Extend features in existing files stay as they are until you right-click
+  them and choose "Upgrade to current algorithm".
 - The names and hints of the tools, toolbars and menus can be translated.
 - `SECURITY.md`, and checks that run on GitHub for every change: the
   code, `package.xml` and the whole test suite on FreeCAD 26.3.
 
 ### Fixed
+- Extend: a circle stored as a spline, as in many imported files, left its
+  circle: 5 mm off after 30 mm, for a radius of 50 mm. It now stays on it.
+- The smoothness of a Fill next to an offset surface was judged by the
+  surface it is offset from.
 - Tools read what you pick where you see it. A curve or face inside a
   container (Part, Body) that had been moved was read at the place it had
   before the move, and so was one picked through a link to a container. A

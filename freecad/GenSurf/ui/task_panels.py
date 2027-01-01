@@ -20,7 +20,8 @@ import FreeCADGui as Gui
 from PySide import QtCore, QtGui, QtWidgets
 
 from freecad.GenSurf.ui.numbers import count_field, property_field, show
-from freecad.GenSurf.ui.picking import from_observer, kind_of, label_of, watch
+from freecad.GenSurf.ui.picking import (
+    from_observer, kind_of, label_of, on_one_object, watch)
 from freecad.GenSurf.ui.qt_compat import is_apply, standard_buttons  # noqa: F401
 
 _LENGTH_TYPES = ("App::PropertyDistance", "App::PropertyLength")
@@ -117,7 +118,7 @@ def _buttons(obj, name, chosen):
     return holder
 
 
-def make_param_widget(obj, ptype, name, error_cb):
+def make_param_widget(obj, ptype, name, error_cb, changed=None):
     """One live-editing widget for a feature property, or None."""
 
     def commit(setter):
@@ -127,6 +128,8 @@ def make_param_widget(obj, ptype, name, error_cb):
                 obj.Document.recompute()
             except Exception as err:
                 error_cb(error_text(err))
+            if changed is not None:
+                changed(name)
         return _apply
 
     def number(path, value, setter, **limits):
@@ -199,9 +202,18 @@ def make_param_widget(obj, ptype, name, error_cb):
     return None  # unsupported types stay in the Property View only
 
 
-def build_params_box(obj, skip_names, error_cb):
+def unused(obj):
+    """Names of the inputs and options that have no effect at the moment:
+    a feature may say so with an ``unused`` hook, and the panel then hides
+    them."""
+    hook = getattr(obj.Proxy, "unused", None)
+    return hook(obj) if hook is not None else set()
+
+
+def build_params_box(obj, skip_names, error_cb, changed=None):
     """Parameter group box for every non-link property of a feature.
-    Shared by the declarative panel and custom (table) panels."""
+    Shared by the declarative panel and custom (table) panels.
+    changed(name) is called after an option was changed here."""
     rows, lengths = [], {}
     toggles = {option[0]: row for row in getattr(obj.Proxy, "TOGGLES", ())
                for option in row[2]}
@@ -219,7 +231,7 @@ def build_params_box(obj, skip_names, error_cb):
                 labels[name] = label
                 rows.append((name, doc, _toggles(obj, options, error_cb)))
             continue
-        w = make_param_widget(obj, ptype, name, error_cb)
+        w = make_param_widget(obj, ptype, name, error_cb, changed)
         if w is not None:
             rows.append((name, doc, w))
             if ptype in _LENGTH_TYPES:
@@ -241,6 +253,13 @@ def build_params_box(obj, skip_names, error_cb):
     for name, doc, w in rows:
         w.setToolTip(doc)
         form.addRow(labels.get(name) or _camel_label(name), w)
+
+    def hide_unused():
+        names = unused(obj)
+        for name, _doc, w in rows:
+            form.setRowVisible(w, name not in names)
+    box.hide_unused = hide_unused
+    hide_unused()
     return box
 
 
@@ -307,6 +326,7 @@ class FeatureTaskPanel(Panel):
         self.slots = list(_norm_slots(obj.Proxy))
         self.armed = None
         self._widgets = {}
+        self._boxes = {}
 
         self.form = QtWidgets.QWidget()
         self.form.setWindowTitle(obj.Label or obj.Name)
@@ -329,20 +349,38 @@ class FeatureTaskPanel(Panel):
                 row.addWidget(reset)
             layout.addWidget(box)
             self._widgets[prop] = (field, btn)
+            self._boxes[prop] = box
 
         self.hint = QtWidgets.QLabel("")
         self.hint.setWordWrap(True)
 
         slot_props = {s[0] for s in self.slots}
-        params = build_params_box(self.obj, slot_props,
-                                  lambda m: self.hint.setText(m))
-        if params is not None:
-            layout.addWidget(params)
+        self._params = build_params_box(
+            self.obj, slot_props, lambda m: self.hint.setText(m),
+            self._changed)
+        if self._params is not None:
+            layout.addWidget(self._params)
 
         layout.addWidget(self.hint)
         layout.addStretch()
 
+        self._hide_unused()
         self._arm_first_empty()
+
+    def _hide_unused(self):
+        names = unused(self.obj)
+        for prop, box in self._boxes.items():
+            box.setVisible(prop not in names)
+        if self._params is not None:
+            self._params.hide_unused()
+
+    def _changed(self, _name):
+        """An option was changed: other inputs may matter now."""
+        before = {p for p, box in self._boxes.items() if not box.isHidden()}
+        self._hide_unused()
+        after = {p for p, box in self._boxes.items() if not box.isHidden()}
+        if before != after:
+            self._arm_first_empty()
 
     # -- slot management --------------------------------------------------
 
@@ -354,13 +392,15 @@ class FeatureTaskPanel(Panel):
         if not link:
             return ""
         if self._is_multi(prop):
-            n = sum(max(len(subs), 1) for _o, subs in link)
+            links = link if isinstance(link, list) else [link]
+            n = sum(max(len(subs), 1) for _o, subs in links)
             return f"{n} picked"
         linked, subs = link
         return label_of(linked, subs[0] if subs else "")
 
     def _reset_multi(self, prop):
-        setattr(self.obj, prop, [])
+        Gui.Selection.clearSelection()  # so that the same can be picked again
+        setattr(self.obj, prop, None if on_one_object(self.obj, prop) else [])
         field, _btn = self._widgets[prop]
         field.setText("")
         self.obj.Document.recompute()
@@ -377,8 +417,10 @@ class FeatureTaskPanel(Panel):
             f"Click in the 3D view or the model tree: {label}{extra}")
 
     def _arm_first_empty(self):
+        hidden = unused(self.obj)
         for prop, _label, _expect, optional, _m in self.slots:
-            if not optional and not getattr(self.obj, prop, None):
+            if prop not in hidden and not optional and \
+                    not getattr(self.obj, prop, None):
                 self._arm(prop)
                 return
         self.armed = None
@@ -396,8 +438,9 @@ class FeatureTaskPanel(Panel):
             start = names.index(prop) + 1
         except ValueError:
             start = 0
+        hidden = unused(self.obj)
         for p in names[start:]:
-            if not getattr(self.obj, p, None):
+            if p not in hidden and not getattr(self.obj, p, None):
                 self._arm(p)
                 return
         self._arm_first_empty()  # nothing later: fall back to required
@@ -419,7 +462,14 @@ class FeatureTaskPanel(Panel):
                     f"That is a {kind} — expected: {' or '.join(expect)}")
                 return
         try:
-            if self._is_multi(self.armed):
+            if self._is_multi(self.armed) and \
+                    on_one_object(self.obj, self.armed):
+                before = getattr(self.obj, self.armed)
+                subs = list(before[1]) if before and before[0] is picked \
+                    else []  # a pick on another object starts again
+                setattr(self.obj, self.armed,
+                        (picked, subs + [sub] if sub not in subs else subs))
+            elif self._is_multi(self.armed):
                 current = [(o, list(ss))
                            for o, ss in (getattr(self.obj, self.armed)
                                          or [])]
@@ -434,6 +484,7 @@ class FeatureTaskPanel(Panel):
         field, _btn = self._widgets[self.armed]
         field.setText(self._describe(self.armed))
         self.obj.Document.recompute()  # live preview
+        self._hide_unused()
         if not self._is_multi(self.armed):
             self._arm_next_after(self.armed)  # multi slots stay armed
 

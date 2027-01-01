@@ -141,6 +141,8 @@ LEGACY_DEFAULTS = {
     # blends saved before then were built with free ones.
     "GenSurf::BlendSurface": {"AlignStart1": False, "AlignEnd1": False,
                               "AlignStart2": False, "AlignEnd2": False},
+    # 0.35 began to follow smooth borders; older ones extend what was picked
+    "GenSurf::Extend": {"Propagation": "None"},
 }
 
 

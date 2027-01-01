@@ -33,6 +33,12 @@ def from_observer(doc_name, obj_name, sub):
     return (None, "") if root is None else resolve(root, sub)
 
 
+def on_one_object(obj, prop):
+    """Is a property for picks on a single object? A slot for several
+    picks can be one: the edges of one surface, for example."""
+    return obj.getTypeIdOfProperty(prop) == "App::PropertyLinkSub"
+
+
 def selected():
     """The current selection: [(object, sub-element name)]."""
     out = []

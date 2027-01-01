@@ -303,6 +303,52 @@ def picks_keep_their_place():
     return "before and in the panel, moved container, link"
 
 
+def extend_several_edges():
+    """Extend: edges picked before and in the panel, and what it hides."""
+    from freecad.GenSurf.ui import commands
+    doc = App.ActiveDocument
+    plate = doc.addObject("Part::Feature", "SmokePlate")
+    plate.Shape = Part.makePlane(20, 20)
+    wall = doc.addObject("Part::Feature", "SmokeWall")
+    wall.Shape = Part.makePlane(5, 5, App.Vector(30, 0, 0),
+                                App.Vector(1, 0, 0))
+    doc.recompute()
+    Gui.Selection.clearSelection()
+    for name in ("Edge1", "Edge2"):
+        Gui.Selection.addSelection(doc.Name, plate.Name, name)
+    commands._COMMANDS["GenSurf_Extend"].Activated()
+    panel = _active_panel()
+    ex = panel.obj
+    try:
+        doc.recompute()
+        areas = [round(ex.Shape.Area, 3)]
+        if ex.Boundary[1] != ["Edge1", "Edge2"]:
+            raise RuntimeError(f"picked before: {ex.Boundary[1]}")
+        panel._arm("Boundary")
+        for name in ("Edge3", "Edge4"):
+            Gui.Selection.addSelection(doc.Name, plate.Name, name)
+        areas.append(round(ex.Shape.Area, 3))
+        if areas != [900.0, 1600.0]:
+            raise RuntimeError(f"areas {areas}")
+        panel._reset_multi("Boundary")
+        edge = next(f"Edge{i}" for i, e in enumerate(plate.Shape.Edges, 1)
+                    if e.CenterOfMass.x > 19)
+        Gui.Selection.addSelection(doc.Name, plate.Name, edge)
+        hidden = [panel._boxes["UpTo"].isHidden()]
+        next(b for b in panel.form.findChildren(QtWidgets.QPushButton)
+             if b.text() == "Up to").click()
+        hidden.append(panel._boxes["UpTo"].isHidden())
+        if hidden != [True, False] or panel.armed != "UpTo":
+            raise RuntimeError(f"hidden {hidden}, armed {panel.armed}")
+        Gui.Selection.addSelection(doc.Name, wall.Name, "Face1")
+        if abs(ex.Shape.BoundBox.XMax - 30.0) > 1e-6:
+            raise RuntimeError(f"stops at {ex.Shape.BoundBox.XMax}")
+    finally:
+        panel.reject()
+        Gui.Selection.clearSelection()
+    return "two edges, four edges, up to a plane"
+
+
 def nothing_left_half_done():
     """An error while a tool starts takes everything back."""
     from freecad.GenSurf.ui import commands, task_panels
@@ -735,6 +781,7 @@ def run():
         check("number fields", number_fields)
         check("sketches stay", sketches_stay)
         check("picks keep their place", picks_keep_their_place)
+        check("extend several edges", extend_several_edges)
         check("nothing left half done", nothing_left_half_done)
         check("developable surface", developable_panel)
         check("blend corners", blend_corners)

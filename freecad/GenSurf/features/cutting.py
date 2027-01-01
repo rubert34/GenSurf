@@ -208,7 +208,7 @@ def _on_face(face, edge):
     return point.x, point.y
 
 
-def _inward(face, edge):
+def inward(face, edge):
     """(face normal, unit direction into the face) at the middle of one
     of its edges, or None when it cannot be told."""
     first, last = edge.ParameterRange
@@ -256,25 +256,25 @@ def _side_of_faces(piece, cutter, image, cuts):
         for edge in face.Edges:
             if edge not in cuts or edge.Length < 1e-7:
                 continue
-            found = _inward(face, edge)
+            found = inward(face, edge)
             if found is None:
                 continue
-            normal, inward = found
+            normal, into = found
             first, last = edge.ParameterRange
             foot = edge.valueAt((first + last) / 2.0)
             if not blades:
                 line = min(cutter.Edges, key=lambda e: e.distToShape(
                     Part.Vertex(foot))[0])
-                lean = inward.dot(normal.cross(
+                lean = into.dot(normal.cross(
                     line.tangentAt(line.Curve.parameter(foot))))
             else:
                 # a solid also has lids there, which lie in this very face:
                 # the face that crosses it most steeply tells the side
-                lean = max((inward.dot(blade.normalAt(*_on_face(blade, edge)))
+                lean = max((into.dot(blade.normalAt(*_on_face(blade, edge)))
                             for blade, known in blades if edge in known),
                            key=abs, default=0.0)
                 if abs(lean) < _GRAZING:  # tangent: look a step further
-                    beside = foot + inward * (edge.Length * _STEP)
+                    beside = foot + into * (edge.Length * _STEP)
                     beside = face.Surface.value(
                         *face.Surface.parameter(beside))
                     base, direction = _closest_normal(cutter, beside)

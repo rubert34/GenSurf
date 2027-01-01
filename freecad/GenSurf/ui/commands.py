@@ -14,7 +14,7 @@ import FreeCADGui as Gui
 
 from freecad import GenSurf
 from freecad.GenSurf.containers import make_construction_set, is_set
-from freecad.GenSurf.ui.picking import kind_of, selected
+from freecad.GenSurf.ui.picking import kind_of, on_one_object, selected
 from freecad.GenSurf.ui.undo import undo_step
 
 # marks a text for translation and returns it as it is: FreeCAD looks up a
@@ -137,6 +137,9 @@ class _FeatureCommand:
             if multiple:
                 taken = [(p, [s] if s else [""])
                          for p, s in picks[i:] if matches(expect, p, s)]
+                if taken and on_one_object(obj, prop):
+                    taken = taken[0][0], [s for p, subs in taken
+                                          for s in subs if p is taken[0][0]]
                 if taken:
                     setattr(obj, prop, taken)
                 i = len(picks)
@@ -309,8 +312,8 @@ _FEATURES = (
     ("GenSurf_Extend", "GenSurf::Extend",
      QT_TRANSLATE_NOOP("GenSurf_Extend", "Extend"),
      QT_TRANSLATE_NOOP("GenSurf_Extend",
-                       "Naturally extrapolate a curve or surface past a "
-                       "picked extremity")),
+                       "Continue a curve past its ends, or a surface past "
+                       "its edges, by a length or up to an element")),
     ("GenSurf_Translate", "GenSurf::Translate",
      QT_TRANSLATE_NOOP("GenSurf_Translate", "Translate"),
      QT_TRANSLATE_NOOP("GenSurf_Translate",
