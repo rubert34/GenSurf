@@ -34,7 +34,7 @@ so.
 | **Twist** (of a ruling) | The angle between the tangent planes at its two ends. A panel flattens exactly when no ruling twists. |
 | **Fan** / **Stop** / **Spread** | What a developable surface does at an end where one rail runs on alone: cover the rest from one point (a piece of cone), stop at the last ruling, or run on to the line between the ends of the rails without an extra face, which twists the panel a little. |
 | **Flat shape** | A developable surface unrolled into a plane, with the lines along which it bends. |
-| **Spine** | A curve that sets the orientation of the moving profile planes, independent of the rails. The Spine operator builds one that crosses given planes at right angles. |
+| **Spine** | A curve that sets the orientation of the moving profile planes, independent of the rails. In a Loft, the planes across it decide which points of the rails belong together. The Spine operator builds one that crosses given planes at right angles. |
 | **Datum plane** | A construction plane; conceptually infinite, displayed as a patch whose size never affects other geometry. |
 | **Direction reference** | A picked straight edge (its direction) or planar face (its normal) that sets a direction. |
 | **Limit** | A point that cuts a derived curve (Boundary Curves). |
@@ -75,7 +75,7 @@ so.
 | **Extrude, Revolve, Sphere, Offset Surface** | Surfaces from a profile pushed along a direction, turned about an axis, a sphere, or a surface offset along its normals (**Make Solid** fills the space between the two). |
 | **Sweep** | A surface made by moving a profile along one or more rails. GenSurf has four sweeps, named by profile: *Curve* (any curve), *Ruled* (a straight line), *Arc* (a circle or arc) and *Conic* (an exact conic). Their modes are named by geometry, e.g. *2 rails*, *Rail + direction*, *Angle to surface*. |
 | **Conic parameter** | The fullness of a conic section: 0.5 is a parabola, below is an ellipse, above a hyperbola. |
-| **Loft** | A surface through ordered sections, optionally following rails, with optional continuity to supports at the end sections and along the rails. |
+| **Loft** | A surface through ordered sections, optionally following any number of rails, with optional continuity to supports at the end sections and along the rails at its borders. |
 | **Fill** | An n-sided patch bounded by a closed loop of curves, with per-edge continuity and optional passing points. |
 | **Blend** | A surface between two curves with chosen continuity to the supports on each side. |
 | **Cut, Trim** | Cut (Split until 0.34) cuts one element by one or more others and keeps the picked part, the rest, or all parts. Trim cuts two or more elements by each other and joins what is kept, so each has to be cut through. The picked part is remembered as its *side* of each cutter, not as a place, so it stays the same part when the model changes. |

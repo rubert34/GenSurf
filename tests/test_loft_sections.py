@@ -51,7 +51,7 @@ def _through(shape, *objs):
 
 def test_new_lofts_use_the_current_version(doc):
     loft = _loft(doc, _square(doc, 0), _square(doc, 10))
-    assert loft.GenSurfAlgo == type(loft.Proxy).ALGO_VERSION == 5
+    assert loft.GenSurfAlgo == type(loft.Proxy).ALGO_VERSION == 6
     assert loft.Matching == "By length"
 
 
@@ -195,7 +195,7 @@ def test_version_1_keeps_plain_loft_and_flags_seam_settings(doc):
                                            WARNING)
 
     loft.Proxy.upgrade_algorithm(loft)
-    assert loft.GenSurfAlgo == type(loft.Proxy).ALGO_VERSION == 5
+    assert loft.GenSurfAlgo == type(loft.Proxy).ALGO_VERSION == 6
     assert_recomputes(doc)
     assert _keys(loft) == ["sections-opposite"]
 

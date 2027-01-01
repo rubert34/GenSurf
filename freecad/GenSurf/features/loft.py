@@ -1,53 +1,39 @@
-"""Loft — a surface through ordered section curves, optionally
-following up to two rails.
+"""Loft — a surface through ordered section curves, optionally following
+rails, with optional supports on all sides.
 
-Without rails the surface is a direct BRepOffsetAPI_ThruSections loft
-(Part.makeLoft), optionally ruled. With rails the surface is skinned
-station by station:
+Without rails or supports the surface goes exactly through the sections
+(loft_sections), or is ruled between them. With any of those it is built by
+loft_engine: any number of rails, a support with Tangent or Curvature on
+each rail along the border and on the first and last section, and an
+optional spine that decides which points of the rails belong together.
 
-  * every consecutive pair of sections is bridged by intermediate
-    stations (Stations per span);
-  * each station starts as the pointwise blend of its two sections and
-    is then warped by the similarity transform (translate + rotate +
-    scale) that pins its anchor points onto the rails at the matching
-    rail fraction;
-  * the dense station family is lofted.
+Rails must touch every section, which may be picked in either direction
+along them. Matching chooses how the points of the sections correspond (see
+loft_sections.MATCHING).
 
-Rails must touch every section (within tolerance), which may be picked
-in either direction along them. Matching chooses
-how section points correspond (see loft_sections.MATCHING). The first and
-last sections, and each rail, may carry a support surface with G1/G2
-continuity.
+Lofts made by earlier versions keep their geometry until upgraded:
 
-Algorithm version 2 (new objects) prepares the sections first, in every
-build path (see loft_sections): each closed section gets a seam point
-(picked, or matched to the previous section) and every section a
-direction (matched, or reversed per row), with warnings when consecutive
-sections run in opposite directions or turn more than TwistLimit. Without
-rails or end supports the surface is skinned exactly through the
-prepared sections. Version 1 (objects made before) keeps the plain
-ThruSections loft, which places seams itself.
-
-Algorithm version 3 (new objects) honours Matching in every build path:
-by length, by parameter, or segment by segment at vertices, tangent
-breaks, or tangent & curvature breaks (loft_sections.match). Version 2
-keeps its own rule (edge to edge when the sections have as many edges,
-otherwise by length, in the exact skin) and only knows the first two.
-
-Algorithm version 4 (new objects) follows the rail curves themselves
-instead of points sampled along them (see loft_rails), adds stations
-where the surface would leave a rail, and skins the stations as one
-light B-spline surface (see skinning). Earlier versions use the rail
-curve only where sampling used to refuse the rail.
-
-Algorithm version 5 (new objects) then takes out the rows and columns of
-control points that the shape does not need (skinning.lighten).
+  1. sections as FreeCAD's own loft joins them; with rails, intermediate
+     stations, each moved (one rail) or moved, turned and scaled (two) onto
+     the rails;
+  2. each closed section gets a seam point (picked, or matched to the
+     previous section) and every section a direction, with warnings when
+     consecutive sections run in opposite directions or turn more than
+     TwistLimit;
+  3. Matching holds everywhere;
+  4. the rail curves themselves are followed, not points sampled along
+     them, with as many stations as that takes, in one light surface;
+  5. without the control points that the shape does not need;
+  6. one construction for rails and supports, as above. Until then
+     supports were met approximately, along rails often not at all, and
+     there could be no more than two rails, and no supports on the
+     sections together with rails.
 """
 
 import FreeCAD as App
 import Part
 
-from . import loft_rails, loft_sections, skinning
+from . import loft_engine, loft_rails, loft_sections, skinning
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    resolve_linksublist, make_feature, curve_wires,
                    KERNEL_ERRORS)
@@ -64,15 +50,16 @@ _RAIL_WARN = 1e-2  # a larger gap left at _MAX_STATIONS is reported
 
 class Loft(GSFeature):
     TYPE_ID = "GenSurf::Loft"
-    ALGO_VERSION = 5  # 2: seam points, directions, exact skin;
+    ALGO_VERSION = 6  # 2: seam points, directions, exact skin;
     #                   3: Matching; 4: rails followed on the curve itself;
-    #                   5: no more control points than needed
+    #                   5: no more control points than needed;
+    #                   6: one construction for rails and supports
     CUSTOM_PANEL = "loft"
     REQUIRED_LINKS = ("Sections",)
     INPUT_SLOTS = (
         ("Sections", "Section curves (2 or more, in order)",
          ("Edge", "Wire"), False, True),
-        ("Rails", "Rail curves (up to two, optional)",
+        ("Rails", "Rail curves (optional)",
          ("Edge", "Wire"), True, True),
     )
     ENUMS = {
@@ -82,7 +69,11 @@ class Loft(GSFeature):
         ("App::PropertyLinkSubList", "Sections", "Loft",
          "Ordered section curves", None),
         ("App::PropertyLinkSubList", "Rails", "Loft",
-         "Rail curves the surface must follow (0-2)", None),
+         "Rail curves the surface must follow", None),
+        ("App::PropertyLinkSub", "Spine", "Loft",
+         "Curve along the loft: the planes across it decide which points "
+         "of the rails belong together (default: from section to "
+         "section)", None),
         ("App::PropertyLinkSubList", "RailSupports", "Loft",
          "Support surfaces for rails (see RailSupportRows)", None),
         ("App::PropertyIntegerList", "RailSupportRows", "Loft",
@@ -548,14 +539,25 @@ class Loft(GSFeature):
 
     # -- build -------------------------------------------------------------
 
+    measured = ""   # how close the last surface came, for the panel
+
     def build(self, obj):
+        self.measured = ""
         sections = resolve_linksublist(obj.Sections)
         if len(sections) < 2:
             raise GSFeatureError("pick at least two section curves")
         wires = self._as_wires(sections, "sections")
 
         rails_raw = resolve_linksublist(obj.Rails) if obj.Rails else []
-        if len(rails_raw) > 2:
+        current = self.algo_version(obj) >= 6
+        if not current and any(obj.RailContinuities or []):
+            self.report(obj, GenSurfError(
+                "loft-upgrade-for-supports",
+                "supports along rails need the current Loft algorithm; the "
+                "surface may miss its rails and sections. Right-click the "
+                "Loft and choose Upgrade to current algorithm",
+                ["RailSupports"], severity=WARNING))
+        if len(rails_raw) > 2 and not current:
             raise GSFeatureError(
                 "up to two rails are supported for now")
         rail_wires = self._as_wires(rails_raw, "rails") \
@@ -577,7 +579,7 @@ class Loft(GSFeature):
             obj.SectionSupports, obj.SectionSupportRows, sec_conts,
             n_rows - 1, "section") if n_rows > 1 else (None, 0)
         constrained = (c_first > 0) or (c_last > 0)
-        if constrained and rail_wires:
+        if constrained and rail_wires and not current:
             raise GSFeatureError(
                 "support continuity combined with rails is not "
                 "supported yet — use one or the other")
@@ -673,6 +675,12 @@ class Loft(GSFeature):
         n = min(max(int(obj.Samples), 8), _MAX_SAMPLES)
         if self.algo_version(obj) >= 3:
             matched = loft_sections.match(sections, obj.Matching)
+            if self.algo_version(obj) >= 6 and (constrained or rail_wires):
+                return self._build_on_rails(
+                    obj, matched, rail_wires, {
+                        end: support for end, support in (
+                            (0, (sup_first, c_first)),
+                            (1, (sup_last, c_last))) if support[1]})
             try:
                 if not constrained and not rail_wires:
                     return loft_sections.skin_matched(matched, obj.Ruled)
@@ -705,6 +713,35 @@ class Loft(GSFeature):
             sampled = [s.samples(n, by_parameter) for s in sections]
             return self._guided_loft(
                 obj, sampled, [s.wire() for s in sections], rail_wires)
+        except KERNEL_ERRORS as err:
+            raise GSFeatureError(f"loft failed: {err}")
+
+
+    def _build_on_rails(self, obj, matched, rail_wires, end_supports):
+        """Algorithm version 6: see loft_engine."""
+        section_wires = [s.wire() for s in matched.sections]
+        rails = []
+        for k, wire in enumerate(rail_wires):
+            rail = loft_rails.CurveRail(wire)
+            points = [p for _f, p in rail.hits(section_wires, k + 1)]
+            rails.append((loft_sections.split_at_breaks(
+                rail.path, loft_sections.AT_TANGENT)[0], points))
+        supports = {k: self._rail_support_of(obj, k)
+                    for k in range(len(rails))}
+        spine = None
+        if obj.Spine:
+            wire, = self._as_wires(resolve_linksublist([obj.Spine]), "spine")
+            spine = loft_sections.Section.from_wire(wire)
+        try:
+            loft = loft_engine.Loft(
+                matched, rails,
+                {k: s for k, s in supports.items() if s[1]}, end_supports,
+                spine, obj.Ruled, min(max(int(obj.Samples), 8), 100),
+                min(max(int(obj.Stations), 1), _MAX_STATIONS))
+            for issue in loft.issues:
+                self.report(obj, issue)
+            self.measured = loft.measured()
+            return loft.shape()
         except KERNEL_ERRORS as err:
             raise GSFeatureError(f"loft failed: {err}")
 

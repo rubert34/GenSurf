@@ -1406,7 +1406,7 @@ def test_loft_rail_must_touch(doc):
         ms.Proxy.execute(ms)
 
 
-def test_loft_three_rails_rejected(doc):
+def test_loft_three_rails_were_refused(doc):
     from freecad.GenSurf.features import make_loft
     s0 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="S0")
     s1 = _line_edge(doc, (0, 0, 10), (10, 0, 10), name="S1")
@@ -1415,6 +1415,8 @@ def test_loft_three_rails_rejected(doc):
     ms = make_loft(doc)
     ms.Sections = [(s0, ""), (s1, "")]
     ms.Rails = [(g, "") for g in gs]
+    assert_recomputes(doc)
+    ms.GenSurfAlgo = 5
     with pytest.raises(GSFeatureError):
         ms.Proxy.execute(ms)
 
@@ -1752,7 +1754,7 @@ def test_loft_continuity_needs_support(doc):
         ms.Proxy.execute(ms)
 
 
-def test_loft_supports_with_rails_rejected(doc):
+def test_loft_supports_with_rails_were_refused(doc):
     from freecad.GenSurf.features import make_loft
     sup, s0, s1, _s2 = _loft_support_setup(doc)
     g = _line_edge(doc, (0, 0, 0), (0, 0, 5), name="MG")
@@ -1762,6 +1764,8 @@ def test_loft_supports_with_rails_rejected(doc):
     ms.SectionSupports = [(sup, ["Face1"])]
     ms.SectionSupportRows = [0]
     ms.SectionContinuities = [1, 0]
+    assert_recomputes(doc)
+    ms.GenSurfAlgo = 5
     with pytest.raises(GSFeatureError):
         ms.Proxy.execute(ms)
 

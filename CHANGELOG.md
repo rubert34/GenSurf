@@ -47,11 +47,30 @@ current names of the operators.
     to the border as the cutter itself would, so a small plane or cylinder
     cuts like a large one; where that leads nowhere, it goes straight ahead.
   - A cutter that does nothing is named and left out.
+- Loft is rebuilt around its rails and supports:
+  - Any number of rails, also between the borders.
+  - Position, Tangent or Curvature on each rail along the border and on the
+    first and last section, in any combination, each with its own support.
+    Supports along rails and on the sections can be used together.
+  - *Spine*, optional: planes across it decide which points of the rails
+    belong together. Without one, GenSurf goes from section to section.
+  - A corner in a rail gives an edge in the surface, where it was rounded.
+  - The panel says how close the finished surface is: to the sections and
+    rails, to tangent, and to the curvature of the supports.
+  - Where not everything can hold, for instance a section that meets a
+    support at an angle, the sections and rails are kept and the panel says
+    which two are in conflict. It also says so when a surface doubles back
+    on itself.
+  Lofts in existing files stay as they are until you right-click them and
+  choose "Upgrade to current algorithm".
 - The names and hints of the tools, toolbars and menus can be translated.
 - `SECURITY.md`, and checks that run on GitHub for every change: the
   code, `package.xml` and the whole test suite on FreeCAD 26.3.
 
 ### Fixed
+- Loft with a support along a rail could leave its rails and sections by many
+  millimetres, and fold, without a warning. A Loft in an existing file that
+  has one now carries a warning until you upgrade it.
 - Extend: a circle stored as a spline, as in many imported files, left its
   circle: 5 mm off after 30 mm, for a radius of 50 mm. It now stays on it.
 - The smoothness of a Fill next to an offset surface was judged by the

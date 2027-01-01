@@ -41,8 +41,9 @@ groups that bring related operators together:
     rail 2 as middle, angle to a surface, draft from a direction), Sweep
     Arc (through 3 rails, 2 rails + radius, around a center rail) and
     Sweep Conic (exact rational conics tangent to 2 surfaces, or through
-    5 rails); Loft GS (sections and rails, with G1 / G2 supports at the end
-    sections and along the rails; seam point and direction per
+    5 rails); Loft GS (sections and any number of rails, with G0 / G1 / G2
+    set for each end section and border rail by itself, measured on the
+    finished surface; optional spine; seam point and direction per
     section, matched automatically, with a twist warning; sections
     matched by length, by parameter, or at vertices, tangent breaks or
     curvature breaks); Fill (G0 / G1 / G2 per edge, measured, with a

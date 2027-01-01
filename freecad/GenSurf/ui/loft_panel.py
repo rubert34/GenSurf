@@ -4,7 +4,11 @@ Two tables:
   * Sections: Section | Support | Continuity | Seam | Direction (support
     and continuity act on the first and last rows only: tangency applies
     to the end sections);
-  * Rails:    Rail | Support | Continuity (every row).
+  * Rails:    Rail | Support | Continuity (every row; a support works on
+    a rail along the border).
+
+Below the rails, an optional spine: a curve along the loft. The planes
+across it decide which points of the rails belong together.
 
 Workflow: press "Add" under a table, then click curves in the 3D view —
 each pick appends a row. Select a row and press "Set support", then pick
@@ -34,6 +38,7 @@ _PROMPTS = {
                    "click the next section curve to skip.",
     "sup_rail": "Pick the support FACE for this rail — or "
                  "click the next rail curve to skip.",
+    "spine": "Pick a curve that runs along the loft.",
     "seam": "Pick the seam point of the selected closed section: "
             "one of its vertices, or a point.",
 }
@@ -43,7 +48,7 @@ class LoftTaskPanel(Panel):
     def __init__(self, obj, created=False):
         self.obj = obj
         self.created = created
-        # "section" | "rail" | "sup_section" | "sup_rail" | "seam"
+        # "section" | "rail" | "sup_section" | "sup_rail" | "seam" | "spine"
         self.mode = None
 
         self.form = QtWidgets.QWidget()
@@ -55,6 +60,7 @@ class LoftTaskPanel(Panel):
             extra=("Seam", "Direction"), more=self._seam_buttons)
         self.gui_table = self._make_table("Rails", layout,
                                           self._gui_buttons)
+        self.spine_name = self._make_spine(layout)
 
         self.hint = QtWidgets.QLabel("")
         self.hint.setWordWrap(True)
@@ -89,6 +95,9 @@ class LoftTaskPanel(Panel):
             0, QtWidgets.QHeaderView.Stretch)
         table.horizontalHeader().setSectionResizeMode(
             1, QtWidgets.QHeaderView.Stretch)
+        for column in range(2, table.columnCount()):
+            table.horizontalHeader().setSectionResizeMode(
+                column, QtWidgets.QHeaderView.ResizeToContents)
         table.setSelectionBehavior(QtWidgets.QTableWidget.SelectRows)
         table.setSelectionMode(QtWidgets.QTableWidget.SingleSelection)
         table.setEditTriggers(QtWidgets.QTableWidget.NoEditTriggers)
@@ -106,6 +115,27 @@ class LoftTaskPanel(Panel):
             v.addLayout(row)
         layout.addWidget(box)
         return table
+
+    def _make_spine(self, layout):
+        box = QtWidgets.QGroupBox("Spine (optional)")
+        row = QtWidgets.QHBoxLayout(box)
+        name = QtWidgets.QLineEdit()
+        name.setReadOnly(True)
+        name.setPlaceholderText("automatic, from section to section")
+        row.addWidget(name, 1)
+        for label, call in (("Select", lambda: self._set_mode("spine")),
+                            ("Reset", self._reset_spine)):
+            button = QtWidgets.QPushButton(label)
+            button.clicked.connect(call)
+            row.addWidget(button)
+        layout.addWidget(box)
+        return name
+
+    def _reset_spine(self):
+        self.obj.Spine = None
+        self.mode = None
+        self._recompute()
+        self.refresh()
 
     def _sec_buttons(self):
         return (("Add", lambda: self._set_mode("section")),
@@ -128,7 +158,8 @@ class LoftTaskPanel(Panel):
 
     def _show_hint(self):
         """The current prompt, then the feature's warnings."""
-        parts = (_PROMPTS.get(self.mode, ""), issues_text(self.obj))
+        parts = (_PROMPTS.get(self.mode, ""), issues_text(self.obj),
+                 self.obj.Proxy.measured)
         self.hint.setText("\n".join(p for p in parts if p))
 
     # -- model access ------------------------------------------------------
@@ -166,7 +197,7 @@ class LoftTaskPanel(Panel):
             combo.currentIndexChanged.connect(
                 lambda v, row=r: self._set_row_cont(
                     "SectionContinuities", self.sec_table, row, v))
-            self.sec_table.setCellWidget(r, 2, combo)
+            self._place(self.sec_table, r, combo)
             seam = ""
             if r in seam_map:
                 s_linked, s_sub = seam_map[r]
@@ -177,6 +208,9 @@ class LoftTaskPanel(Panel):
             reverse = r < len(directions) and directions[r]
             self.sec_table.setItem(r, 4, QtWidgets.QTableWidgetItem(
                 "reversed" if reverse else ""))
+
+        spine = self._entries([obj.Spine] if obj.Spine else [])
+        self.spine_name.setText(label_of(*spine[0]) if spine else "")
 
         gds = self._entries(obj.Rails)
         conts = list(obj.RailContinuities or [])
@@ -195,7 +229,14 @@ class LoftTaskPanel(Panel):
             combo.setCurrentIndex(conts[r] if r < len(conts) else 0)
             combo.currentIndexChanged.connect(
                 lambda v, row=r: self._set_rail_cont(row, v))
-            self.gui_table.setCellWidget(r, 2, combo)
+            self._place(self.gui_table, r, combo)
+
+    @staticmethod
+    def _place(table, row, combo):
+        before = table.cellWidget(row, 2)
+        if before is not None:   # it stays on screen until it is deleted
+            before.hide()
+        table.setCellWidget(row, 2, combo)
 
     def _support_map(self, entries_prop, rows_prop):
         rows = list(getattr(self.obj, rows_prop) or [])
@@ -375,6 +416,15 @@ class LoftTaskPanel(Panel):
             self._recompute()
             self.refresh()
             self.sec_table.selectRow(r)
+            return
+        if self.mode == "spine":
+            if not self._is_curveish(picked, sub):
+                self.hint.setText("pick a CURVE (edge, wire or sketch)")
+                return
+            self.obj.Spine = (picked, [sub] if sub else [""])
+            self.mode = None
+            self._recompute()
+            self.refresh()
             return
         if self.mode in ("section", "rail"):
             prop = "Sections" if self.mode == "section" else "Rails"
