@@ -26,6 +26,19 @@ current names of the operators.
   choose "Upgrade to current algorithm".
 - Reposition (GenSurf Transform): moves elements from one coordinate system
   to another, or from one datum plane to another.
+- Edge Fillet and Surface Fillet have a second kind of fillet: *Continuity*,
+  Curvature. Its sides continue the curvature of the faces, so that a
+  reflection runs over them without a kink, and its middle is still a true
+  arc.
+  - *Lead In*: how much further out the fillet starts than a round one with
+    the radius of its arc. More of it gives softer sides and a shorter arc.
+  - *Radius Of*: the radius is that of the arc in the middle, or that of the
+    round fillet it replaces, which touches the faces along the same lines.
+  - Corners where three such edges meet get one patch that continues the
+    curvature of all three fillets and of the three faces.
+  - The panel says which radius came out, how much of the turn the arc takes
+    and how close the sides are. Where the faces meet at such a sharp angle
+    that no arc would be left, the radius grows, and it says so.
 - Blend: each of its four corners can be aligned by itself. *Align sides 1*
   and *Align sides 2* have a Start and an End button: where one is on, the
   side edge continues the border of the support there. While the panel is
@@ -99,6 +112,7 @@ current names of the operators.
   code, `package.xml` and the whole test suite on FreeCAD 26.3.
 
 ### Fixed
+- Zebra: ragged stripes along the edges of patches that end in a point.
 - Blend bulged near its ends where a side edge was aligned and the supports'
   borders are not square to the curve, and with Position too. What the
   corners ask for is now shared out evenly along the curve. Curvature is

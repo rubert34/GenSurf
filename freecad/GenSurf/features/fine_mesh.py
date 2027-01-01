@@ -9,6 +9,7 @@ in each corner is the surface's own.
 
 import math
 
+import FreeCAD as App
 import MeshPart
 import numpy as np
 
@@ -74,13 +75,26 @@ def _grid(face, coarser):
     if len(face.Wires) != 1:
         return None
     u0, u1, v0, v1 = limits = face.ParameterRange
-    if abs(surface.toShape(*limits).Area - face.Area) > 1e-6 * face.Area:
+    if abs(surface.toShape(*limits).Area - face.Area) > 1e-4 * face.Area:
         return None
     least, most = (max(int(n / math.sqrt(coarser)), 8) for n in _LINES)
 
+    middle = (u0 + u1) / 2, (v0 + v1) / 2
+
+    def normal(u, v):
+        """A little further in where a side is but a point."""
+        for share in (0.0, 1e-3, 1e-2):
+            try:
+                found = tuple(surface.normal(u + (middle[0] - u) * share,
+                                             v + (middle[1] - v) * share))
+            except KERNEL_ERRORS:
+                continue
+            if np.isfinite(found).all() and any(found):
+                return found
+        return (np.nan,) * 3
+
     def look(us, vs):
-        normals = np.array([[tuple(surface.normal(u, v)) for v in vs]
-                            for u in us])
+        normals = np.array([[normal(u, v) for v in vs] for u in us])
         return normals if np.isfinite(normals).all() else None
     rough = look(np.linspace(u0, u1, least), np.linspace(v0, v1, least))
     if rough is None:
@@ -124,8 +138,14 @@ def _normals(face, points, triangles, size):
         place = known.get(_cell(point, grid))
         if place is None:
             place = _near(known, point, grid)
-        if place is None:
-            continue
+        if place is None:   # on an edge that is not quite on the surface
+            try:
+                place = surface.parameter(App.Vector(*point))
+            except KERNEL_ERRORS:
+                continue
+            if surface.value(*place).distanceToPoint(
+                    App.Vector(*point)) > 1e-4 * size:
+                continue
         try:
             normal = np.array(face.normalAt(*place))
         except KERNEL_ERRORS:   # the tip of a cone

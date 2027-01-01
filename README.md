@@ -57,8 +57,9 @@ groups that bring related operators together:
     are joined); both carry on a cut that stops short, and the part to keep
     is clicked in the 3D view. Join GS (connectivity, manifold and tangency
     checks), Make Solid (caps planar openings).
-  - *Edges & fillets:* Surface Fillet (also across joined faces), Edge
-    Fillet, Chamfer GS.
+  - *Edges & fillets:* Surface Fillet (also across joined faces) and Edge
+    Fillet, each round or curvature-continuous with a true arc in the
+    middle, also where three edges meet; Chamfer GS.
   - Extend: curves past their ends and surfaces past their edges, by a
     length or up to another element; or shortens them there. Natural continues the underlying
     mathematics exactly; Tangent goes straight on, Curvature in an arc.

@@ -8,6 +8,9 @@ boundary are joined and filleted directly.
 A support may be one face or several joined ones: the fillet then runs
 across all of them (algorithm 2). Algorithm 1 used the first face only.
 
+Continuity Curvature gives sides without a jump in curvature, and still a
+true arc in the middle: the options of Edge Fillet.
+
 Not implemented: the three-surface fillet (no OCC entry point), chordal
 and conic sections, a radius law, and keeping the supports untrimmed —
 the supports are always trimmed.
@@ -18,6 +21,8 @@ import Part
 from .base import (KERNEL_ERRORS, WARNING, GSFeature, GSFeatureError,
                    GenSurfError, make_feature, resolve_linksub)
 from .cutting import Cut, Known, NotCutThrough
+from .edge_fillet import (SIDE_BUTTONS, SIDE_ENUMS, SIDE_OPTIONS,
+                          smooth_fillet, unused_side_options)
 from .registry import register
 from .split import kept_pieces, side_value
 
@@ -76,9 +81,18 @@ class SurfaceFillet(GSFeature):
          "Keep the other side of support 1", False),
         ("App::PropertyBool", "ReverseSide2", "Fillet",
          "Keep the other side of support 2", False),
-    )
+    ) + SIDE_OPTIONS
+    ENUMS = SIDE_ENUMS
+    SEGMENTED = SIDE_BUTTONS
+
+    #: what the last recompute measured, for the panel
+    finding = ""
+
+    def unused(self, obj):
+        return unused_side_options(obj)
 
     def build(self, obj):
+        self.finding = ""
         s1 = resolve_linksub(obj.Support1)
         s2 = resolve_linksub(obj.Support2)
         if not s1.Faces or not s2.Faces:
@@ -120,6 +134,8 @@ class SurfaceFillet(GSFeature):
         if not shared:
             raise GSFeatureError(
                 "no common edge between the trimmed supports")
+        if obj.Continuity == "Curvature":
+            return smooth_fillet(self, obj, shell, shared)
         try:
             result = shell.makeFillet(radius, shared)
         except KERNEL_ERRORS as err:
@@ -168,6 +184,8 @@ class SurfaceFillet(GSFeature):
                                    (f"Support{2 - index}",))
 
         shell = Part.Shell(sides[0] + sides[1])
+        if obj.Continuity == "Curvature":
+            return smooth_fillet(self, obj, shell, list(seam))
         try:
             result = shell.makeFillet(radius, list(seam))
         except KERNEL_ERRORS:

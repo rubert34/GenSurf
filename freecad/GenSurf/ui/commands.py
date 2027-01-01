@@ -356,11 +356,13 @@ _FEATURES = (
     ("GenSurf_SurfaceFillet", "GenSurf::SurfaceFillet",
      QT_TRANSLATE_NOOP("GenSurf_SurfaceFillet", "Surface Fillet"),
      QT_TRANSLATE_NOOP("GenSurf_SurfaceFillet",
-                       "Rolling-ball fillet between two support surfaces")),
+                       "Fillet between two surfaces: round, or with sides "
+                       "that continue their curvature")),
     ("GenSurf_EdgeFillet", "GenSurf::EdgeFillet",
      QT_TRANSLATE_NOOP("GenSurf_EdgeFillet", "Edge Fillet"),
      QT_TRANSLATE_NOOP("GenSurf_EdgeFillet",
-                       "Round edges of a surface at a constant radius")),
+                       "Round edges at a constant radius: a round fillet, or "
+                       "one whose sides continue the curvature")),
     ("GenSurf_Chamfer", "GenSurf::Chamfer",
      QT_TRANSLATE_NOOP("GenSurf_Chamfer", "Chamfer GS"),
      QT_TRANSLATE_NOOP("GenSurf_Chamfer", "Bevel edges of a surface")),

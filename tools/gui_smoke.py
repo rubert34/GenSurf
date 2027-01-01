@@ -581,6 +581,42 @@ def blend_corners():
     return "four buttons, four names, cancel"
 
 
+def smooth_fillet():
+    """Edge Fillet: Curvature shows two more options, and says what came
+    out."""
+    from freecad.GenSurf.features import make_edge_fillet
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
+    doc = App.newDocument("SmokeFillet")
+    try:
+        box = doc.addObject("Part::Feature", "Box")
+        box.Shape = Part.makeBox(40, 30, 20)
+        fillet = make_edge_fillet(doc)
+        fillet.Edges = [(box, ["Edge1", "Edge2"])]
+        fillet.Radius = 2
+        doc.recompute()
+        open_feature_dialog(fillet)
+        panel = _active_panel()
+        labels = {w.text(): w for w in panel.form.findChildren(
+            QtWidgets.QLabel)}
+        extra = [labels[n] for n in ("Lead In", "Radius Of")]
+        press = {b.text(): b for b in panel.form.findChildren(
+            QtWidgets.QPushButton)}
+        if any(w.isVisibleTo(panel.form) for w in extra):
+            raise RuntimeError("options of no use are shown")
+        press["Curvature"].click()
+        if not all(w.isVisibleTo(panel.form) for w in extra) or \
+                "Arc in the middle" not in panel.notes.text():
+            raise RuntimeError(f"Curvature: {panel.notes.text()!r}")
+        before = fillet.Shape.Volume
+        press["Round fillet it replaces"].click()
+        if fillet.Shape.Volume <= before or not fillet.Shape.isValid():
+            raise RuntimeError("the radius did not change its meaning")
+        panel.accept()
+        return fillet.Proxy.finding.splitlines()[0]
+    finally:
+        App.closeDocument(doc.Name)
+
+
 def position_without_support():
     """Blend and Loft: without a support there is only Position, and a
     support alone changes nothing; the options of a support come with
@@ -991,6 +1027,7 @@ def run():
         check("nothing left half done", nothing_left_half_done)
         check("developable surface", developable_panel)
         check("blend corners", blend_corners)
+        check("smooth fillet", smooth_fillet)
         check("position without a support", position_without_support)
         check("moving tools", moving_tools)
         App.setActiveDocument("Smoke")

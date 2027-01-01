@@ -186,11 +186,15 @@ def make_param_widget(obj, ptype, name, error_cb, changed=None):
         return number(name, float(getattr(obj, name)),
                       lambda v: setattr(obj, name, v), step=0.1)
 
-    if ptype == "App::PropertyInteger":
+    if ptype in ("App::PropertyInteger", "App::PropertyPercent"):
         def count(number):
             if number is not None:
                 setattr(obj, name, number)
         field = count_field(obj, name, commit(count))
+        if ptype == "App::PropertyPercent":
+            field.setRange(0, 100)
+            field.setSingleStep(5)
+            field.setSuffix(" %")
         field.setMaximumWidth(120)
         return field
 
