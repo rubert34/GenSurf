@@ -96,7 +96,8 @@ def test_toolbars_are_task_groups_and_place_each_command_once():
         for item in items:
             placed.extend(groups.get(item, [item]))
     expected = [name for name, *_r in features] + [
-        "GenSurf_ConstructionSet", "GenSurf_SetActive", "GenSurf_Zebra"]
+        "GenSurf_ConstructionSet", "GenSurf_SetActive", "GenSurf_Zebra",
+        "Sketcher_NewSketch"]   # FreeCAD's own
     assert sorted(placed) == sorted(expected)
     assert all(len(cmds) >= 2 for cmds in groups.values())
 

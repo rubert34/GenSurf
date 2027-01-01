@@ -8,6 +8,23 @@ current names of the operators.
 ## [Unreleased]
 
 ### Added
+- New Sketch, FreeCAD's own, is in the Curves toolbar. The sketch goes on the
+  plane or flat face that is selected, and into the active Construction Set.
+- Point does more:
+  - *On curve*: by a share, by a length along the curve, by a straight
+    distance or by a distance in a direction; from either end or from a
+    point; one or several, or as many as there is room for. A click on the
+    curve puts the point there.
+  - *On plane*: at two distances from a point, in axes that stay with the
+    document however the face was drawn; can be dropped onto a surface from
+    there. *On surface*: where it is clicked, or a length over the surface
+    from a point in a direction.
+  - *Coordinates* in the axes of a coordinate system or a plane; new axes
+    leave the point where it is.
+  - *Between* along a curve, and several points evenly between.
+  - New: *Centroid*, and *Parallel*, where a curve runs along a direction.
+    *Center* takes spheres, rings and splines that are circles.
+  - What is selected before the tool starts chooses the definition.
 - Translate, Rotate, Scale and Symmetry do more:
   - Several elements at once. A click on any face picks the whole element.
   - *Result*: the moved elements alone, or *Both*, with the originals.

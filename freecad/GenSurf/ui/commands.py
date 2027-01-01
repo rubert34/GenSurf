@@ -549,6 +549,7 @@ TOOLBARS = (
     (QT_TRANSLATE_NOOP("Workbench", "GenSurf Sets"), [
         "GenSurf_ConstructionSet", "GenSurf_SetActive"]),
     (QT_TRANSLATE_NOOP("Workbench", "GenSurf Curves"), [
+        "Sketcher_NewSketch",  # FreeCAD's own
         "GenSurf_Point", "GenSurf_Line", "GenSurf_Plane",
         "GenSurf_Group_CurveShapes", "GenSurf_Group_CurveFilletBridge",
         "GenSurf_Group_OffsetCurves", "GenSurf_Group_DeriveCurves"]),

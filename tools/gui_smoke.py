@@ -869,6 +869,110 @@ def changing_fillet():
     return "two clicks, a typed radius, a width, cancel"
 
 
+def new_sketch():
+    """FreeCAD's New Sketch, started from GenSurf on a GenSurf plane:
+    follows the plane, and GenSurf comes back after."""
+    from freecad.GenSurf.features import make_datum_plane
+    doc = App.newDocument("SmokeSketch")
+    timer = QtCore.QTimer()
+
+    def accept():   # FreeCAD asks how to attach it
+        for window in QtWidgets.QApplication.topLevelWidgets():
+            if isinstance(window, QtWidgets.QDialog) and window.isVisible():
+                window.accept()
+    timer.timeout.connect(accept)
+    try:
+        box = doc.addObject("Part::Box", "Box")
+        plane = make_datum_plane(doc)
+        plane.PlaneType, plane.Support = "Offset", (box, ["Face2"])
+        plane.Offset = 15
+        doc.recompute()
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(plane, "Face1")
+        timer.start(200)
+        Gui.runCommand("Sketcher_NewSketch", 0)
+        for _ in range(5):
+            _pump()
+        timer.stop()
+        sketch = next((o for o in doc.Objects
+                       if o.TypeId == "Sketcher::SketchObject"), None)
+        if sketch is None or sketch.AttachmentSupport[0][0] != plane:
+            raise RuntimeError("no sketch on the plane")
+        Gui.activeDocument().resetEdit()
+        for _ in range(5):
+            _pump()
+        before = sketch.Placement.Base.x
+        plane.Offset = 40
+        doc.recompute()
+        if abs(sketch.Placement.Base.x - before - 25) > 1e-6:
+            raise RuntimeError("the sketch does not follow the plane")
+        name = Gui.activeWorkbench().name()
+        if name != "GenerativeSurfacesWorkbench":
+            raise RuntimeError(f"left in {name}")
+    finally:
+        timer.stop()
+        App.closeDocument(doc.Name)
+    return "on a plane, follows it, back in GenSurf"
+
+
+def points_by_clicking():
+    """Point: shows what the definition needs; a click on the surface or
+    the curve says where."""
+    from freecad.GenSurf.ui import commands
+    doc = App.newDocument("SmokePoints")
+    try:
+        tube = doc.addObject("Part::Feature", "Tube")
+        tube.Shape = Part.makeCylinder(20, 40)
+        line = doc.addObject("Part::Feature", "Line")
+        line.Shape = Part.makeLine(App.Vector(0, 50, 0),
+                                   App.Vector(100, 50, 0))
+        doc.recompute()
+
+        def start(item, sub):
+            Gui.Selection.clearSelection()
+            Gui.Selection.addSelection(item, sub)
+            commands._COMMANDS["GenSurf_Point"].Activated()
+            _pump()
+            return _active_panel()
+
+        def shown(panel):
+            return {w.text() for w in panel.form.findChildren(
+                QtWidgets.QLabel) if w.isVisibleTo(panel.form)}
+
+        panel = start(tube, "Face1")
+        if panel.obj.PointType != "On surface" or "X" in shown(panel):
+            raise RuntimeError(f"{panel.obj.PointType}: {shown(panel)}")
+        panel._arm("Support")
+        Gui.Selection.addSelection(doc.Name, "Tube", "Face1", 0, 20, 11)
+        _pump()
+        at = panel.obj.Shape.Vertexes[0].Point
+        if at.distanceToPoint(App.Vector(0, 20, 11)) > 0.01:
+            raise RuntimeError(f"click on the surface: {at}")
+        panel.reject()
+        _pump()
+
+        panel = start(line, "Edge1")
+        names = {b.text(): b for b in panel.form.findChildren(
+            QtWidgets.QPushButton)}
+        names["Length"].click()
+        _pump()
+        if "Length" not in shown(panel) or "Ratio (0 to 1)" in shown(panel):
+            raise RuntimeError(f"Length: {shown(panel)}")
+        panel._arm("Curve")
+        Gui.Selection.addSelection(doc.Name, "Line", "Edge1", 30, 50, 0)
+        _pump()
+        at = panel.obj.Shape.Vertexes[0].Point
+        if abs(at.x - 30) > 0.01:
+            raise RuntimeError(f"click on the curve: {at}")
+        panel.reject()
+        _pump()
+        if len(doc.Objects) != 2:
+            raise RuntimeError("Cancel left something behind")
+    finally:
+        App.closeDocument(doc.Name)
+    return "on a surface, on a curve, cancel"
+
+
 def plane_definitions():
     """Plane: what was selected chooses the definition; the panel shows
     the inputs of that one only."""
@@ -1324,6 +1428,8 @@ def run():
         check("blend corners", blend_corners)
         check("smooth fillet", smooth_fillet)
         check("changing fillet", changing_fillet)
+        check("new sketch", new_sketch)
+        check("points by clicking", points_by_clicking)
         check("plane definitions", plane_definitions)
         check("untrim", untrim_face_and_edges)
         check("comb on a surface", lambda: comb_on_a_surface(tmp))

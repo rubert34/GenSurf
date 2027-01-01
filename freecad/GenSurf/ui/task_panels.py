@@ -437,8 +437,9 @@ class FeatureTaskPanel(Panel):
         names = unused(self.obj)
         for prop, box in self._boxes.items():
             box.setVisible(prop not in names)
-        if self._params is not None:
-            self._params.hide_unused()
+        for box in (self._choice, self._params):
+            if box is not None:
+                box.hide_unused()
 
     def _tell(self):
         """What the last recompute measured, and what was wrong."""

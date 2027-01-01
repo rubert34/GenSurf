@@ -65,6 +65,7 @@ so.
 | Term | Meaning |
 |---|---|
 | **Point, Line, Plane, Circle, Spline, Helix** | The classic construction elements, each with several ways to define it. |
+| **Ratio, Length, Straight, Direction** | In Point, how a place on a curve is measured: by a share of its length, by a length along it, by the straight distance, or by the distance in a direction. |
 | **Curve Fillet** | An arc of given radius tangent to two curves, optionally trimming them. |
 | **Bridge Curve** | A curve joining the ends of two curves with chosen continuity (G0 / G1 / G2) and tension at each end. |
 | **Offset Curve on Surface** | A curve at a constant distance from another on the same support, measured straight (*Euclidean*) or along the surface (*geodesic*). |

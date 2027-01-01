@@ -29,6 +29,7 @@ class GenerativeSurfacesWorkbench(FreeCADGui.Workbench):
 
     def Initialize(self):
         # Import here (not module top level) per FreeCAD workbench rules.
+        import SketcherGui  # noqa: F401, its New Sketch is in a toolbar
         from freecad.GenSurf.ui import commands, observers
         self.__class__._commands = commands.register_all()
         observers.install()  # new sketches land in the active set
