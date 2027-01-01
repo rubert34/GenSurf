@@ -120,13 +120,13 @@ def _plane(doc, p):
 
 def _rotate(doc, p):
     obj = gs.make_rotate(doc)
-    obj.Source, obj.AxisRef = p("face"), p("line", "Edge1")
+    obj.Elements, obj.AxisRef = [p("face")], p("line", "Edge1")
     return obj
 
 
 def _scale(doc, p):
     obj = gs.make_scale(doc)
-    obj.Source, obj.Reference = p("face"), p("box", "Vertex1")
+    obj.Elements, obj.Reference = [p("face")], p("box", "Vertex1")
     return obj
 
 
@@ -144,13 +144,13 @@ def _one_edge(doc, p):
 
 def _symmetry(doc, p):
     obj = gs.make_symmetry(doc)
-    obj.Source, obj.Reference = p("face"), p("box", "Face6")
+    obj.Elements, obj.Reference = [p("face")], p("box", "Face6")
     return obj
 
 
 def _translate(doc, p):
     obj = gs.make_translate(doc)
-    obj.Source, obj.DirectionRef = p("face"), p("line", "Edge1")
+    obj.Elements, obj.DirectionRef = [p("face")], p("line", "Edge1")
     return obj
 
 

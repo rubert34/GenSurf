@@ -28,7 +28,7 @@ import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, GenSurfError, ERROR, WARNING,
-                   resolve_linksub, direction_from_ref, make_feature,
+                   direction_from_link, make_feature,
                    KERNEL_ERRORS)
 from .registry import register
 from .loft_sections import Section
@@ -304,8 +304,7 @@ class SweepExplicit(GSFeature):
         side = None
         if mode == "Rail + direction":
             if obj.Direction:
-                d = App.Vector(direction_from_ref(
-                    resolve_linksub(obj.Direction)))
+                d = App.Vector(direction_from_link(obj.Direction))
             else:
                 d = App.Vector(obj.DirectionVector)
             if d.Length < 1e-12:

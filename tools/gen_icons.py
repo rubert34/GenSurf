@@ -387,6 +387,20 @@ ICONS["Rotate"] = (
     '<circle cx="30" cy="56" r="4.5" fill="#555" stroke="#1a1a1a" stroke-width="1.8"/>'
 )
 
+def axes(x, y, turn=0.0, size=17):
+    """A small coordinate system seen from above."""
+    a = math.radians(turn)
+    ends = [(x + size * math.cos(b), y - size * math.sin(b))
+            for b in (a, a + math.pi / 2)]
+    return arrow(x, y, *ends[0], w=3.6, hw=9, hl=7) + \
+        arrow(x, y, *ends[1], w=3.6, hw=9, hl=7) + dot(x, y, 3.8)
+
+ICONS["Reposition"] = (
+    ghost("M12 40 L 27 36 L 27 51 L 12 55 Z") +
+    surf("M34 20 L 47 10 L 57 23 L 44 33 Z") +
+    axes(7, 59) + axes(33, 34, 38)
+)
+
 ICONS["Scale"] = (
     f'<path d="M6 58 L 58 58 L 58 6 L 6 6 Z" fill="#71b2f8" fill-opacity="0.2" '
     f'stroke="{CON_D}" stroke-width="3.4" stroke-linejoin="round"/>' +

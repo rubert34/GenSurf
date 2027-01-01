@@ -64,8 +64,10 @@ groups that bring related operators together:
     mathematics exactly; Tangent goes straight on, Curvature in an arc.
     The result is combined with the element, as one curve or surface where
     possible, or separate.
-  - *Transform:* Translate, Rotate GS, Scale GS (about a point, plane
-    or line), Symmetry.
+  - *Transform:* Translate (along a direction, point to point, or X Y Z),
+    Rotate GS (by an angle, onto an element, or through points), Scale GS
+    (by a ratio, to a size, or per axis), Symmetry (also joined into one),
+    Reposition (from one coordinate system to another).
   - Heal GS: geometry repair, small-edge clean-up, simplification.
 - **Inspect** — Zebra: stripes on the selected surfaces, or on everything
   visible, that show how smoothly they flow into each other. Switched on

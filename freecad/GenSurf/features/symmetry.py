@@ -1,92 +1,174 @@
-"""Symmetry — the mirrored copy of an element about a point, a line, or
-a plane.
+"""Symmetry — the mirror image of elements about a plane, a line or a point.
 
-A reflection is an improper transform (determinant -1), which a
-Placement cannot represent, so the mirror matrix is baked into the
-geometry with transformGeometry (the same route as Scale).
+The image alone, both halves, or both joined into one: a surface, a curve
+or a solid. Where joined halves meet, the angle between them is measured,
+on the finished surfaces. About a plane that angle says it all: halves
+that meet without one also have the same curvature there, as one is the
+image of the other.
 
-The reference decides the kind: a planar face or datum plane mirrors
-about that plane, a straight edge or datum axis about that line, a
-vertex about that point.
+Algorithm versions: 2 keeps circles, planes, cylinders… what they are; 1
+made them free-form.
 """
 
-import FreeCAD as App
+import math
 
-from .base import (GSFeature, GSFeatureError, resolve_linksub,
-                   plane_from_link, axis_from_link, make_feature)
+import FreeCAD as App
+import Part
+
+from .base import (KERNEL_ERRORS, WARNING, GenSurfError, make_feature)
+from .continuity import breaks
+from .moves import (ORIGINAL, Moved, along, length_text, reference,
+                    result_property, stretch)
 from .registry import register
 
-
-def _mirror_matrix(link):
-    """Reflection matrix for a point / line / plane reference."""
-    planar = plane_from_link(link)
-    if planar is not None:
-        pos, n = planar
-        n = App.Vector(n)
-        n.normalize()
-        k = 2.0 * pos.dot(n)
-        return App.Matrix(
-            1 - 2 * n.x * n.x, -2 * n.x * n.y, -2 * n.x * n.z, k * n.x,
-            -2 * n.y * n.x, 1 - 2 * n.y * n.y, -2 * n.y * n.z, k * n.y,
-            -2 * n.z * n.x, -2 * n.z * n.y, 1 - 2 * n.z * n.z, k * n.z,
-            0, 0, 0, 1)
-
-    try:
-        base, d = axis_from_link(link)
-    except GSFeatureError:
-        base, d = None, None
-    if d is not None:
-        d = App.Vector(d)
-        d.normalize()
-        # A = 2 dd^T - I ; t = 2 (I - dd^T) base
-        a = [[2 * d[i] * d[j] - (1.0 if i == j else 0.0)
-              for j in range(3)] for i in range(3)]
-        t = [2 * (base[i] - d[i] * d.dot(base)) for i in range(3)]
-        return App.Matrix(
-            a[0][0], a[0][1], a[0][2], t[0],
-            a[1][0], a[1][1], a[1][2], t[1],
-            a[2][0], a[2][1], a[2][2], t[2],
-            0, 0, 0, 1)
-
-    shape = resolve_linksub(link)
-    # a closed curved edge (circle) also has a single vertex — its seam
-    # — which must NOT silently become a point-symmetry center
-    if shape.ShapeType == "Vertex" or \
-            (not shape.Edges and len(shape.Vertexes) == 1):
-        p = shape.Vertexes[0].Point
-        return App.Matrix(
-            -1, 0, 0, 2 * p.x,
-            0, -1, 0, 2 * p.y,
-            0, 0, -1, 2 * p.z,
-            0, 0, 0, 1)
-    raise GSFeatureError(
-        "the symmetry reference must be a point, a straight line, or a "
-        "plane")
+JOINED = "Joined"
+_CLOSE = 1e-3   # mm; halves that are nearer touch
+_SMOOTH = 0.05  # degrees
 
 
-class Symmetry(GSFeature):
+class Symmetry(Moved):
     TYPE_ID = "GenSurf::Symmetry"
-    HIDE_INPUTS = ("Source",)
-    REQUIRED_LINKS = ("Source", "Reference")
+    ALGO_VERSION = 2
     INPUT_SLOTS = (
-        ("Source", "Element to mirror", None, False),
-        ("Reference", "Point / line / plane reference",
-         ("Vertex", "Edge", "Face"), False),
+        ("Elements", "Elements to mirror", None, False, True),
+        ("Reference", "About: plane, line or point",
+         ("Face", "Edge", "Vertex"), False),
     )
+    ENUMS = {"Result": ("Mirrored", ORIGINAL, JOINED)}
+    SEGMENTED = ("Result",)
     PROPERTIES = (
-        ("App::PropertyLinkSub", "Source", "Symmetry",
-         "Element to mirror", None),
+        ("App::PropertyLinkSubList", "Elements", "Symmetry",
+         "Elements to mirror; they stay as they are", None),
         ("App::PropertyLinkSub", "Reference", "Symmetry",
-         "Mirror reference: point, line, or plane", None),
+         "Flat face or plane, straight edge or axis, or point", None),
+        result_property("Symmetry", "mirrored")[:3] + (
+            "Mirrored: the image alone. Both: with the original. Joined: "
+            "both halves in one, where they touch", None),
     )
+    REQUIRED_LINKS = ("Elements", "Reference")
 
-    def build(self, obj):
-        src = resolve_linksub(obj.Source)
-        m = _mirror_matrix(obj.Reference)
-        result = src.transformGeometry(m)
-        if result.isNull():
-            raise GSFeatureError("symmetry produced no geometry")
-        return result
+    def hides(self, obj):
+        return () if obj.Result == "Mirrored" else ("Elements",)
+
+    def steps(self, obj, _shapes):
+        kind, origin, way = self._about = reference(obj, "Reference")
+        frame = App.Placement(origin, App.Rotation()) if way is None \
+            else along(way, origin)
+        return [stretch(frame, {"Plane": (1, 1, -1), "Line": (-1, -1, 1),
+                                "Point": (-1, -1, -1)}[kind])]
+
+    def _together(self, obj, shapes, moved):
+        if obj.Result != JOINED:
+            return super()._together(obj, shapes, moved)
+        halves = Part.makeCompound(shapes), Part.makeCompound(moved)
+        self._check(obj, halves)
+        gap = halves[0].distToShape(halves[1])[0]
+        if gap > _CLOSE:
+            self.report(obj, GenSurfError(
+                "halves-apart", "the halves do not touch: "
+                f"{length_text(gap)} are missing between them",
+                ("Elements", "Reference"), severity=WARNING))
+            return Part.makeCompound(shapes + moved)
+        if all(s.Solids for s in shapes):
+            return _one_solid(shapes + moved)
+        parts = []
+        faces = [f for h in halves for f in h.Faces if h is halves[0]
+                 or not self._lies_in(f)]
+        if faces:
+            whole = _one_surface(faces)
+            parts.append(whole)
+            self._tell(_surface_angle(whole, halves))
+        loose = [[e for s in half for e in s.Edges if not s.Faces]
+                 for half in (shapes, moved)]
+        if loose[0]:
+            parts += _curves(loose[0] + [e for e in loose[1]
+                                         if not self._lies_in(e)])
+            self._tell(_curve_angle(*loose))
+        return parts[0] if len(parts) == 1 else Part.makeCompound(parts)
+
+    def _tell(self, angle):
+        if angle is not None:
+            smooth = "smooth, " if angle < _SMOOTH else ""
+            self.finding = f"The halves meet: {smooth}angle {angle:.3f}°"
+
+    def _heights(self, shape):
+        """Of points of the shape above the plane."""
+        _kind, origin, way = self._about
+        points = [p for f in shape.Faces for p in f.tessellate(
+            max(shape.BoundBox.DiagonalLength, 1e-3) * 1e-3)[0]]
+        points += [p for e in shape.Edges for p in e.discretize(20)]
+        return [(App.Vector(p) - origin).dot(way) for p in points]
+
+    def _lies_in(self, piece):
+        """Is it its own mirror image, because it is in the plane?"""
+        return self._about[0] == "Plane" and \
+            max(map(abs, self._heights(piece))) < _CLOSE
+
+    def _check(self, obj, halves):
+        if self._about[0] != "Plane":
+            return
+        heights = self._heights(halves[0])
+        if heights and min(-min(heights), max(heights)) > _CLOSE:
+            self.report(obj, GenSurfError(
+                "halves-cross", "the element reaches through the plane, so "
+                "the halves overlap: cut it at the plane first (Cut GS)",
+                ("Elements", "Reference"), severity=WARNING))
+
+
+def _one_solid(solids):
+    whole = solids[0].fuse(solids[1:])
+    try:
+        clean = whole.removeSplitter()
+        if clean.isValid():
+            whole = clean
+    except KERNEL_ERRORS:
+        pass
+    return whole.Solids[0] if len(whole.Solids) == 1 else whole
+
+
+def _one_surface(faces):
+    sewn = Part.makeCompound(faces)
+    sewn.sewShape(_CLOSE)
+    return sewn.Shells[0] if len(sewn.Shells) == 1 and \
+        len(sewn.Shells[0].Faces) == len(sewn.Faces) else sewn
+
+
+def _curves(edges):
+    return [Part.Wire(chain) for chain in Part.sortEdges(edges, _CLOSE)]
+
+
+def _surface_angle(whole, halves):
+    """The largest angle along the edges where the halves meet."""
+    worst = None
+    for edge in whole.Edges:
+        faces = whole.ancestorsOfType(edge, Part.Face)
+        if len(faces) != 2:
+            continue
+        middle = Part.Vertex(edge.valueAt(sum(edge.ParameterRange) / 2))
+        if all(h.distToShape(middle)[0] < _CLOSE for h in halves):
+            worst = max(worst or 0.0, breaks(edge, *faces)[0])
+    return worst
+
+
+def _ends(edges):
+    """[(end point, direction out of it)]"""
+    for edge in edges:
+        first, last = edge.ParameterRange
+        yield edge.valueAt(first), edge.tangentAt(first).negative()
+        yield edge.valueAt(last), edge.tangentAt(last)
+
+
+def _curve_angle(one, other):
+    """The largest kink where one end of each half meets."""
+    worst = None
+    sides = [list(_ends(edges)) for edges in (one, other)]
+    for point, _out in sides[0]:
+        meeting = [[out for p, out in side if p.distanceToPoint(point)
+                    < _CLOSE] for side in sides]
+        if [len(m) for m in meeting] == [1, 1]:
+            kink = math.pi - meeting[0][0].getAngle(meeting[1][0])
+            worst = max(worst or 0.0, math.degrees(kink))
+    return worst
 
 
 def make_symmetry(doc, name="Symmetry"):

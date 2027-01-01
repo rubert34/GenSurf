@@ -1,110 +1,153 @@
-"""Scale — a scaled copy; the reference decides the kind:
+"""Scale — elements made larger or smaller, any number of them, once or
+repeated.
 
-  * point (vertex / datum point)  — uniform scaling about the point,
-  * plane (planar face / datum)   — scaling along the plane normal, the
-                                    plane itself is invariant,
-  * line (straight edge / axis)   — radial scaling away from the line,
-                                    distances along the line preserved.
+The reference decides in which directions:
 
-Implemented as an affine matrix A = a*I + b*(u X u) + translation and
-applied with ``transformGeometry`` (scaling is not rigid, so geometry is
-converted where needed). Negative ratios mirror through the reference.
+* point — in all of them, away from the point;
+* plane — square to the plane, which stays where it is;
+* line — away from the line, lengths along it stay.
+
+How much is a ratio (a negative one also mirrors), or follows from a size:
+pick an edge or two points and say how long that should be. X Y Z takes a
+ratio for each axis of the document, or of a picked coordinate system.
+
+Algorithm versions: 2 keeps circles, planes, cylinders… what they are
+wherever all directions get the same ratio; 1 made them free-form.
 """
 
 import FreeCAD as App
-import Part
 
-from .base import GSFeature, GSFeatureError, resolve_linksub, make_feature
-from .picks import place_of
+from .base import GenSurfError, make_feature, resolve_linksub
+from .moves import (ORIGINAL, Moved, along, axes_of, copies_property, count,
+                    length_text, point_of, reference, result_property,
+                    stretch, wrong)
+from .picks import datum, place_of
 from .registry import register
+from .split import one_by_one
 
 
-class Scale(GSFeature):
+class Scale(Moved):
     TYPE_ID = "GenSurf::Scale"
-    HIDE_INPUTS = ("Source",)
-    REQUIRED_LINKS = ("Source", "Reference")
+    ALGO_VERSION = 2
     INPUT_SLOTS = (
-        ("Source", "Element to scale", None, False),
-        ("Reference", "Reference: point, plane or line",
+        ("Elements", "Elements to scale", None, False, True),
+        ("Reference", "Away from: point, plane or line",
          ("Vertex", "Face", "Edge"), False),
+        ("Measure", "Measured: an edge, or two points",
+         ("Edge", "Vertex"), False, True),
+        ("Centre", "Centre: a point (optional)", ("Vertex",), True),
+        ("Axes", "Axes: coordinate system or datum plane (optional)", None,
+         True),
     )
+    ENUMS = {"Mode": ("Ratio", "Size", "X Y Z"),
+             "Result": ("Scaled", ORIGINAL)}
+    SEGMENTED = ("Mode", "Result")
     PROPERTIES = (
-        ("App::PropertyLinkSub", "Source", "Scale",
-         "Element to scale (a copy is created)", None),
+        ("App::PropertyLinkSubList", "Elements", "Scale",
+         "Elements to scale; they stay as they are", None),
+        ("App::PropertyEnumeration", "Mode", "Scale",
+         "Ratio: by a number. Size: so that something picked gets the size "
+         "you say. X Y Z: a ratio for each axis", None),
         ("App::PropertyLinkSub", "Reference", "Scale",
-         "Point: uniform; plane: along its normal; line: radially", None),
+         "Point: in all directions; plane: along its normal; line: away "
+         "from it", None),
         ("App::PropertyFloat", "Ratio", "Scale",
-         "Scaling ratio (negative mirrors)", 2.0),
+         "Scaling ratio (a negative one also mirrors)", 2.0),
+        ("App::PropertyLinkSubList", "Measure", "Scale",
+         "An edge, or two points, whose size is known", None),
+        ("App::PropertyLength", "Size", "Scale",
+         "The size it should get. With a plane or a line as reference, the "
+         "part that is scaled counts", "100 mm"),
+        ("App::PropertyLinkSub", "Centre", "Scale",
+         "The point that stays; the origin of the axes when none is picked",
+         None),
+        ("App::PropertyLinkSub", "Axes", "Scale",
+         "Coordinate system for X, Y and Z; the document's when none is "
+         "picked", None),
+        ("App::PropertyFloat", "RatioX", "Scale", "Ratio along X", 1.0),
+        ("App::PropertyFloat", "RatioY", "Scale", "Ratio along Y", 1.0),
+        ("App::PropertyFloat", "RatioZ", "Scale", "Ratio along Z", 1.0),
+        copies_property("Scale"),
+        result_property("Scale", "scaled"),
     )
 
+    def required(self, obj):
+        return {"Ratio": ("Elements", "Reference"),
+                "Size": ("Elements", "Reference", "Measure"),
+                "X Y Z": ("Elements",)}[obj.Mode]
+
+    def unused(self, obj):
+        own = {"Centre", "Axes", "RatioX", "RatioY", "RatioZ"}
+        return {"Ratio": own | {"Measure", "Size"},
+                "Size": own | {"Ratio"},
+                "X Y Z": {"Reference", "Measure", "Ratio", "Size"}}[obj.Mode]
+
+    def steps(self, obj, _shapes):
+        if obj.Mode == "X Y Z":
+            frame = axes_of(obj, "Axes")
+            if obj.Centre:
+                frame = App.Placement(point_of(obj, "Centre"),
+                                      frame.Rotation)
+            ratios = [_usable(getattr(obj, name), name)
+                      for name in ("RatioX", "RatioY", "RatioZ")]
+        else:
+            kind, origin, way = reference(obj, "Reference")
+            if obj.Mode == "Size":
+                ratio = self._to_size(obj, kind, way)
+            else:
+                ratio = _usable(obj.Ratio, "Ratio")
+            frame = App.Placement(origin, App.Rotation()) \
+                if way is None else along(way, origin)
+            ratios = {"Point": (ratio,) * 3, "Plane": (1.0, 1.0, ratio),
+                      "Line": (ratio, ratio, 1.0)}[kind]
+        return [stretch(frame, [r ** k for r in ratios])
+                for k in range(1, count(obj) + 1)]
+
+    def _to_size(self, obj, kind, way):
+        now = self._measured(obj, kind, way)
+        size = obj.Size.getValueAs("mm").Value
+        if now < 1e-6:
+            raise wrong("Measure", "what is measured has no size in the "
+                        "direction that is scaled")
+        if size < 1e-6:
+            raise GenSurfError("size-zero", "the size is zero", ("Size",))
+        self.finding = (f"{length_text(now)} becomes {length_text(size)}: "
+                        f"ratio {size / now:.6g}")
+        return size / now
+
     @staticmethod
-    def _reference(obj):
-        """(mode, origin, unit_vector_or_None) from the reference link."""
-        linked, _subs = obj.Reference
-        tid = getattr(linked, "TypeId", "")
-        if tid == "App::Plane":
-            pl = place_of(linked)
-            return "Plane", pl.Base, pl.Rotation.multVec(App.Vector(0, 0, 1))
-        if tid == "App::Line":
-            pl = place_of(linked)
-            return "Line", pl.Base, pl.Rotation.multVec(App.Vector(1, 0, 0))
+    def _measured(obj, kind, way):
+        """How large the picked thing is, in the scaled directions."""
+        links = one_by_one(obj.Measure)
+        ends = []
+        for link in links:
+            if datum(link[0]) == "Point":
+                ends.append(place_of(link[0]).Base)
+                continue
+            shape = resolve_linksub(link)
+            if len(links) == 1 and len(shape.Edges) == 1:
+                if kind == "Point":
+                    return shape.Edges[0].Length
+                edge = shape.Edges[0]
+                ends = [edge.valueAt(p) for p in edge.ParameterRange]
+            elif shape.ShapeType == "Vertex" or \
+                    not shape.Edges and len(shape.Vertexes) == 1:
+                ends.append(App.Vector(shape.Vertexes[0].Point))
+        if len(ends) != 2:
+            raise wrong("Measure", "pick either one edge or two points")
+        span = ends[1] - ends[0]
+        if kind == "Point":
+            return span.Length
+        level = abs(span.dot(way))
+        return level if kind == "Plane" else \
+            (span - way * span.dot(way)).Length
 
-        shape = resolve_linksub(obj.Reference)
-        if shape.ShapeType == "Vertex":
-            return "Point", App.Vector(shape.Point), None
-        if shape.ShapeType == "Wire" and len(shape.Edges) == 1:
-            shape = shape.Edges[0]
-        if shape.ShapeType == "Edge":
-            if not isinstance(shape.Curve, Part.Line):
-                raise GSFeatureError("a line reference must be straight")
-            return ("Line", shape.Vertexes[0].Point,
-                    App.Vector(shape.Curve.Direction))
-        if shape.ShapeType != "Face" and len(shape.Faces) == 1:
-            shape = shape.Faces[0]
-        if shape.ShapeType == "Face":
-            if not isinstance(shape.Surface, Part.Plane):
-                raise GSFeatureError("a plane reference must be planar")
-            return "Plane", shape.Surface.Position, shape.Surface.Axis
-        raise GSFeatureError(
-            f"reference must be a point, plane or line "
-            f"(got a {shape.ShapeType})")
 
-    @staticmethod
-    def _matrix(mode, k, origin, u):
-        if mode == "Point":
-            a, b = k, 0.0
-        elif mode == "Plane":
-            a, b = 1.0, k - 1.0
-        else:  # Line: scale perpendicular to u, preserve along u
-            a, b = k, 1.0 - k
-
-        ux, uy, uz = (u.x, u.y, u.z) if u is not None else (0.0, 0.0, 0.0)
-        rows = [
-            [a + b * ux * ux, b * ux * uy, b * ux * uz],
-            [b * uy * ux, a + b * uy * uy, b * uy * uz],
-            [b * uz * ux, b * uz * uy, a + b * uz * uz],
-        ]
-        ap = App.Vector(  # A * origin
-            sum(rows[0][i] * origin[i] for i in range(3)),
-            sum(rows[1][i] * origin[i] for i in range(3)),
-            sum(rows[2][i] * origin[i] for i in range(3)))
-        t = origin - ap
-        return App.Matrix(
-            rows[0][0], rows[0][1], rows[0][2], t.x,
-            rows[1][0], rows[1][1], rows[1][2], t.y,
-            rows[2][0], rows[2][1], rows[2][2], t.z,
-            0, 0, 0, 1)
-
-    def build(self, obj):
-        src = resolve_linksub(obj.Source)
-        k = float(obj.Ratio)
-        if abs(k) < 1e-9:
-            raise GSFeatureError("ratio must not be zero")
-        mode, origin, u = self._reference(obj)
-        if u is not None:
-            u = App.Vector(u)
-            u.normalize()
-        return src.transformGeometry(self._matrix(mode, k, origin, u))
+def _usable(ratio, name):
+    if abs(ratio) < 1e-9:
+        raise GenSurfError("ratio-zero", "a ratio of zero would leave "
+                           "nothing", (name,))
+    return float(ratio)
 
 
 def make_scale(doc, name="Scale"):

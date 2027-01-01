@@ -19,6 +19,7 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui, QtWidgets
 
+from freecad.GenSurf.features.picks import split_path
 from freecad.GenSurf.ui.numbers import count_field, property_field, show
 from freecad.GenSurf.ui.picking import (
     from_observer, kind_of, label_of, on_one_object, watch)
@@ -394,10 +395,14 @@ class FeatureTaskPanel(Panel):
         if self._params is not None:
             layout.addWidget(self._params)
 
+        self.notes = QtWidgets.QLabel("")
+        self.notes.setWordWrap(True)
+        layout.addWidget(self.notes)
         layout.addWidget(self.hint)
         layout.addStretch()
 
         self._hide_unused()
+        self._tell()
         self._arm_first_empty()
 
     def _add_rows(self, layout):
@@ -410,8 +415,17 @@ class FeatureTaskPanel(Panel):
         if self._params is not None:
             self._params.hide_unused()
 
+    def _tell(self):
+        """What the last recompute measured, and what was wrong."""
+        parts = (getattr(self.obj.Proxy, "finding", ""),
+                 issues_text(self.obj))
+        text = "\n".join(part for part in parts if part)
+        self.notes.setText(text)
+        self.notes.setVisible(bool(text))
+
     def _changed(self, _name):
         """An option was changed: other inputs may matter now."""
+        self._tell()
         before = {p for p, box in self._boxes.items() if not box.isHidden()}
         self._hide_unused()
         after = {p for p, box in self._boxes.items() if not box.isHidden()}
@@ -440,6 +454,7 @@ class FeatureTaskPanel(Panel):
         field, _btn = self._widgets[prop]
         field.setText("")
         self.obj.Document.recompute()
+        self._tell()
         self._arm(prop)
 
     def _arm(self, prop):
@@ -497,6 +512,11 @@ class FeatureTaskPanel(Panel):
                 self.hint.setText(
                     f"That is a {kind} — expected: {' or '.join(expect)}")
                 return
+        if self.armed in getattr(self.obj.Proxy, "WHOLE", ()):
+            sub = split_path(sub)[0]   # the object, wherever it is clicked
+            if any(o is picked and sub in (subs or ("",)) for o, subs in
+                   getattr(self.obj, self.armed) or ()):
+                return
         try:
             if self._is_multi(self.armed) and \
                     on_one_object(self.obj, self.armed):
@@ -520,6 +540,7 @@ class FeatureTaskPanel(Panel):
         field, _btn = self._widgets[self.armed]
         field.setText(self._describe(self.armed))
         self.obj.Document.recompute()  # live preview
+        self._tell()
         self._hide_unused()
         if not self._is_multi(self.armed):
             self._arm_next_after(self.armed)  # multi slots stay armed
@@ -529,6 +550,7 @@ class FeatureTaskPanel(Panel):
     def clicked(self, button):
         super().clicked(button)
         if is_apply(button):
+            self._tell()
             self._arm_first_empty()
 
     def _confirmed(self):
@@ -539,7 +561,7 @@ class FeatureTaskPanel(Panel):
         shape = getattr(self.obj, "Shape", None)
         if shape is None or shape.isNull():
             return  # nothing built: leave the scene untouched
-        for prop in getattr(self.obj.Proxy, "HIDE_INPUTS", ()):
+        for prop in self.obj.Proxy.hides(self.obj):
             link = getattr(self.obj, prop, None)
             if not link:
                 continue

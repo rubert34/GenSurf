@@ -67,6 +67,9 @@ class DevelopableTaskPanel(FeatureTaskPanel):
             doc.removeObject(flat.Name)
         doc.recompute()
 
+    def _tell(self):
+        """refresh() does, in its own words."""
+
     def refresh(self):
         """What the last recompute found."""
         proxy = self.obj.Proxy

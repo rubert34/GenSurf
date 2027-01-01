@@ -84,7 +84,9 @@ so.
 | **Make Solid** | Turn a closed set of surfaces into a solid. |
 | **Surface Fillet, Edge Fillet, Chamfer** | A rolling-ball fillet between two surfaces, each of one or several joined faces; rounding or bevelling the edges of a surface. |
 | **Extend** | Continue a curve past its ends or a surface past its edges, by a length or up to another element. A negative length (*Shorten*) takes as much off, and an element that crosses it is where it then ends. *Natural* continues the underlying mathematics exactly: an arc stays on its circle, a spline follows the formula of its last piece, and what had been cut off comes back first. *Tangent* goes straight on, *Curvature* in an arc bent as the element is at the border. *Combined* gives the element with its extension, as one curve or surface where the extension lies on it; *Separate* gives the extension alone. |
-| **Translate, Rotate, Scale, Symmetry** | Transformed copies of an element. |
+| **Translate, Rotate, Scale, Symmetry** | Transformed copies of elements. *Both* adds the originals to the result. *Copies* repeats a move. Symmetry can also give both halves *Joined* into one. |
+| **Reposition** | Moves elements so that they lie in one coordinate system as they lay in another. |
+| **Align sides** | In Blend and Loft: the side edges of the surface go on in the direction of the supports' borders, and with Curvature in their bend too, instead of straight for the other side. |
 | **Heal** | Repair surfaces: fix invalid geometry, remove tiny edges, merge faces lying on the same surface. |
 | **Zebra** | Black and white stripes on surfaces that show how they flow into each other; a way of looking, not an object. *Reflection*: as if the surface were a mirror between long lights, so the stripes move as the model turns. *Fixed*: each stripe is where the surface leans by the same angle to a direction, so they stay in place. Where two surfaces meet, offset stripes mean an angle, a kink means tangent, and stripes that flow on mean curvature continuous. |
 | **Curvature Comb** | A display of curvature along a curve as spikes normal to it, whose lengths are proportional to the curvature. |

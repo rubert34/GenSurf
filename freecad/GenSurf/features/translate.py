@@ -1,58 +1,100 @@
-"""Translate — a moved copy of any element.
+"""Translate — elements moved along, any number of them, once or repeated.
 
-The direction comes from a picked reference (a straight edge gives its
-direction, a planar face its normal) or is entered as a vector.
-Rigid motion — geometry types are preserved (no BSpline conversion).
+* Direction: along a straight edge, an axis, the normal of a flat face, or
+  a typed vector, by a distance;
+* Points: as far as from one point to another;
+* X Y Z: by a distance along each axis of the document, or of a picked
+  coordinate system.
+
+The geometry itself is not touched: a circle stays a circle.
 """
 
 import FreeCAD as App
 
-from .base import (GSFeature, GSFeatureError, resolve_linksub, make_feature,
-                   direction_from_ref)
+from .base import direction_from_link, make_feature
+from .moves import (ORIGINAL, SPACINGS, Moved, axes_of, copies_property,
+                    count, length_text, point_of, result_property,
+                    spacing_property, unit)
 from .registry import register
 
 
-class Translate(GSFeature):
+class Translate(Moved):
     TYPE_ID = "GenSurf::Translate"
     PLACED = True
-    HIDE_INPUTS = ("Source",)
-    REQUIRED_LINKS = ("Source",)
     INPUT_SLOTS = (
-        ("Source", "Element to translate", None, False),
-        ("DirectionRef", "Direction: straight edge / planar face (optional)",
-         ("Edge", "Face"), True),
+        ("Elements", "Elements to translate", None, False, True),
+        ("DirectionRef", "Direction: straight edge, axis, flat face or "
+         "plane (optional)", ("Edge", "Face"), True),
+        ("From", "From (a point)", ("Vertex",), False),
+        ("Onto", "To (a point)", ("Vertex",), False),
+        ("Axes", "Axes: coordinate system or datum plane (optional)", None,
+         True),
     )
+    ENUMS = {"Mode": ("Direction", "Points", "X Y Z"),
+             "Spacing": SPACINGS, "Result": ("Moved", ORIGINAL)}
+    SEGMENTED = ("Mode", "Spacing", "Result")
     PROPERTIES = (
-        ("App::PropertyLinkSub", "Source", "Translate",
-         "Element to translate (a copy is created)", None),
+        ("App::PropertyLinkSubList", "Elements", "Translate",
+         "Elements to translate; they stay as they are", None),
+        ("App::PropertyEnumeration", "Mode", "Translate",
+         "Direction: by a distance along a direction. Points: as far as "
+         "from one point to another. X Y Z: along three axes", None),
         ("App::PropertyLinkSub", "DirectionRef", "Translate",
-         "Straight edge or planar face defining the direction", None),
+         "Straight edge, axis, flat face or plane that gives the direction",
+         None),
         ("App::PropertyVector", "Direction", "Translate",
-         "Translation direction (when no reference is set)",
-         App.Vector(0, 0, 1)),
+         "Direction, when none is picked", App.Vector(0, 0, 1)),
         ("App::PropertyDistance", "Distance", "Translate",
-         "Translation distance", "10 mm"),
+         "How far; a negative distance goes the other way", "10 mm"),
+        ("App::PropertyLinkSub", "From", "Translate",
+         "The point that is moved", None),
+        ("App::PropertyLinkSub", "Onto", "Translate",
+         "The point where it goes", None),
+        ("App::PropertyLinkSub", "Axes", "Translate",
+         "Coordinate system whose axes X, Y and Z follow; the document's "
+         "when none is picked", None),
+        ("App::PropertyDistance", "X", "Translate", "Along X", "0 mm"),
+        ("App::PropertyDistance", "Y", "Translate", "Along Y", "0 mm"),
+        ("App::PropertyDistance", "Z", "Translate", "Along Z", "0 mm"),
+        copies_property("Translate"),
+        spacing_property("Translate", "distance"),
+        result_property("Translate", "moved"),
     )
 
-    def build(self, obj):
-        src = resolve_linksub(obj.Source)
-        if obj.DirectionRef:
-            d = App.Vector(direction_from_ref(
-                resolve_linksub(obj.DirectionRef)))
-        else:
-            d = App.Vector(obj.Direction)
-        if d.Length < 1e-12:
-            raise GSFeatureError("direction is null")
-        d.normalize()
-        dist = obj.Distance.getValueAs("mm").Value
+    def required(self, obj):
+        return ("Elements", "From", "Onto") if obj.Mode == "Points" \
+            else ("Elements",)
 
-        # Rigid moves must go through obj.Placement: Part::FeaturePython
-        # re-syncs the stored shape's top-level location to obj.Placement
-        # on every recompute, which would silently undo shape.translated().
-        out = src.copy()
-        move = App.Placement(d * dist, App.Rotation())
-        obj.Placement = move.multiply(out.Placement)
-        return out
+    def unused(self, obj):
+        by_mode = {
+            "Direction": {"DirectionRef", "Direction", "Distance"},
+            "Points": {"From", "Onto"}, "X Y Z": {"Axes", "X", "Y", "Z"}}
+        names = set().union(*(by_mode[m] for m in by_mode if m != obj.Mode))
+        if obj.DirectionRef:
+            names.add("Direction")
+        if obj.Copies < 2:
+            names.add("Spacing")
+        return names
+
+    def _way(self, obj):
+        if obj.Mode == "Points":
+            way = point_of(obj, "Onto") - point_of(obj, "From")
+            self.finding = f"Distance {length_text(way.Length)}"
+            return way
+        if obj.Mode == "X Y Z":
+            return axes_of(obj, "Axes").Rotation.multVec(App.Vector(
+                *(getattr(obj, axis).getValueAs("mm").Value
+                  for axis in "XYZ")))
+        direction = direction_from_link(obj.DirectionRef) \
+            if obj.DirectionRef else obj.Direction
+        return unit(direction) * obj.Distance.getValueAs("mm").Value
+
+    def steps(self, obj, _shapes):
+        way, copies = self._way(obj), count(obj)
+        if obj.Spacing == SPACINGS[1]:
+            way = way * (1.0 / copies)
+        return [App.Placement(way * k, App.Rotation())
+                for k in range(1, copies + 1)]
 
 
 def make_translate(doc, name="Translate"):

@@ -18,6 +18,7 @@ from . import trim  # noqa: F401
 from . import translate  # noqa: F401
 from . import rotate  # noqa: F401
 from . import scale  # noqa: F401
+from . import reposition  # noqa: F401
 from . import extend  # noqa: F401
 from . import loft  # noqa: F401
 from . import fill  # noqa: F401
@@ -61,6 +62,7 @@ from .trim import make_trim  # noqa: F401
 from .translate import make_translate  # noqa: F401
 from .rotate import make_rotate  # noqa: F401
 from .scale import make_scale  # noqa: F401
+from .reposition import make_reposition  # noqa: F401
 from .extend import make_extend  # noqa: F401
 from .loft import make_loft  # noqa: F401
 from .fill import make_fill  # noqa: F401

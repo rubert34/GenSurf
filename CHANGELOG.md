@@ -8,6 +8,24 @@ current names of the operators.
 ## [Unreleased]
 
 ### Added
+- Translate, Rotate, Scale and Symmetry do more:
+  - Several elements at once. A click on any face picks the whole element.
+  - *Result*: the moved elements alone, or *Both*, with the originals.
+  - Translate: along a direction, from one point to another, or by X, Y and
+    Z in the axes of a coordinate system. Rotate: by an angle, until a
+    point, line or plane comes onto another one, or through points.
+  - *Copies*: repeat the move; the distance or angle is that between two
+    copies, or that to the last one. A whole turn is shared out evenly.
+  - Scale: by a ratio, to a size (pick what to measure and say how long it
+    should be), or by a ratio for each axis.
+  - Symmetry, *Joined*: both halves in one surface, curve or solid. The
+    panel says at what angle they meet.
+  - A mirrored or evenly scaled circle, plane or cylinder is still one. It
+    used to become a free-form shape, slightly off.
+  Features in existing files stay as they are until you right-click them and
+  choose "Upgrade to current algorithm".
+- Reposition (GenSurf Transform): moves elements from one coordinate system
+  to another, or from one datum plane to another.
 - Blend: each of its four corners can be aligned by itself. *Align sides 1*
   and *Align sides 2* have a Start and an End button: where one is on, the
   side edge continues the border of the support there. While the panel is
@@ -65,6 +83,9 @@ current names of the operators.
   - *Spine*, optional: planes across it decide which points of the rails
     belong together. Without one, GenSurf goes from section to section.
   - A corner in a rail gives an edge in the surface, where it was rounded.
+  - *Align sides*: where no rail runs along a side, its edge continues the
+    borders of the supports, so that the surface fits the ones beside it. It
+    went straight from corner to corner before.
   - The panel says how close the finished surface is: to the sections and
     rails, to tangent, and to the curvature of the supports.
   - Where not everything can hold, for instance a section that meets a
@@ -78,6 +99,18 @@ current names of the operators.
   code, `package.xml` and the whole test suite on FreeCAD 26.3.
 
 ### Fixed
+- Blend bulged near its ends where a side edge was aligned and the supports'
+  borders are not square to the curve, and with Position too. What the
+  corners ask for is now shared out evenly along the curve. Curvature is
+  right on skewed blends, and the panel says how close the surface is. For
+  a Blend in an existing file, right-click it and choose "Upgrade to current
+  algorithm".
+- Blend and Loft: Tangent or Curvature without a support is Position now,
+  not an error. A support with Position changes nothing.
+- The axes and planes of a coordinate system that was moved are found where
+  they are. Datum lines can be picked as axis or direction.
+- Panels could fail to open ("Signal source has been deleted") after another
+  add-on had looked through the widgets of an earlier panel.
 - Loft with a support along a rail could leave its rails and sections by many
   millimetres, and fold, without a warning. A Loft in an existing file that
   has one now carries a warning until you upgrade it.
@@ -121,6 +154,8 @@ current names of the operators.
   new properties: `Cutters` and `OtherSides` instead of `Cutter` and
   `KeepOtherSide`; in Trim, `Elements` and `OtherSides` instead of
   `Element1`, `Element2`, `KeepOtherSide1` and `KeepOtherSide2`.
+- Scripts: Translate, Rotate, Scale and Symmetry have `Elements`, a list,
+  instead of `Source`.
 - The code moved from `gensurf` to `freecad.GenSurf`, the layout FreeCAD
   recommends. Files from earlier versions open as before, and macros that
   import `gensurf` keep working. A file saved with this version does not

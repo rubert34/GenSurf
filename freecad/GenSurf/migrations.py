@@ -226,11 +226,26 @@ def _several_trimmed(obj, _saved_type):
               ("KeepOtherSide1", "KeepOtherSide2"), "Elements")
 
 
+def _several_moved(obj, _saved_type):
+    """Before 0.35 one element was moved."""
+    if not hasattr(obj, "Source"):
+        return
+    link, group = obj.Source, obj.getGroupOfProperty("Source")
+    if not hasattr(obj, "Elements"):
+        obj.addProperty("App::PropertyLinkSubList", "Elements", group, "")
+        obj.Elements = [(link[0], list(link[1]) or [""])] if link else []
+    obj.removeProperty("Source")
+
+
 CUSTOM_STEPS = {
     "GenSurf::BlendSurface": [_blend_corners],
     "GenSurf::Extract": [_extract_rows],
     "GenSurf::Split": [_several_cutters],
     "GenSurf::Trim": [_several_trimmed],
+    "GenSurf::Translate": [_several_moved],
+    "GenSurf::Rotate": [_several_moved],
+    "GenSurf::Scale": [_several_moved],
+    "GenSurf::Symmetry": [_several_moved],
 }
 
 

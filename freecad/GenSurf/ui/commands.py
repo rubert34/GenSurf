@@ -14,6 +14,7 @@ import FreeCADGui as Gui
 
 from freecad import GenSurf
 from freecad.GenSurf.containers import make_construction_set, is_set
+from freecad.GenSurf.features.picks import split_path
 from freecad.GenSurf.ui.picking import kind_of, on_one_object, selected
 from freecad.GenSurf.ui.undo import undo_step
 
@@ -184,6 +185,10 @@ class _FeatureCommand:
             if multiple:
                 taken = [(p, [s] if s else [""])
                          for p, s in picks[i:] if matches(expect, p, s)]
+                if prop in getattr(obj.Proxy, "WHOLE", ()):
+                    whole = dict.fromkeys((p, split_path(s[0])[0])
+                                          for p, s in taken)
+                    taken = [(p, [s]) for p, s in whole]
                 if taken and on_one_object(obj, prop):
                     taken = taken[0][0], [s for p, subs in taken
                                           for s in subs if p is taken[0][0]]
@@ -368,18 +373,28 @@ _FEATURES = (
     ("GenSurf_Translate", "GenSurf::Translate",
      QT_TRANSLATE_NOOP("GenSurf_Translate", "Translate"),
      QT_TRANSLATE_NOOP("GenSurf_Translate",
-                       "Translated copy along a picked direction")),
+                       "Move elements along a direction, from point to "
+                       "point, or along X, Y and Z; once or repeated")),
     ("GenSurf_Rotate", "GenSurf::Rotate",
      QT_TRANSLATE_NOOP("GenSurf_Rotate", "Rotate GS"),
-     QT_TRANSLATE_NOOP("GenSurf_Rotate", "Rotated copy around a picked axis")),
+     QT_TRANSLATE_NOOP("GenSurf_Rotate",
+                       "Turn elements about an axis, by an angle or until "
+                       "they lie on another element; once or repeated")),
     ("GenSurf_Scale", "GenSurf::Scale",
      QT_TRANSLATE_NOOP("GenSurf_Scale", "Scale GS"),
      QT_TRANSLATE_NOOP("GenSurf_Scale",
-                       "Scaled copy about a point, plane or line reference")),
+                       "Scale elements from a point, plane or line, by a "
+                       "ratio or to a size, or along X, Y and Z")),
     ("GenSurf_Symmetry", "GenSurf::Symmetry",
      QT_TRANSLATE_NOOP("GenSurf_Symmetry", "Symmetry"),
      QT_TRANSLATE_NOOP("GenSurf_Symmetry",
-                       "Mirror an element about a point, line or plane")),
+                       "Mirror elements about a plane, line or point, and "
+                       "join both halves into one")),
+    ("GenSurf_Reposition", "GenSurf::Reposition",
+     QT_TRANSLATE_NOOP("GenSurf_Reposition", "Reposition"),
+     QT_TRANSLATE_NOOP("GenSurf_Reposition",
+                       "Move elements from one coordinate system to "
+                       "another")),
     ("GenSurf_Heal", "GenSurf::Heal",
      QT_TRANSLATE_NOOP("GenSurf_Heal", "Heal GS"),
      QT_TRANSLATE_NOOP("GenSurf_Heal",
@@ -484,9 +499,10 @@ _GROUPS = {
     "GenSurf_Group_Transform": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_Transform", "Transform"),
         QT_TRANSLATE_NOOP("GenSurf_Group_Transform",
-                          "Translate, Rotate GS, Scale GS and Symmetry"),
+                          "Translate, Rotate GS, Scale GS, Symmetry and "
+                          "Reposition"),
         ["GenSurf_Translate", "GenSurf_Rotate", "GenSurf_Scale",
-         "GenSurf_Symmetry"]),
+         "GenSurf_Symmetry", "GenSurf_Reposition"]),
 }
 
 #: Every toolbar title starts with this. FreeCAD identifies toolbars by

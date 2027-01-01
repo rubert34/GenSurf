@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="bV" x1="0" y1="0" x2="0" y2="1">
+ <stop offset="0" stop-color="#71b2f8"/><stop offset="1" stop-color="#16437e"/></linearGradient>
+<linearGradient id="bV2" x1="0" y1="0" x2="0" y2="1">
+ <stop offset="0" stop-color="#a8cef8"/><stop offset="1" stop-color="#2f6bb8"/></linearGradient>
+<linearGradient id="bD" x1="0" y1="0" x2="1" y2="1">
+ <stop offset="0" stop-color="#71b2f8"/><stop offset="1" stop-color="#16437e"/></linearGradient>
+<linearGradient id="gV" x1="0" y1="0" x2="0" y2="1">
+ <stop offset="0" stop-color="#fce94f"/><stop offset="1" stop-color="#e08e00"/></linearGradient>
+<linearGradient id="gnV" x1="0" y1="0" x2="0" y2="1">
+ <stop offset="0" stop-color="#8ae234"/><stop offset="1" stop-color="#4e9a06"/></linearGradient>
+<linearGradient id="oV" x1="0" y1="0" x2="0" y2="1">
+ <stop offset="0" stop-color="#fcaf3e"/><stop offset="1" stop-color="#ce5c00"/></linearGradient>
+<radialGradient id="sph" cx="0.35" cy="0.3" r="0.9">
+ <stop offset="0" stop-color="#cfe6ff"/><stop offset="0.55" stop-color="#5b9de0"/>
+ <stop offset="1" stop-color="#123a70"/></radialGradient>
+<radialGradient id="gsph" cx="0.35" cy="0.3" r="0.9">
+ <stop offset="0" stop-color="#faff2b"/><stop offset="1" stop-color="#e08e00"/></radialGradient>
+</defs>
+<path d="M12 40 L 27 36 L 27 51 L 12 55 Z" fill="#71b2f8" fill-opacity="0.30" stroke="#3465a4" stroke-width="2.2" stroke-dasharray="4 3" stroke-linejoin="round"/><path d="M34 20 L 47 10 L 57 23 L 44 33 Z" fill="url(#bV)" stroke="#0a1c38" stroke-width="2.4" stroke-linejoin="round" /><path d="M 7.0 60.8 L 17.0 60.8 L 17.0 63.5 L 24.0 59.0 L 17.0 54.5 L 17.0 57.2 L 7.0 57.2 Z" fill="url(#gnV)" stroke="#1e4506" stroke-width="1.8" stroke-linejoin="round"/><path d="M 8.8 59.0 L 8.8 49.0 L 11.5 49.0 L 7.0 42.0 L 2.5 49.0 L 5.2 49.0 L 5.2 59.0 Z" fill="url(#gnV)" stroke="#1e4506" stroke-width="1.8" stroke-linejoin="round"/><circle cx="7" cy="59" r="3.8" fill="#ef2929" stroke="#7c0000" stroke-width="2"/><path d="M 34.1 35.4 L 42.0 29.3 L 43.7 31.4 L 46.4 23.5 L 38.1 24.3 L 39.8 26.4 L 31.9 32.6 Z" fill="url(#gnV)" stroke="#1e4506" stroke-width="1.8" stroke-linejoin="round"/><path d="M 34.4 32.9 L 28.3 25.0 L 30.4 23.3 L 22.5 20.6 L 23.3 28.9 L 25.4 27.2 L 31.6 35.1 Z" fill="url(#gnV)" stroke="#1e4506" stroke-width="1.8" stroke-linejoin="round"/><circle cx="33" cy="34" r="3.8" fill="#ef2929" stroke="#7c0000" stroke-width="2"/>
+</svg>

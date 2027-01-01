@@ -11,8 +11,8 @@ import math
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, resolve_linksub,
-                   axis_from_link, direction_from_ref, make_feature)
+from .base import (GSFeature, GSFeatureError,
+                   axis_from_link, direction_from_link, make_feature)
 from .registry import register
 from .point import _vertex_point
 
@@ -59,8 +59,7 @@ class Sphere(GSFeature):
                 _base, d = axis_from_link(obj.Axis)
                 d = App.Vector(d)
             except GSFeatureError:
-                d = App.Vector(direction_from_ref(
-                    resolve_linksub(obj.Axis)))
+                d = App.Vector(direction_from_link(obj.Axis))
         if d.Length < 1e-12:
             raise GSFeatureError("axis direction is null")
         d.normalize()

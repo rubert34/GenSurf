@@ -22,8 +22,8 @@ import math
 
 import FreeCAD as App
 
-from .base import (GSFeature, GSFeatureError, resolve_linksub,
-                   direction_from_ref, make_feature)
+from .base import (GSFeature, GSFeatureError,
+                   direction_from_link, make_feature)
 from .registry import register
 from .sweep_engine import Rails, line, sweep
 from .sweep_common import (paired_stations, rail_wire, stations, tangents,
@@ -86,8 +86,7 @@ class SweepLine(GSFeature):
 
     def _direction(self, obj):
         if obj.Direction:
-            d = App.Vector(direction_from_ref(
-                resolve_linksub(obj.Direction)))
+            d = App.Vector(direction_from_link(obj.Direction))
         else:
             d = App.Vector(obj.DirectionVector)
         if d.Length < 1e-12:

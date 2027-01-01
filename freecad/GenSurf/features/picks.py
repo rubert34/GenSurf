@@ -8,7 +8,8 @@ here:
 * ``shape_of(source, "Edge1")``, the pick itself;
 * ``whole_of(source)``, the whole shape the pick belongs to (sub-elements of
   the two can be compared with isSame within one build);
-* ``place_of(source)``, for datums, which are a Placement and no shape.
+* ``place_of(source)``, for datums, which are a Placement and no shape. The
+  axes, planes and origin of a coordinate system move with it.
 
 A pick inside a linked container is a path from the link down
 (``link, "Part.Box.Edge1"``): the same object shows in several places, and
@@ -96,6 +97,30 @@ def split_path(sub):
     return head[:head.rfind(".") + 1], sub[sub.rfind(".") + 1:]
 
 
+#: what has a Placement and no shape: type -> what it is
+_DATUMS = {"App::Line": "Line", "App::Plane": "Plane", "App::Point": "Point",
+           "PartDesign::CoordinateSystem": "Axes"}
+
+
+def datum(source):
+    """"Line", "Plane", "Point" or "Axes"; "" for what has a shape."""
+    known = _DATUMS.get(source.TypeId)
+    if known is None and source.isDerivedFrom("App::LocalCoordinateSystem"):
+        return "Axes"
+    return known or ""
+
+
+def _system(source):
+    """The coordinate system that a datum is an axis, a plane or the origin
+    of. Its own Placement says nothing about where that one is."""
+    if source.TypeId in _DATUMS:
+        for owner in source.InList:
+            if owner.isDerivedFrom("App::LocalCoordinateSystem") and \
+                    source in owner.OriginFeatures:
+                return owner
+    return None
+
+
 def _move_to_reader(source):
     if not _readers:
         return None
@@ -131,9 +156,12 @@ def shape_of(source, sub=""):
 
 def place_of(source):
     """The Placement of a datum."""
+    place, system = source.Placement, _system(source)
+    old = _readers and getattr(_readers[-1][0], PLACES_PROPERTY, 1) < 2
+    if system is not None and not old:
+        place = system.Placement.multiply(place)
     move = _move_to_reader(source)
-    return source.Placement if move is None else \
-        move.multiply(source.Placement)
+    return place if move is None else move.multiply(place)
 
 
 # -- what a feature depends on ------------------------------------------------
@@ -157,9 +185,10 @@ def arrangement(obj):
     """Where the sources of a feature are, to compare with later."""
     out = []
     for source in sources(obj):
-        place = between(source, obj)
-        out.append((source.Name, None if place is None else tuple(
-            round(x, 9) for x in place.toMatrix().A)))
+        system = _system(source)
+        places = between(source, obj), system and system.Placement
+        out.append((source.Name, *(None if place is None else tuple(
+            round(x, 9) for x in place.toMatrix().A) for place in places)))
     return out
 
 
@@ -170,6 +199,9 @@ def overlooked(obj):
         return []
     labels = []
     for source in sources(obj):
+        system = _system(source)
+        if system is not None and not system.Placement.isIdentity():
+            labels.append(system.Label)
         if between(source, obj) is not None:
             labels += [c.Label for c in containers(source) + containers(obj)
                        if not c.Placement.isIdentity()]

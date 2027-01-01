@@ -101,6 +101,8 @@ class GSFeature:
     #: declarative input slots driving the task panel:
     #: (property_name, user_label, allowed subelement ShapeTypes or None)
     INPUT_SLOTS = ()
+    #: link properties whose objects the result takes the place of
+    HIDE_INPUTS = ()
 
     #: enumeration property values: {property_name: (value0, value1, ...)};
     #: the first value is the default.
@@ -199,6 +201,10 @@ class GSFeature:
     def required(self, obj):
         """The inputs that must be filled, with the options as they are."""
         return self.REQUIRED_LINKS
+
+    def hides(self, obj):
+        """The inputs that disappear when the panel is left with OK."""
+        return self.HIDE_INPUTS
 
     # -- FreeCAD lifecycle ------------------------------------------------
 
@@ -363,7 +369,19 @@ def axis_from_link(link):
     if shape.ShapeType != "Edge" or not isinstance(shape.Curve, Part.Line):
         raise GSFeatureError(
             "axis reference must be a straight edge or a datum axis")
-    return shape.Vertexes[0].Point, App.Vector(shape.Curve.Direction)
+    start = shape.Vertexes[0].Point if shape.Vertexes \
+        else shape.Curve.Location   # a datum line has no ends
+    return start, App.Vector(shape.Curve.Direction)
+
+
+def direction_from_link(link):
+    """Direction from a picked straight edge, axis, flat face or plane."""
+    linked = link[0]
+    kind = picks.datum(linked)
+    if kind in ("Line", "Plane"):
+        return picks.place_of(linked).Rotation.multVec(
+            App.Vector(1, 0, 0) if kind == "Line" else App.Vector(0, 0, 1))
+    return direction_from_ref(resolve_linksub(link))
 
 
 def direction_from_ref(shape):

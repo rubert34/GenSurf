@@ -15,7 +15,7 @@ Direction modes:
 import FreeCAD as App
 
 from .base import (GSFeature, GSFeatureError, resolve_linksub, make_feature,
-                   curve_wires, direction_from_ref, profile_plane_normal)
+                   curve_wires, direction_from_link, profile_plane_normal)
 from .registry import register
 
 
@@ -60,8 +60,7 @@ class ExtrudedSurface(GSFeature):
             if not obj.DirectionRef:
                 raise GSFeatureError(
                     "DirectionMode is Reference but no DirectionRef is set")
-            return App.Vector(direction_from_ref(
-                resolve_linksub(obj.DirectionRef)))
+            return App.Vector(direction_from_link(obj.DirectionRef))
         if mode == "Auto":
             normal = profile_plane_normal(wires)
             if normal is not None:

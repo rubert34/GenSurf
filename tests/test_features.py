@@ -832,7 +832,7 @@ def test_translate_by_vector_and_reference(doc):
     from freecad.GenSurf.features import make_translate
     line = _line_edge(doc, (0, 0, 0), (10, 0, 0))
     tr = make_translate(doc)
-    tr.Source = (line, [])
+    tr.Elements = [(line, "")]
     tr.Direction = App.Vector(0, 1, 0)
     tr.Distance = "7 mm"
     assert_recomputes(doc)
@@ -853,7 +853,7 @@ def test_rotate_about_edge_axis(doc):
     line = _line_edge(doc, (10, 0, 0), (20, 0, 0))
     axis = _line_edge(doc, (0, 0, 0), (0, 0, 5), name="Axis")
     rot = make_rotate(doc)
-    rot.Source = (line, [])
+    rot.Elements = [(line, "")]
     rot.AxisRef = (axis, [])
     rot.Angle = "90 deg"
     assert_recomputes(doc)
@@ -870,7 +870,7 @@ def test_scale_uniform_about_point(doc):
     pt = doc.addObject("Part::Feature", "Pt")
     pt.Shape = Part.Vertex(App.Vector(0, 0, 0))
     sc = make_scale(doc)
-    sc.Source = (support, ["Face1"])
+    sc.Elements = [(support, ["Face1"])]
     sc.Reference = (pt, [])
     sc.Ratio = 2.0
     assert_recomputes(doc)
@@ -885,7 +885,7 @@ def test_scale_along_plane_normal(doc):
     line = _line_edge(doc, (0, 0, 0), (10, 0, 5))
     plane_face = _support_face(doc)
     sc = make_scale(doc)
-    sc.Source = (line, [])
+    sc.Elements = [(line, "")]
     sc.Reference = (plane_face, ["Face1"])
     sc.Ratio = 2.0
     assert_recomputes(doc)
@@ -901,7 +901,7 @@ def test_scale_radially_from_line(doc):
     edge = _line_edge(doc, (3, 4, 0), (3, 4, 7))
     zaxis = _line_edge(doc, (0, 0, -5), (0, 0, 5), name="ZAxis")
     sc = make_scale(doc)
-    sc.Source = (edge, [])
+    sc.Elements = [(edge, "")]
     sc.Reference = (zaxis, [])
     sc.Ratio = 2.0
     assert_recomputes(doc)
@@ -919,7 +919,7 @@ def test_scale_from_datum_plane_and_mirror(doc):
         App.Vector(0, 0, 0), App.Rotation(App.Vector(0, 1, 0), 90))
     line = _line_edge(doc, (5, 0, 0), (5, 10, 0))
     sc = make_scale(doc)
-    sc.Source = (line, [])
+    sc.Elements = [(line, "")]
     sc.Reference = (yz, [])
     sc.Ratio = -1.0  # mirror through the YZ plane
     assert_recomputes(doc)
@@ -933,7 +933,7 @@ def test_scale_rejects_curved_reference(doc):
     arc = doc.addObject("Part::Feature", "Arc")
     arc.Shape = Part.makeCircle(5)
     sc = make_scale(doc)
-    sc.Source = (line, [])
+    sc.Elements = [(line, "")]
     sc.Reference = (arc, [])
     with pytest.raises(GSFeatureError):
         sc.Proxy.execute(sc)
@@ -947,12 +947,12 @@ def test_transform_chain_stays_parametric(doc):
     ext.Profile = (line, [])
     ext.LengthFwd = "5 mm"
     tr = make_translate(doc)
-    tr.Source = (ext, [])
+    tr.Elements = [(ext, "")]
     tr.Direction = App.Vector(0, 1, 0)
     tr.Distance = "20 mm"
     axis = _line_edge(doc, (0, 0, 0), (0, 0, 1), name="Axis")
     rot = make_rotate(doc)
-    rot.Source = (tr, [])
+    rot.Elements = [(tr, "")]
     rot.AxisRef = (axis, [])
     rot.Angle = "180 deg"
     assert_recomputes(doc)
@@ -3316,7 +3316,7 @@ def test_symmetry_about_plane(doc):
         App.Vector(25, -5, -5), App.Vector(25, 25, -5)).extrude(
         App.Vector(0, 0, 10))
     sy = make_symmetry(doc)
-    sy.Source = (support, ["Face1"])
+    sy.Elements = [(support, ["Face1"])]
     sy.Reference = (mirror, ["Face1"])
     assert_recomputes(doc)
     bb = sy.Shape.BoundBox
@@ -3330,7 +3330,7 @@ def test_symmetry_about_line_and_point(doc):
     src = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="SyS")
     axis = _line_edge(doc, (0, 5, 0), (10, 5, 0), name="SyA")  # y=5 line
     sy = make_symmetry(doc)
-    sy.Source = (src, "")
+    sy.Elements = [(src, "")]
     sy.Reference = (axis, "")
     assert_recomputes(doc)
     assert all(abs(v.Y - 10.0) < 1e-9 for v in sy.Shape.Vertexes)
@@ -3856,7 +3856,7 @@ def test_symmetry_rejects_circle_reference(doc):
     circ.Shape = Part.Circle(
         App.Vector(5, 5, 0), App.Vector(0, 0, 1), 3).toShape()
     sy = make_symmetry(doc)
-    sy.Source = (src, "")
+    sy.Elements = [(src, "")]
     sy.Reference = (circ, "")
     with pytest.raises(GSFeatureError):
         sy.Proxy.execute(sy)

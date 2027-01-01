@@ -16,7 +16,7 @@ import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
-                   make_feature, resolve_linksub, direction_from_ref,
+                   make_feature, resolve_linksub, direction_from_link,
                    KERNEL_ERRORS)
 from .picks import shape_of
 from .registry import register
@@ -95,8 +95,7 @@ class Line(GSFeature):
 
         if kind == "Point-Direction":
             if obj.DirectionRef:
-                d = App.Vector(direction_from_ref(
-                    resolve_linksub(obj.DirectionRef)))
+                d = App.Vector(direction_from_link(obj.DirectionRef))
             else:
                 d = App.Vector(obj.Direction)
             if d.Length < 1e-12:

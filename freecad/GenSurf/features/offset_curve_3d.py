@@ -25,7 +25,7 @@ import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
-                   resolve_linksub, direction_from_ref, curve_wires,
+                   resolve_linksub, direction_from_link, curve_wires,
                    oriented_edge_walk, make_feature, KERNEL_ERRORS)
 from .registry import register
 
@@ -66,8 +66,7 @@ class OffsetCurve3D(GSFeature):
         wire = wires[0]
 
         if obj.DirectionRef:
-            d = App.Vector(direction_from_ref(
-                resolve_linksub(obj.DirectionRef)))
+            d = App.Vector(direction_from_link(obj.DirectionRef))
         else:
             d = App.Vector(obj.Direction)
         if d.Length < 1e-12:
