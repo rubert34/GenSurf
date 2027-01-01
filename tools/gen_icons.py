@@ -329,6 +329,13 @@ ICONS["Trim"] = (
     rcurve("M38 10 L 38 26 L 54 26", w=3.4, cw=5.6)
 )
 
+ICONS["Untrim"] = (
+    surf("M2 50 Q 20 36 38 42 L 38 18 Q 20 12 2 28 Z") +
+    rghost("M38 42 Q 50 45 62 38 L 62 14 Q 50 21 38 18 Z") +
+    rghost("M12 33 a 7 6 0 1 0 14 -3 a 7 6 0 1 0 -14 3 Z") +
+    arrow(60, 54, 36, 54, w=4.6, hw=11, hl=9)
+)
+
 ICONS["Extend"] = (
     surf("M2 52 Q 20 38 34 42 L 34 22 Q 20 18 2 32 Z") +
     rghost("M34 42 Q 48 46 62 42 L 62 22 Q 48 26 34 22 Z") +

@@ -26,6 +26,18 @@ current names of the operators.
   choose "Upgrade to current algorithm".
 - Reposition (GenSurf Transform): moves elements from one coordinate system
   to another, or from one datum plane to another.
+- Untrim (GenSurf Edit, Cut & combine): takes trims off again.
+  - Pick a face for everything at once, its holes only or its outline only;
+    an edge of a hole for that hole; an edge of the outline for that edge.
+    The edges next to it go on until they meet, or a straight line closes
+    the gap. Several picks at once; other faces stay as they are.
+  - Curves too: what was cut off at their ends.
+  - After a Cut or a Trim in the same document, the element comes back as it
+    was before. In other files, imported ones too, a free-form surface or a
+    spline goes back to its own limits. Planes, cylinders and extruded
+    surfaces have none: they reach as far as the furthest points of what is
+    left. The panel says which limits it used.
+  - *Full Turn*: cylinders, cones and arcs go all the way round.
 - Plane has twelve definitions instead of one: Offset, Parallel (through a
   point), At an Angle, Midway (between two planes), Three Points, Two Lines,
   Point and Line, Flat Curve, Best Fit (closest to any points and curves),

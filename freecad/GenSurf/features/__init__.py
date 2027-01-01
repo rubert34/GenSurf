@@ -15,6 +15,7 @@ from . import blend_surface  # noqa: F401
 from . import revolved_surface  # noqa: F401
 from . import split  # noqa: F401
 from . import trim  # noqa: F401
+from . import untrim  # noqa: F401
 from . import translate  # noqa: F401
 from . import rotate  # noqa: F401
 from . import scale  # noqa: F401
@@ -59,6 +60,7 @@ from .blend_surface import make_blend_surface  # noqa: F401
 from .revolved_surface import make_revolved_surface  # noqa: F401
 from .split import make_split  # noqa: F401
 from .trim import make_trim  # noqa: F401
+from .untrim import make_untrim  # noqa: F401
 from .translate import make_translate  # noqa: F401
 from .rotate import make_rotate  # noqa: F401
 from .scale import make_scale  # noqa: F401

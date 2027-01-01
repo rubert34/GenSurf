@@ -351,6 +351,11 @@ _FEATURES = (
      QT_TRANSLATE_NOOP("GenSurf_Trim",
                        "Cut two or more elements with each other, and "
                        "join the parts to keep")),
+    ("GenSurf_Untrim", "GenSurf::Untrim",
+     QT_TRANSLATE_NOOP("GenSurf_Untrim", "Untrim"),
+     QT_TRANSLATE_NOOP("GenSurf_Untrim",
+                       "Take trims off again: all of a face, its holes, "
+                       "single edges, or what was cut off a curve")),
     ("GenSurf_Join", "GenSurf::Join",
      QT_TRANSLATE_NOOP("GenSurf_Join", "Join GS"),
      QT_TRANSLATE_NOOP("GenSurf_Join",
@@ -495,8 +500,9 @@ _GROUPS = {
     "GenSurf_Group_CutCombine": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_CutCombine", "Cut & combine"),
         QT_TRANSLATE_NOOP("GenSurf_Group_CutCombine",
-                          "Cut GS, Trim GS, Join GS and Make Solid"),
-        ["GenSurf_Split", "GenSurf_Trim", "GenSurf_Join",
+                          "Cut GS, Trim GS, Untrim, Join GS and Make "
+                          "Solid"),
+        ["GenSurf_Split", "GenSurf_Trim", "GenSurf_Untrim", "GenSurf_Join",
          "GenSurf_MakeSolid"]),
     "GenSurf_Group_EdgesFillets": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_EdgesFillets", "Edges & fillets"),

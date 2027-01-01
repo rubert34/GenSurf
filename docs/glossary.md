@@ -79,6 +79,7 @@ so.
 | **Fill** | An n-sided patch bounded by a closed loop of curves, with per-edge continuity and optional passing points. |
 | **Blend** | A surface between two curves with chosen continuity to the supports on each side. |
 | **Cut, Trim** | Cut (Split until 0.34) cuts one element by one or more others and keeps the picked part, the rest, or all parts. Trim cuts two or more elements by each other and joins what is kept, so each has to be cut through. The picked part is remembered as its *side* of each cutter, not as a place, so it stays the same part when the model changes. |
+| **Untrim** | Takes trims off again. *Hole*: a closed line of the border with no surface inside it; *Outline*: the border around the face. *Gap*: what closes the border where an edge of the outline is taken out; *Extend edges* continues the edges next to it until they meet or the surface ends, *Straight across* joins their ends. A surface or spline without limits of its own (plane, cylinder, line …) goes back to the element that was cut, or to the furthest points of what is left. |
 | **Extend Cuts** | In Cut and Trim: where a cutter stops short, the line of the cut goes on to the border, as the cutter itself would go on, or else straight ahead. It only cuts; nothing of it is in the result. |
 | **Join** | Assemble surfaces or curves into one element, with connectivity, manifold and tangency checks. |
 | **Make Solid** | Turn a closed set of surfaces into a solid. |

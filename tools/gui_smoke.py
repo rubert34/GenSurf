@@ -356,6 +356,50 @@ def extend_several_edges():
     return "two edges, four edges, shorter, up to a plane"
 
 
+def untrim_face_and_edges():
+    """Untrim: a face, its holes, then one edge; only what matters shows."""
+    from freecad.GenSurf.ui import commands
+    doc = App.ActiveDocument
+    plate = doc.addObject("Part::Feature", "SmokeTrimmed")
+    corners = [App.Vector(x, y) for x, y in (
+        (0, 0), (20, 0), (20, 14), (14, 20), (0, 20), (0, 0))]
+    plate.Shape = Part.Face(Part.makePolygon(corners)).cut(
+        Part.makeCylinder(2, 4, App.Vector(7, 7, -2))).Faces[0]
+    doc.recompute()
+    full, hole = 400.0, round(12.5663706, 3)
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(doc.Name, plate.Name, "Face1")
+    commands._COMMANDS["GenSurf_Untrim"].Activated()
+    panel = _active_panel()
+    untrim = panel.obj
+    try:
+        doc.recompute()
+        press = {b.text(): b for b in
+                 panel.form.findChildren(QtWidgets.QPushButton)}
+        areas = []
+        for name in ("Everything", "Holes", "Outline"):
+            press[name].click()
+            areas.append(round(untrim.Shape.Area, 3))
+        if areas != [full, full - 18.0, round(full - hole, 3)]:
+            raise RuntimeError(f"areas {areas}")
+        hidden = [press["Extend edges"].isVisibleTo(panel.form)]
+        panel._reset_multi("Elements")
+        edge = min(range(len(plate.Shape.Edges)), key=lambda i: plate.Shape
+                   .Edges[i].CenterOfMass.distanceToPoint(
+                       App.Vector(17, 17)))
+        Gui.Selection.addSelection(doc.Name, plate.Name, f"Edge{edge + 1}")
+        hidden += [press["Extend edges"].isVisibleTo(panel.form),
+                   press["Holes"].isVisibleTo(panel.form)]
+        if hidden != [False, True, False]:
+            raise RuntimeError(f"shown {hidden}")
+        if abs(untrim.Shape.Area - (full - hole)) > 1e-2:
+            raise RuntimeError(f"corner {untrim.Shape.Area}")
+    finally:
+        panel.reject()
+        Gui.Selection.clearSelection()
+    return "everything, holes, outline, one corner"
+
+
 def zebra_stripes():
     """Zebra: on for everything, follows changes, leaves nothing behind."""
     from freecad.GenSurf.ui import zebra
@@ -1069,6 +1113,7 @@ def run():
         check("blend corners", blend_corners)
         check("smooth fillet", smooth_fillet)
         check("plane definitions", plane_definitions)
+        check("untrim", untrim_face_and_edges)
         check("position without a support", position_without_support)
         check("moving tools", moving_tools)
         App.setActiveDocument("Smoke")

@@ -56,7 +56,8 @@ groups that bring related operators together:
   - *Cut & combine:* Cut GS (one or more cutters at once; keep a part, the
     rest, or all parts), Trim GS (two or more elements cut each other and
     are joined); both carry on a cut that stops short, and the part to keep
-    is clicked in the 3D view. Join GS (connectivity, manifold and tangency
+    is clicked in the 3D view. Untrim (all of a face, its holes, its outline
+    or single edges, and what was cut off a curve), Join GS (connectivity, manifold and tangency
     checks), Make Solid (caps planar openings).
   - *Edges & fillets:* Surface Fillet (also across joined faces) and Edge
     Fillet, each round or curvature-continuous with a true arc in the
