@@ -25,8 +25,9 @@ import FreeCAD as App
 import Part
 
 from freecad.GenSurf import migrations
-from . import deleted, element_names, picks
+from . import deleted, picks
 from .picks import PLACES, PLACES_PROPERTY
+from .steady_names import renew, steady
 
 ALGO_PROPERTY = "GenSurfAlgo"
 
@@ -392,8 +393,8 @@ class GSFeature:
                                    f"{obj.Name}: invalid shape produced")
                 self._issues.append(err)
                 raise err
-        element_names.complete(obj, shape)
-        obj.Shape = shape
+        renew(obj)
+        obj.Shape = steady(obj, shape)
         # First successful build: make sure the result is actually shown,
         # even if the object was toggled invisible while it had no shape.
         if was_empty and App.GuiUp and obj.ViewObject:
@@ -651,8 +652,9 @@ def make_feature(doc, proxy_cls, name, into_active=True):
     obj = doc.addObject("Part::FeaturePython", name)
     proxy_cls(obj)
     if App.GuiUp:
-        from freecad.GenSurf.ui.view_provider import provider_of
+        from freecad.GenSurf.ui.view_provider import draw_finely, provider_of
         provider_of(obj)(obj.ViewObject)
+        draw_finely(obj.ViewObject)
     if into_active:
         insert_into_active_set(obj)
     return obj

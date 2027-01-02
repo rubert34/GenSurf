@@ -1133,6 +1133,41 @@ def rolled_fillet():
     return "three supports, a contact line, a spine"
 
 
+def untouched_edge():
+    """Edge Fillet: what it would run over is named; a click on that edge,
+    and it ends there."""
+    from freecad.GenSurf.features import make_edge_fillet
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
+    doc = App.newDocument("SmokeUntouched")
+    try:
+        step = doc.addObject("Part::Feature", "Step")
+        step.Shape = Part.makeBox(40, 20, 10).fuse(Part.makeBox(
+            40, 17, 10, App.Vector(0, 3, 10))).removeSplitter()
+
+        def name(y):
+            return next(f"Edge{i + 1}" for i, e in enumerate(
+                step.Shape.Edges) if e.BoundBox.YLength < 1e-6 and all(
+                    abs(v.Y - y) + abs(v.Z - 10) < 1e-6 for v in e.Vertexes))
+        fillet = make_edge_fillet(doc)
+        fillet.Edges = [(step, [name(0)])]
+        fillet.Radius = 5
+        doc.recompute()
+        open_feature_dialog(fillet)
+        panel = _active_panel()
+        if fillet.isValid() or "untouched edge" not in panel.notes.text():
+            raise RuntimeError(f"too wide: {panel.notes.text()!r}")
+        panel._arm("Untouched")
+        Gui.Selection.addSelection(doc.Name, step.Name, name(3))
+        _pump()
+        if not fillet.isValid() or "Ends on one untouched edge" not in \
+                panel.notes.text():
+            raise RuntimeError(f"untouched: {panel.notes.text()!r}")
+        panel.accept()
+        return fillet.Proxy.finding.replace("\n", " ")
+    finally:
+        App.closeDocument(doc.Name)
+
+
 def changing_sweep():
     """Sweep Ruled: a length that changes shows its end and its places in
     between, with marks; a click on the rail or on the sweep adds a place;
@@ -1911,6 +1946,26 @@ def two_view_curve():
     return told.replace("\n", ", ")
 
 
+def drawn_finely():
+    """New features are drawn finely; old ones once they are upgraded; a
+    finer setting of the user's own stays."""
+    from freecad.GenSurf.features import make_line
+    from freecad.GenSurf.ui import view_provider
+    obj = make_line(App.ActiveDocument)
+    view = obj.ViewObject
+
+    def after(angle, version):
+        view.AngularDeflection = angle
+        obj.GenSurfAlgo = version
+        view_provider.upgrade_algorithm(obj)
+        return view.AngularDeflection.Value
+
+    seen = [view.AngularDeflection.Value, after(28.5, 1), after(3.0, 1)]
+    App.ActiveDocument.removeObject(obj.Name)
+    if [round(angle, 6) for angle in seen] != [6.0, 6.0, 3.0]:
+        raise RuntimeError(f"angles {seen}")
+
+
 def construction_sets():
     from freecad.GenSurf.containers import get_active_set, make_construction_set
     from freecad.GenSurf.ui import commands
@@ -2109,6 +2164,7 @@ def run():
         check("meet edge", meet_edge_panel)
         check("smooth fillet", smooth_fillet)
         check("rolled fillet", rolled_fillet)
+        check("untouched edge", untouched_edge)
         check("changing fillet", changing_fillet)
         check("changing sweep", changing_sweep)
         check("new sketch", new_sketch)
@@ -2126,6 +2182,7 @@ def run():
             check(f"command {text}",
                   lambda n=name: create_with_command(n))
         check("names unlike FreeCAD's", names_unlike_freecad)
+        check("drawn finely", drawn_finely)
         App.closeDocument("Smoke")
 
         path = os.path.join(tmp, "legacy.FCStd")

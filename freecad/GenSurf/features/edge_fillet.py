@@ -8,7 +8,9 @@ its edges do (``stretches``).
 The size, constant or changing along the edge, and the way the fillet meets
 the faces are options it shares with Surface Fillet (``fillet_options``).
 
-Not implemented: edges to keep, corner setbacks, spine-driven fillets.
+What the kernel cannot do is left to GenSurf's own rolling ball
+(``edge_rolled``): untouched edges, which the fillet rests on where it is
+wider than the face beside it, and sections square to a spine.
 """
 
 import Part
@@ -18,7 +20,7 @@ from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
 from .fillet_options import (BUTTONS, ENUMS, LABELS, OPTIONS, SECTION,
                              SECTIONS, Rounding)
 from .fillet_radii import smooth_run
-from . import stretches
+from . import edge_rolled, stretches
 from .picks import shape_of, split_path, whole_of
 from .registry import register
 from .sewing import facing_out
@@ -89,7 +91,7 @@ class EdgeFillet(Rounding, stretches.OnStretches, GSFeature):
     INPUT_SLOTS = (
         ("Edges", "Edge(s) to fillet", ("Edge",), False, True),
         stretches.SLOT,
-    )
+    ) + edge_rolled.SLOTS
     ENUMS = {"Propagation": ("Tangency", "Minimal"), **ENUMS,
              "Section": SECTIONS, **stretches.ENUMS}
     SEGMENTED = BUTTONS + ("Section",) + stretches.BUTTONS
@@ -100,7 +102,8 @@ class EdgeFillet(Rounding, stretches.OnStretches, GSFeature):
         ("App::PropertyEnumeration", "Propagation", "Fillet",
          "Tangency follows smooth edge chains; Minimal only the picks",
          None),
-    ) + OPTIONS + SECTION + stretches.options("Fillet")
+    ) + OPTIONS + SECTION + stretches.options("Fillet") \
+        + edge_rolled.OPTIONS
 
     def unused(self, obj):
         return super().unused(obj) | self.unused_limits(obj)
@@ -110,6 +113,7 @@ class EdgeFillet(Rounding, stretches.OnStretches, GSFeature):
 
     def build(self, obj):
         shape, picked = edges_on_one_object(obj.Edges, "edges to fillet")
+        self.untouched = self._untouched(obj)
         edges = spread_edges(self, obj, shape, picked)
         only = picked if obj.Propagation == "Minimal" and \
             self.algo_version(obj) >= 3 else None
@@ -117,8 +121,28 @@ class EdgeFillet(Rounding, stretches.OnStretches, GSFeature):
             obj, shape, edges, self.chains_of(obj, edges, inner_edges(shape)),
             only)
 
+    @staticmethod
+    def _untouched(obj):
+        if not obj.Untouched:
+            return []
+        if any(source is not obj.Edges[0][0] for source, _s in obj.Untouched):
+            raise GenSurfError(
+                "untouched-elsewhere", "the untouched edges have to be on "
+                "the same object as the edges to round", ("Untouched",))
+        return edges_on_one_object(obj.Untouched, "untouched edges")[1]
+
     def on_edges(self, obj, shape, edges, chains, only):
-        return self.rounded(obj, shape, edges, chains, only), self.size
+        if edge_rolled.wants_rolling(obj):
+            return edge_rolled.RolledEdges(self, obj, self.untouched).build(
+                shape, chains)
+        try:
+            return self.rounded(obj, shape, edges, chains, only), self.size
+        except GenSurfError as err:
+            if err.key == "fillet-failed":
+                err.message += ". If it would run over an edge beside it, " \
+                    "pick that one as an untouched edge: the fillet then " \
+                    "ends there"
+            raise
 
 
 def make_edge_fillet(doc, name="EdgeFillet"):

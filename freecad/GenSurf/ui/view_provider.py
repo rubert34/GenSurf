@@ -16,6 +16,9 @@ from freecad.GenSurf.ui.undo import undo_step
 
 ICON_DIR = os.path.join(GenSurf.PACKAGE_DIR, "resources", "icons")
 
+#: degrees from facet to facet; FreeCAD's 28.5 leaves ragged highlights
+DISPLAY_ANGLE = 6.0
+
 
 def _icon_by_type():
     """Tree icon per feature type: the icon of the command that creates
@@ -135,11 +138,19 @@ def toggle_active_set(obj):
     App.Console.PrintMessage(f"[GenSurf] {message}\n")
 
 
+def draw_finely(vobj):
+    """Draw a feature finely enough for its highlights to be judged. A
+    finer setting stays."""
+    if vobj.AngularDeflection.Value > DISPLAY_ANGLE:
+        vobj.AngularDeflection = DISPLAY_ANGLE
+
+
 def upgrade_algorithm(obj):
     """Move a feature built with an older algorithm to the current one
     (one undoable step; the geometry may change)."""
     with undo_step(obj.Document,
                    f"Upgrade {obj.Label} to current algorithm"):
+        draw_finely(obj.ViewObject)
         if obj.Proxy.upgrade_algorithm(obj):
             obj.Document.recompute()
 

@@ -32,12 +32,13 @@ _NUMBER = re.compile(
 _RANDOM = re.compile(r";D[0-9a-f]+;:H")
 #: a part of a name that is kept in the document's table
 _KEPT = re.compile(r"#([0-9a-f]+)")
-#: the object a name went through: another one in a copy of the chain
-_OBJECT = re.compile(r";:H[^;,]*")
+#: what is not the same in a copy of the chain, or after a recompute: the
+#: object that a name went through, and random numbers
+_PASSING = re.compile(r";(?::H[^;,]*|D[0-9a-f]+)")
 
 
-def complete(obj, shape):
-    """Name the elements of a result that have no lasting name."""
+def steady(obj, shape):
+    """The result of obj, with a lasting name for every element."""
     names = _lasting(shape) if shape.ElementMapSize else {}
     named = set(names.values())
     counts = [len(getattr(shape, many)) for _one, many in _KINDS]
@@ -47,6 +48,16 @@ def complete(obj, shape):
            for k in range(1, count + 1) if f"{one}{k}" not in named}
     if new:
         shape.ElementMap = {**names, **new}
+    return shape
+
+
+def renew(obj):
+    """Give the result of an older version lasting names before the next one
+    takes its place, so that what was picked on it is carried over."""
+    last = obj.Shape
+    if not last.isNull() and last.ElementMapSize and \
+            len(_lasting(last)) < last.ElementMapSize:
+        obj.Shape = steady(obj, last.copy())
 
 
 def _lasting(shape):
@@ -106,6 +117,6 @@ def _pieces(shape):
     names = {element: name for name, element in shape.ElementMap.items()
              if element.startswith(kind)}
     full = _in_full(shape, names.values())
-    pieces = [_OBJECT.sub("", full[names[element]]) for element in
+    pieces = [_PASSING.sub("", full[names[element]]) for element in
               sorted(names, key=lambda e: int(e[4:]))]
     return sorted(pieces) if kind == "Face" else pieces

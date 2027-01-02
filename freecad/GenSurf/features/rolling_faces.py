@@ -249,6 +249,43 @@ class Strand:
         return here.place - across, here.place + across
 
 
+def divided_along(shape, lines, size):
+    """Divide faces along lines on them, for a fillet of this size. What
+    the kernel takes for a line in the parameters of a face can be far from
+    it when the line is long; then it is given a better one."""
+    room = _JOIN * size
+    best = None
+    for careful in (False, True):
+        if careful:
+            lines = [line.Curve.toShape(*line.ParameterRange)
+                     for line in lines]
+            for line in lines:
+                for face in shape.Faces:
+                    _describe(line, face, room)
+        out = shape.generalFuse(lines, room)
+        off = max((edge.Tolerance for group in out[1][1:]
+                   for piece in group for edge in piece.Edges),
+                  default=0.0)
+        if best is None or off < best[0]:
+            best = off, out
+        if off < 3.0 * room:
+            break
+    return best[1]
+
+
+def _describe(line, face, room):
+    """Give a line its parameters on a face, if it is on it."""
+    ends = line.ParameterRange
+    for share in (0.5, 0.21, 0.83):
+        place = Part.Vertex(line.valueAt(
+            ends[0] + share * (ends[1] - ends[0])))
+        if face.distToShape(place)[0] > room:
+            return
+    fix = Part.ShapeFix.Edge()
+    fix.fixAddPCurve(line, face, False, 1e-7)
+    fix.fixSameParameter(line)
+
+
 class RolledFillet:
     """One or several strands, the walls cut back to them, and all of it
     joined.
@@ -285,7 +322,7 @@ class RolledFillet:
         shape = self.rolling.walls[wall].whole
         lines = [edge for strand in self.strands
                  for edge in strand.line(wall)]
-        found, images = self._divided(shape, lines)
+        found, images = divided_along(shape, lines, self.size)
         pieces = [f for p in images[0] for f in p.Faces] or found.Faces
         cuts = Known(e for group in images[1:] for p in group
                      for e in p.Edges)
@@ -302,42 +339,6 @@ class RolledFillet:
         if stay & go:
             raise _InTheWay
         return [face for i in sorted(stay) for face in groups[i]] or None
-
-    def _divided(self, shape, lines):
-        """Divide faces along lines on them. What the kernel takes for a
-        line in the parameters of a face can be far from it when the line
-        is long; then it is given a better one."""
-        room = _JOIN * self.size
-        best = None
-        for careful in (False, True):
-            if careful:
-                lines = [line.Curve.toShape(*line.ParameterRange)
-                         for line in lines]
-                for line in lines:
-                    for face in shape.Faces:
-                        self._describe(line, face, room)
-            out = shape.generalFuse(lines, room)
-            off = max((edge.Tolerance for group in out[1][1:]
-                       for piece in group for edge in piece.Edges),
-                      default=0.0)
-            if best is None or off < best[0]:
-                best = off, out
-            if off < 3.0 * room:
-                break
-        return best[1]
-
-    @staticmethod
-    def _describe(line, face, room):
-        """Give a line its parameters on a face, if it is on it."""
-        ends = line.ParameterRange
-        for share in (0.5, 0.21, 0.83):
-            place = Part.Vertex(line.valueAt(
-                ends[0] + share * (ends[1] - ends[0])))
-            if face.distToShape(place)[0] > room:
-                return
-        fix = Part.ShapeFix.Edge()
-        fix.fixAddPCurve(line, face, False, 1e-7)
-        fix.fixSameParameter(line)
 
     @staticmethod
     def _sides(strand, wall, groups):
