@@ -53,8 +53,8 @@ groups that bring related operators together:
     set for each end section and border rail by itself, measured on the
     finished surface; optional spine; seam point and direction per
     section, matched automatically, with a twist warning; sections
-    matched by length, by parameter, or at vertices, tangent breaks or
-    curvature breaks); Fill (G0 / G1 / G2 per edge, measured, with a
+    matched by length, by parameter, at vertices, tangent breaks or
+    curvature breaks, or at points picked by hand); Fill (G0 / G1 / G2 per edge, measured, with a
     warning where it is not reached; passing points); Blend (G0 / G1 / G2 per side, with tension; each of
     its four corners in line with the support or free);
     Developable Surface (the panel between two rails that can be cut from

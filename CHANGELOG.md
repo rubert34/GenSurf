@@ -233,6 +233,15 @@ current names of the operators.
     *Fixed*: they stay on the model, along X, Y or Z.
   - The number of stripes, how much is black, and whether edges are shown.
   - Each surface gets a fine mesh of its own, whatever its display settings.
+- Loft: *Matching points*. Click vertices or points on the sections that
+  belong together, and the surface runs from one to the next. Each point
+  finds its own section; a section without any takes the places in between.
+  The surface stays one smooth face across them, unless the sections have a
+  corner there. On closed sections the first point of each is the seam.
+- When an input is deleted that a tool can do without (the direction of a
+  move, a limit, a support), the tool says so and keeps its last result,
+  until something else is picked or its panel is left with OK. It used to fall
+  back to a default without a word: a move along a line became one along Z.
 - Loft is rebuilt around its rails and supports:
   - Any number of rails, also between the borders.
   - Position, Tangent or Curvature on each rail along the border and on the
@@ -257,6 +266,21 @@ current names of the operators.
   code, `package.xml` and the whole test suite on FreeCAD 26.3.
 
 ### Fixed
+- When one of several picks was deleted, the settings of the picks after it
+  moved to the wrong ones: the side to keep in Cut and Trim, the tangents of
+  a Spline, the seam, support, continuity and direction of a Loft's
+  sections, the propagation in Extract.
+- Arcs that pass the start of their circle (from 270 to 450 degrees, say):
+  the rails of a Loft on such sections were not followed, a limit of
+  Boundary Curves was ignored, and a click with Isoparametric Curve or Point
+  on such a face gave a place at its border.
+- A length along an ellipse, a parabola or an offset curve was off by up to
+  2 % of the curve, for instance in Point and in the matching of a Loft.
+- Loft with many closed sections: three times as fast.
+- Loft with rails, supports or matching points on large, wavy sections could
+  stay 0.02 mm off them; it now adds points where they are needed. It no
+  longer says that it doubles back where a section only turns sharply.
+- In a Loft's panel, a click on a closed curve was taken for a seam point.
 - A search for wrong results that nothing warned of, on shapes the tools are
   not usually tried on:
   - An input that is deleted, or a picked face that is gone, is an error

@@ -38,6 +38,7 @@ from . import loft_engine, loft_rails, loft_sections, skinning
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    resolve_linksublist, make_feature, curve_wires,
                    KERNEL_ERRORS)
+from .matching_points import MatchingPoints
 from .picks import shape_of
 from .registry import register
 
@@ -121,6 +122,10 @@ class Loft(GSFeature):
          "parameter, or segment by segment between vertices, tangent "
          "breaks, or tangent & curvature breaks (those need the same "
          "number of segments on every section)", None),
+        ("App::PropertyLinkSubList", "MatchingPoints", "Loft",
+         "Vertices or points on the sections that belong together: the "
+         "surface runs from one to the next. Each belongs to the section it "
+         "lies on", None),
         ("App::PropertyBool", "Ruled", "Loft",
          "Straight (ruled) transitions between sections", False),
         ("App::PropertyBool", "AutoOrient", "Loft",
@@ -626,6 +631,12 @@ class Loft(GSFeature):
                 "algorithm (until then the sections are matched by "
                 "length); right-click the Loft and choose Upgrade to "
                 "current algorithm", ["Matching"], severity=WARNING))
+        if obj.MatchingPoints and not current:
+            self.report(obj, GenSurfError(
+                "loft-upgrade-for-matching",
+                "matching points need the current Loft algorithm; "
+                "right-click the Loft and choose Upgrade to current "
+                "algorithm", ["MatchingPoints"], severity=WARNING))
         if self.algo_version(obj) >= 2:
             return self._build_prepared(obj, wires, rail_wires, constrained,
                                         sup_first, c_first, sup_last, c_last)
@@ -696,21 +707,45 @@ class Loft(GSFeature):
             seams[row] = shape.Vertexes[0].Point
         return seams
 
+    @staticmethod
+    def _matching_picks(obj):
+        """[(name, point)]"""
+        out = []
+        for linked, sub in Loft._entries_flat(obj.MatchingPoints):
+            shape = shape_of(linked, sub)
+            name = f"{linked.Label}.{sub}" if sub else linked.Label
+            if len(shape.Vertexes) != 1 or shape.Edges:
+                raise GenSurfError(
+                    "matching-point-off",
+                    f"{name} is not a vertex or a point", ["MatchingPoints"])
+            out.append((name, shape.Vertexes[0].Point))
+        return out
+
     def _build_prepared(self, obj, wires, rail_wires, constrained,
                         sup_first, c_first, sup_last, c_last):
+        seams, chosen = self._seam_points(obj), None
+        if obj.MatchingPoints and self.algo_version(obj) >= 6:
+            chosen = MatchingPoints(self._matching_picks(obj), wires)
+            seams = chosen.seams(wires, seams)
+            for issue in chosen.issues:
+                self.report(obj, issue)
         sections = loft_sections.prepare(
-            wires, self._seam_points(obj),
-            list(obj.SectionDirections or []), obj.AutoOrient)
+            wires, seams, list(obj.SectionDirections or []),
+            obj.AutoOrient)
         limit = float(getattr(obj.TwistLimit, "Value", obj.TwistLimit))
+        if chosen and chosen.count:
+            limit = 0.0   # the turn was asked for
         for issue in loft_sections.check(sections, limit):
             self.report(obj, issue)
 
         n = min(max(int(obj.Samples), 8), _MAX_SAMPLES)
         if self.algo_version(obj) >= 3:
             matched = loft_sections.match(sections, obj.Matching)
-            if self.algo_version(obj) >= 6 and (constrained or rail_wires):
+            marks = chosen.sets(sections) if chosen else []
+            if self.algo_version(obj) >= 6 and (
+                    constrained or rail_wires or marks):
                 return self._build_on_rails(
-                    obj, matched, rail_wires, {
+                    obj, matched, rail_wires, marks, {
                         end: support for end, support in (
                             (0, (sup_first, c_first)),
                             (1, (sup_last, c_last))) if support[1]})
@@ -750,7 +785,8 @@ class Loft(GSFeature):
             raise GSFeatureError(f"loft failed: {err}")
 
 
-    def _build_on_rails(self, obj, matched, rail_wires, end_supports):
+    def _build_on_rails(self, obj, matched, rail_wires, marks,
+                        end_supports):
         """Algorithm version 6: see loft_engine."""
         section_wires = [s.wire() for s in matched.sections]
         rails = []
@@ -774,7 +810,7 @@ class Loft(GSFeature):
                 matched, rails,
                 {k: s for k, s in supports.items() if s[1]}, ends,
                 spine, obj.Ruled, min(max(int(obj.Samples), 8), 100),
-                min(max(int(obj.Stations), 1), _MAX_STATIONS))
+                min(max(int(obj.Stations), 1), _MAX_STATIONS), marks=marks)
             for issue in loft.issues:
                 self.report(obj, issue)
             self.measured = "\n".join(filter(None, (

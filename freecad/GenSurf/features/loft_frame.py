@@ -17,7 +17,7 @@ import FreeCAD as App
 import numpy as np
 import Part
 
-from . import loft_sections
+from . import loft_sections, matching_points
 from .base import GenSurfError
 from .smooth import Rising, Through
 from .turns import at_length, on_stretch
@@ -136,8 +136,9 @@ class Frame:
     """The sections over a common u, matched to each other and to the
     rails."""
 
-    def __init__(self, matched, hits):
-        """hits: for each rail, its point on every section."""
+    def __init__(self, matched, hits, marks=()):
+        """hits: for each rail, its point on every section; marks: for
+        each set of matching points the same, None where it has none."""
         by_parameter = matched.within == "parameter"
         self.closed = matched.sections[0].closed
         self.walks, kinks = [], []
@@ -148,6 +149,7 @@ class Frame:
             self.walks.append(walk)
             kinks.append([walk.bounds[j] for j in joints])
         anchors = self._breaks(matched)
+        self._place_marks(marks, anchors)
         self.rail_u = self._place_rails(hits, anchors)
         us = [u for u, _xs in anchors]
         if not self.closed or not us or 0.0 not in us:
@@ -179,21 +181,55 @@ class Frame:
             out.append((cut, xs))
         return out
 
+    def _places(self, points):
+        """x of a point on every section; None where there is none."""
+        xs, first = [], None
+        for walk, point in zip(self.walks, points):
+            if point is None:
+                xs.append(None)
+                continue
+            x = walk.place(point)
+            size = walk.section.length
+            if x * size < _END or self.closed and (1 - x) * size < _END:
+                x = 0.0
+            elif (1 - x) * size < _END:
+                x = 1.0
+            if self.closed and first is not None:
+                x -= round(x - first)
+            first = x if first is None else first
+            xs.append(x)
+        return xs
+
+    def _place_marks(self, marks, anchors):
+        """Adds sets of matching points to the anchors."""
+        if not marks:
+            return
+        along = matching_points.positions([w.section for w in self.walks])
+        for points in marks:
+            xs = self._places(points)
+            known = [k for k, x in enumerate(xs) if x is not None]
+            xs = list(np.interp(along, [along[k] for k in known],
+                                [xs[k] for k in known]))
+            if any(np.allclose(a[1], xs, atol=_SAME) for a in anchors) or \
+                    all(x == 0.0 for x in xs) or all(x == 1.0 for x in xs):
+                continue
+            trial = sorted(anchors + [(sum(xs) / len(xs), xs)],
+                           key=lambda a: a[0])
+            if not self._fits(trial):
+                raise GenSurfError(
+                    "matching-points-tangled",
+                    "the matching points do not follow each other in the "
+                    "same order on every section, or squeeze a part of one "
+                    "to less than a tenth of the others. Check their number "
+                    "on each section, and the direction of the sections",
+                    ["MatchingPoints", "SectionDirections"])
+            anchors[:] = trial
+
     def _place_rails(self, hits, anchors):
         """u of every rail; adds a rail's points to the anchors."""
         out, self._loose = [], []
         for k, points in enumerate(hits):
-            xs = []
-            for walk, point in zip(self.walks, points):
-                x = walk.place(point)
-                size = walk.section.length
-                if x * size < _END or self.closed and (1 - x) * size < _END:
-                    x = 0.0
-                elif (1 - x) * size < _END:
-                    x = 1.0
-                if self.closed and xs:
-                    x -= round(x - xs[0])
-                xs.append(x)
+            xs = self._places(points)
             u = sum(xs) / len(xs)
             self._loose.append(None)
             out.append(u)

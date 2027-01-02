@@ -41,6 +41,8 @@ _PROMPTS = {
     "spine": "Pick a curve that runs along the loft.",
     "seam": "Pick the seam point of the selected closed section: "
             "one of its vertices, or a point.",
+    "match": "Click vertices or points on the sections that belong "
+             "together, as many on each section.",
 }
 
 
@@ -48,7 +50,8 @@ class LoftTaskPanel(Panel):
     def __init__(self, obj, created=False):
         self.obj = obj
         self.created = created
-        # "section" | "rail" | "sup_section" | "sup_rail" | "seam" | "spine"
+        # "section" | "rail" | "sup_section" | "sup_rail" | "seam" |
+        # "spine" | "match"
         self.mode = None
 
         self.form = QtWidgets.QWidget()
@@ -58,9 +61,16 @@ class LoftTaskPanel(Panel):
         self.sec_table = self._make_table(
             "Sections", layout, self._sec_buttons,
             extra=("Seam", "Direction"), more=self._seam_buttons)
+        self.match_name = self._make_line(
+            "Matching points (optional)", "none", layout,
+            (("Add", lambda: self._set_mode("match")),
+             ("Undo last", self._drop_match), ("Clear", self._clear_match)))
         self.gui_table = self._make_table("Rails", layout,
                                           self._gui_buttons)
-        self.spine_name = self._make_spine(layout)
+        self.spine_name = self._make_line(
+            "Spine (optional)", "automatic, from section to section", layout,
+            (("Select", lambda: self._set_mode("spine")),
+             ("Reset", self._reset_spine)))
 
         self.hint = QtWidgets.QLabel("")
         self.hint.setWordWrap(True)
@@ -115,20 +125,33 @@ class LoftTaskPanel(Panel):
         layout.addWidget(box)
         return table
 
-    def _make_spine(self, layout):
-        box = QtWidgets.QGroupBox("Spine (optional)")
+    @staticmethod
+    def _make_line(title, empty, layout, buttons):
+        """A group with one line of text and its buttons."""
+        box = QtWidgets.QGroupBox(title)
         row = QtWidgets.QHBoxLayout(box)
         name = QtWidgets.QLineEdit()
         name.setReadOnly(True)
-        name.setPlaceholderText("automatic, from section to section")
+        name.setPlaceholderText(empty)
         row.addWidget(name, 1)
-        for label, call in (("Select", lambda: self._set_mode("spine")),
-                            ("Reset", self._reset_spine)):
+        for label, call in buttons:
             button = QtWidgets.QPushButton(label)
             button.clicked.connect(call)
             row.addWidget(button)
         layout.addWidget(box)
         return name
+
+    def _write_match(self, entries):
+        self.obj.MatchingPoints = [(o, [s]) for o, s in entries]
+        self._recompute()
+        self.refresh()
+
+    def _drop_match(self):
+        self._write_match(self._entries(self.obj.MatchingPoints)[:-1])
+
+    def _clear_match(self):
+        self.mode = None
+        self._write_match([])
 
     def _reset_spine(self):
         self.obj.Spine = None
@@ -210,6 +233,10 @@ class LoftTaskPanel(Panel):
             self.sec_table.setItem(r, 4, QtWidgets.QTableWidgetItem(
                 "reversed" if reverse else ""))
 
+        names = [label_of(*pick)
+                 for pick in self._entries(obj.MatchingPoints)]
+        self.match_name.setText(f"{len(names)} picked" if names else "")
+        self.match_name.setToolTip("\n".join(names))
         spine = self._entries([obj.Spine] if obj.Spine else [])
         self.spine_name.setText(label_of(*spine[0]) if spine else "")
 
@@ -393,6 +420,10 @@ class LoftTaskPanel(Panel):
         shape = self._shape_of(picked, sub)
         return shape.ShapeType == "Face" or len(shape.Faces) == 1
 
+    def _is_point(self, picked, sub):
+        shape = self._shape_of(picked, sub)   # a circle has a vertex too
+        return len(shape.Vertexes) == 1 and not shape.Edges
+
     def _append_row(self, prop, picked, sub):
         current = [(o, list(ss))
                    for o, ss in (getattr(self.obj, prop) or [])]
@@ -406,7 +437,7 @@ class LoftTaskPanel(Panel):
             r = self._selected_section()
             if r is None:
                 return
-            if len(self._shape_of(picked, sub).Vertexes) != 1:
+            if not self._is_point(picked, sub):
                 self.hint.setText("pick a VERTEX or a point")
                 return
             seam_map = self._support_map("SeamPoints", "SeamPointRows")
@@ -417,6 +448,20 @@ class LoftTaskPanel(Panel):
             self._recompute()
             self.refresh()
             self.sec_table.selectRow(r)
+            return
+        if self.mode == "match":
+            if not self._is_point(picked, sub):
+                self.hint.setText(
+                    "pick a VERTEX or a point (Point makes one anywhere on "
+                    "a section)")
+                return
+            picks = self._entries(self.obj.MatchingPoints)
+            pick = picked, sub or ""
+            if pick in picks:    # clicked again: taken out
+                picks.remove(pick)
+            else:
+                picks.append(pick)
+            self._write_match(picks)
             return
         if self.mode == "spine":
             if not self._is_curveish(picked, sub):
