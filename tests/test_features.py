@@ -2386,8 +2386,8 @@ def test_line_point_point_with_extensions(doc):
     p2 = doc.addObject("Part::Feature", "LP2")
     p2.Shape = Part.Vertex(App.Vector(10, 0, 0))
     ln = make_line(doc)
-    ln.Point1 = (p1, ["Vertex1"])
-    ln.Point2 = (p2, ["Vertex1"])
+    ln.From = (p1, ["Vertex1"])
+    ln.To = (p2, ["Vertex1"])
     assert_recomputes(doc)
     assert math.isclose(ln.Shape.Length, 10.0, rel_tol=1e-9)
 
@@ -2409,8 +2409,8 @@ def test_line_tangent_to_curve(doc):
     p = doc.addObject("Part::Feature", "LTp")
     p.Shape = Part.Vertex(App.Vector(10, 0, 0))  # arc start
     ln = make_line(doc)
-    ln.LineType = "Tangent to curve"
-    ln.Point1 = (p, ["Vertex1"])
+    ln.LineType = "Along a direction"
+    ln.From = (p, ["Vertex1"])
     ln.DirectionRef = (arc_obj, "")
     ln.Length = "8 mm"
     assert_recomputes(doc)
@@ -2424,11 +2424,11 @@ def test_line_normal_to_surface(doc):
     p = doc.addObject("Part::Feature", "LNp")
     p.Shape = Part.Vertex(App.Vector(5, 5, 0))
     ln = make_line(doc)
-    ln.LineType = "Normal to surface"
-    ln.Point1 = (p, ["Vertex1"])
+    ln.LineType = "Along a direction"
+    ln.From = (p, ["Vertex1"])
     ln.DirectionRef = (support, ["Face1"])
     ln.Length = "6 mm"
-    ln.MirroredExtent = True
+    ln.BothSides = True
     assert_recomputes(doc)
     zs = [v.Z for v in ln.Shape.Vertexes]
     assert math.isclose(max(zs) - min(zs), 12.0, rel_tol=1e-9)
@@ -2736,7 +2736,7 @@ def test_circle_center_radius_and_angles(doc):
     assert math.isclose(ci.Shape.Length, 2 * math.pi * 4, rel_tol=1e-9)
     assert all(abs(v.Z) < 1e-9 for v in ci.Shape.Vertexes)
 
-    ci.Limitation = "Start/End angles"
+    ci.Extent = "Angles"
     ci.Start, ci.End = "0 deg", "90 deg"
     assert_recomputes(doc)
     assert math.isclose(ci.Shape.Length, math.pi * 4 / 2, rel_tol=1e-9)
@@ -2749,9 +2749,9 @@ def test_circle_center_point(doc):
     p = doc.addObject("Part::Feature", "CPp")
     p.Shape = Part.Vertex(App.Vector(3, 4, 0))
     ci = make_circle(doc)
-    ci.CircleType = "Center and point"
+    ci.SizeBy = "Up to"
     ci.Center = (c, ["Vertex1"])
-    ci.Point1 = (p, ["Vertex1"])
+    ci.UpTo = (p, ["Vertex1"])
     assert_recomputes(doc)
     assert math.isclose(ci.Shape.Length, 2 * math.pi * 5, rel_tol=1e-9)
 
@@ -2763,20 +2763,20 @@ def test_circle_two_points_radius(doc):
     p2 = doc.addObject("Part::Feature", "C2b")
     p2.Shape = Part.Vertex(App.Vector(6, 0, 0))
     ci = make_circle(doc)
-    ci.CircleType = "Two points and radius"
-    ci.Point1 = (p1, ["Vertex1"])
-    ci.Point2 = (p2, ["Vertex1"])
+    ci.CircleType = "Through or touching"
+    ci.First = (p1, ["Vertex1"])
+    ci.Second = (p2, ["Vertex1"])
     ci.Radius = "5 mm"
     assert_recomputes(doc)
     for pt in (App.Vector(0, 0, 0), App.Vector(6, 0, 0)):
         assert ci.Shape.distToShape(Part.Vertex(pt))[0] < 1e-9
     center1 = ci.Shape.Edges[0].Curve.Location
-    ci.SecondSolution = True
+    ci.Solution = 1
     assert_recomputes(doc)
     center2 = ci.Shape.Edges[0].Curve.Location
     assert (center1 - center2).Length > 7.9  # (3,4) vs (3,-4)
 
-    ci.Limitation = "Trimmed ends"
+    ci.Extent = "Arc"
     assert_recomputes(doc)
     assert ci.Shape.Length < 2 * math.pi * 5 / 2 + 1e-6
     for pt in (App.Vector(0, 0, 0), App.Vector(6, 0, 0)):
@@ -2792,20 +2792,20 @@ def test_circle_three_points_trimmed(doc):
         o.Shape = Part.Vertex(p)
         objs.append(o)
     ci = make_circle(doc)
-    ci.CircleType = "Three points"
-    ci.Point1 = (objs[0], ["Vertex1"])
-    ci.Point2 = (objs[1], ["Vertex1"])
-    ci.Point3 = (objs[2], ["Vertex1"])
+    ci.CircleType, ci.SizeBy = "Through or touching", "Up to"
+    ci.First = (objs[0], ["Vertex1"])
+    ci.Second = (objs[2], ["Vertex1"])
+    ci.UpTo = (objs[1], ["Vertex1"])
     assert_recomputes(doc)
     for p in pts:
         assert ci.Shape.distToShape(Part.Vertex(p))[0] < 1e-9
 
-    ci.Limitation = "Trimmed ends"
+    ci.Extent = "Arc"
     assert_recomputes(doc)
     trimmed_len = ci.Shape.Length
     # the kept arc passes through the middle point
     assert ci.Shape.distToShape(Part.Vertex(pts[1]))[0] < 1e-9
-    ci.Limitation = "Complementary"
+    ci.Extent = "Other arc"
     assert_recomputes(doc)
     assert ci.Shape.distToShape(Part.Vertex(pts[1]))[0] > 0.5
     full = 2 * math.pi * ci.Shape.Edges[0].Curve.Radius
@@ -2818,9 +2818,9 @@ def test_circle_center_and_axis(doc):
     p = doc.addObject("Part::Feature", "CAp")
     p.Shape = Part.Vertex(App.Vector(4, 0, 5))
     ci = make_circle(doc)
-    ci.CircleType = "Center and axis"
+    ci.CircleType, ci.SizeBy = "Around an axis", "Up to"
     ci.Axis = (ax, "")
-    ci.Point1 = (p, ["Vertex1"])
+    ci.UpTo = (p, ["Vertex1"])
     assert_recomputes(doc)
     assert math.isclose(ci.Shape.Length, 2 * math.pi * 4, rel_tol=1e-9)
     assert abs(ci.Shape.BoundBox.ZMin - 5) < 1e-9

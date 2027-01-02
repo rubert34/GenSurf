@@ -1087,6 +1087,63 @@ def plane_definitions():
         App.closeDocument(doc.Name)
 
 
+def lines_by_clicking():
+    """Line: touches two circles where they are clicked; a button takes the
+    next solution; each end shows only what its rule needs."""
+    from freecad.GenSurf.ui import commands
+    doc = App.newDocument("SmokeLines")
+    try:
+        for name, x, r in (("One", 0, 10), ("Other", 50, 20)):
+            doc.addObject("Part::Feature", name).Shape = Part.makeCircle(
+                r, App.Vector(x, 0, 0))
+        doc.recompute()
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(doc.Name, "One", "Edge1", 0, 10, 0)
+        Gui.Selection.addSelection(doc.Name, "Other", "Edge1", 50, -20, 0)
+        commands._COMMANDS["GenSurf_Line"].Activated()
+        _pump()
+        panel = _active_panel()
+        line = panel.obj
+
+        def sides():
+            return [v.Y > 0 for v in line.Shape.Vertexes]
+
+        def shown():
+            return [w.title() for w in panel.form.findChildren(
+                QtWidgets.QGroupBox) if w.isVisibleTo(panel.form)]
+        if line.LineType != "To a point or curve" or \
+                sides() != [True, False]:
+            raise RuntimeError(f"{line.LineType}: {sides()}")
+        if panel.another.isHidden() or \
+                panel.another.text() != "Another Solution (1 of 4)":
+            raise RuntimeError(panel.another.text())
+        seen = {tuple(sides())}
+        for _ in range(3):
+            panel.another.click()
+            seen.add(tuple(sides()))
+        if len(seen) != 4:
+            raise RuntimeError(f"solutions: {seen}")
+        panel._arm("To")
+        Gui.Selection.addSelection(doc.Name, "Other", "Edge1", 50, 20, 0)
+        _pump()
+        if sides() != [True, True]:
+            raise RuntimeError(f"clicked above: {sides()}")
+        before = shown()
+        ends = [b for b in panel.form.findChildren(QtWidgets.QPushButton)
+                if b.text() == "Up to" and b.isVisibleTo(panel.form)]
+        ends[1].click()
+        if [t for t in shown() if t not in before] != ["End: up to"] or \
+                panel.armed != "EndUpTo":
+            raise RuntimeError(f"Up to: {shown()}, {panel.armed}")
+        panel.reject()
+        _pump()
+        if len(doc.Objects) != 2:
+            raise RuntimeError("Cancel left something behind")
+    finally:
+        App.closeDocument(doc.Name)
+    return "where clicked, four solutions, a rule for each end"
+
+
 def position_without_support():
     """Blend and Loft: without a support there is only Position, and a
     support alone changes nothing; the options of a support come with
@@ -1506,6 +1563,7 @@ def run():
         check("new sketch", new_sketch)
         check("points by clicking", points_by_clicking)
         check("plane definitions", plane_definitions)
+        check("lines by clicking", lines_by_clicking)
         check("untrim", untrim_face_and_edges)
         check("comb on a surface", lambda: comb_on_a_surface(tmp))
         App.setActiveDocument("Smoke")

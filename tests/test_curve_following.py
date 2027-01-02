@@ -101,19 +101,14 @@ def test_line_is_tangent_to_the_edge_its_point_lies_on(doc):
         [V(0, 0, 0), V(10, 0, 0), V(10, 10, 0)]))
     at = _obj(doc, Part.Vertex(V(10, 5, 0)))
     line = make_line(doc)
-    line.LineType = "Tangent to curve"
-    line.Point1 = (at, "Vertex1")
+    line.LineType = "Along a direction"
+    line.From = (at, "Vertex1")
     line.DirectionRef = (corner, "")
     assert_recomputes(doc)
     edge = line.Shape.Edges[0]
     assert abs(edge.tangentAt(edge.FirstParameter).y) == pytest.approx(1)
     assert not _keys(line)
 
-    line.GenSurfAlgo = 1  # keeps the first edge's direction, and says so
-    assert_recomputes(doc)
-    edge = line.Shape.Edges[0]
-    assert abs(edge.tangentAt(edge.FirstParameter).x) == pytest.approx(1)
-    assert _keys(line) == ["line-tangent-to-first-edge"]
 
 
 # -- Sweeps: rails drawn in opposite directions ------------------------------

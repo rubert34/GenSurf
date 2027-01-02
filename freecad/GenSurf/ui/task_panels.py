@@ -68,8 +68,12 @@ def _norm_slots(proxy):
 
 def choose(obj, name, value):
     """Set an option; a feature with a ``mode_chosen`` hook then adapts
-    the values that depend on its mode."""
+    the values that depend on its mode, one with ``option_chosen`` those
+    that depend on any option."""
     setattr(obj, name, value)
+    chosen = getattr(obj.Proxy, "option_chosen", None)
+    if chosen is not None:
+        chosen(obj, name)
     hook = getattr(obj.Proxy, "mode_chosen", None)
     if name == "Mode" and hook is not None:
         hook(obj)
@@ -423,6 +427,11 @@ class FeatureTaskPanel(Panel):
                                   "Piece to choose which piece to keep")
         self.one_piece.clicked.connect(self._keep_one)
         layout.addWidget(self.one_piece)
+        self.another = QtWidgets.QPushButton()
+        self.another.setToolTip("Several results fit. The first one is the "
+                                "nearest to where the curves were clicked")
+        self.another.clicked.connect(self._take_another)
+        layout.addWidget(self.another)
         layout.addWidget(self.hint)
         layout.addStretch()
 
@@ -449,12 +458,21 @@ class FeatureTaskPanel(Panel):
         self.notes.setText(text)
         self.notes.setVisible(bool(text))
         self.one_piece.setVisible(self._in_pieces())
+        count = getattr(self.obj.Proxy, "fitting", 0)
+        self.another.setVisible(count > 1 and self.obj.isValid())
+        self.another.setText("Another Solution ({} of {})".format(
+            getattr(self.obj.Proxy, "taken", 0) + 1, count))
 
     def _in_pieces(self):
         """Is the result in several pieces, where one may be meant?"""
         obj = self.obj
         return getattr(obj.Proxy, "SEVERAL", False) and obj.isValid() and \
             not obj.Shape.isNull() and len(pieces(obj.Shape)) > 1
+
+    def _take_another(self):
+        self.obj.Proxy.another(self.obj)
+        self._recompute()
+        self._tell()
 
     def _keep_one(self):
         """OK, and then Nearest Piece with this result."""
@@ -471,6 +489,8 @@ class FeatureTaskPanel(Panel):
         self._tell()
         if name == "Mode" and self._params is not None:
             self._params.show_lengths()   # a mode may bring its own
+        elif hasattr(self.obj.Proxy, "option_chosen"):
+            self._params.show_values()
         before = {p for p, box in self._boxes.items() if not box.isHidden()}
         self._hide_unused()
         after = {p for p, box in self._boxes.items() if not box.isHidden()}
