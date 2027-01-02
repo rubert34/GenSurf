@@ -194,3 +194,26 @@ def test_an_empty_input_is_named(doc, tool):
     source.Shape = Part.Shape()
     doc.recompute()
     assert _keys(out) == ["input-empty"]
+
+
+# -- smooth curve --------------------------------------------------------------
+
+@pytest.mark.parametrize("keep", ("Edge1", "Edge2", "Vertex2", "Vertex3"))
+@pytest.mark.parametrize("gap", (V(0, 0.005, 0), V(-0.005, 0.001, 0)))
+@pytest.mark.parametrize("change", ("Whole curve", "Around breaks"))
+def test_what_is_kept_beside_a_gap(doc, change, gap, keep):
+    """The gap is closed by the other side alone, also where both overlap."""
+    source = _put(doc, Part.makeCompound([
+        Part.Arc(V(-20, 0, 0), V(-10, 1, 0), V(0, 0, 0)).toShape(),
+        Part.makeLine(gap, gap + V(12, -2.4, 0))]))
+    out = features.make_smooth_curve(doc)
+    out.Curve = [(source, ("Edge1", "Edge2"))]
+    out.Keep = [(source, (keep,))]
+    out.Change, out.LargestDeviation = change, 0.05
+    doc.recompute()
+    assert not _keys(out) and len(out.Shape.Wires) == 1
+    assert len(out.Shape.Wires[0].Edges) == len(out.Shape.Edges)
+    assert min(edge.Length for edge in out.Shape.Edges) > 1.0
+    kept = source.Shape.getElement(keep)
+    for point in [kept.Point] if keep[0] == "V" else kept.discretize(20):
+        assert out.Shape.distToShape(Part.Vertex(point))[0] < 1e-7
