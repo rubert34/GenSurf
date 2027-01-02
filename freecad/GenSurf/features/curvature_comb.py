@@ -50,6 +50,11 @@ class CurvatureComb(GSFeature):
     ENUMS = {"Sections": SECTIONS, "Lines": ("Both", "U", "V"),
              "Across": ("X", "Y", "Z", PICKED), "Spread": PLACES}
     SEGMENTED = ("Lines", "Across", "Spread")
+    FIRST = ("Sections", "Lines", "Across")
+    ADVANCED = ("Samples", "KeepScale", "Scale")
+    LABELS = {"Sections": "Teeth along", "Across": "Planes across",
+              "Samples": "Teeth", "Size": "Tooth length",
+              "KeepScale": "Keep this scale", "Marks": "Show marks"}
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Elements", "Comb",
          "Curves and edges with their own curvature; surfaces along lines "

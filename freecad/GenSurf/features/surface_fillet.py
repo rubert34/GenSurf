@@ -69,25 +69,28 @@ class SurfaceFillet(Rounding, GSFeature):
     ALGO_VERSION = 2  # 2: supports of several joined faces
     REQUIRED_LINKS = ("Support1", "Support2")
     INPUT_SLOTS = (
-        ("Support1", "First support surface", ("Face", "Shell"), False),
-        ("Support2", "Second support surface", ("Face", "Shell"), False),
-        ("Support3", "Support in the middle", ("Face", "Shell"), False),
-        ("ContactLine", "Contact line (on a support)", ("Edge", "Wire"),
+        ("Support1", "First surface", ("Face", "Shell"), False),
+        ("Support2", "Second surface", ("Face", "Shell"), False),
+        ("Support3", "Surface in the middle", ("Face", "Shell"), False),
+        ("ContactLine", "Contact line, on one of the surfaces",
+         ("Edge", "Wire"),
          False),
-        ("Spine", "Spine (blank: a rolling ball)", ("Edge", "Wire"), True),
+        ("Spine", "Spine (else a rolling ball)", ("Edge", "Wire"), True),
     )
     PROPERTIES = (
         ("App::PropertyLinkSub", "Support1", "Fillet",
          "First support surface", None),
         ("App::PropertyLinkSub", "Support2", "Fillet",
          "Second support surface", None),
+    ) + fillet_rolled.OPTIONS[:5] + OPTIONS + fillet_rolled.OPTIONS[5:] + (
         ("App::PropertyBool", "ReverseSide1", "Fillet",
          "Keep the other side of support 1", False),
         ("App::PropertyBool", "ReverseSide2", "Fillet",
          "Keep the other side of support 2", False),
-    ) + fillet_rolled.OPTIONS[:5] + OPTIONS + fillet_rolled.OPTIONS[5:]
+    )
     ENUMS = {**ENUMS, **fillet_rolled.ENUMS, "Size": SIZES + (LINE,)}
     SEGMENTED = BUTTONS + fillet_rolled.BUTTONS
+    FIRST = ("Touching",)
     LABELS = {**LABELS, **fillet_rolled.LABELS}
 
     def required(self, obj):

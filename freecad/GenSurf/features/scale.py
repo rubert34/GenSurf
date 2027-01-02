@@ -35,12 +35,14 @@ class Scale(Moved):
          ("Vertex", "Face", "Edge"), False),
         ("Measure", "Measured: an edge, or two points",
          ("Edge", "Vertex"), False, True),
-        ("Centre", "Centre: a point (optional)", ("Vertex",), True),
-        ("Axes", "Axes: coordinate system or datum plane (optional)", None,
+        ("Centre", "Center: a point (optional)", ("Vertex",), True),
+        ("Axes", "Axes: coordinate system or plane (else X, Y and Z)", None,
          True),
     )
     ENUMS = {"Mode": ("Ratio", "Size", "X Y Z"),
              "Result": ("Scaled", ORIGINAL)}
+    FIRST = ("Mode",)
+    LABELS = {"Mode": "Scale by"}
     SEGMENTED = ("Mode", "Result")
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Elements", "Scale",

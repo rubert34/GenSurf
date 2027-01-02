@@ -137,11 +137,12 @@ class Split(SideChoice, GSFeature):
     REQUIRED_LINKS = ("Element", "Cutters")
     ROWS = {"Cutters": ("OtherSides",)}
     INPUT_SLOTS = (
-        ("Element", "Element to cut (surface or curve)",
+        ("Element", "Element to cut: surface, curve or solid",
          ("Face", "Shell", "Edge", "Wire"), False),
-        ("Cutters", "Cutting elements (surfaces, planes or curves)",
+        ("Cutters", "Cut with: surfaces, planes or curves",
          ("Face", "Shell", "Edge", "Wire"), False, True),
     )
+    ADVANCED = ("Tolerance",)
     PROPERTIES = (
         ("App::PropertyLinkSub", "Element", "Cut",
          "Element to be cut", None),
@@ -157,7 +158,8 @@ class Split(SideChoice, GSFeature):
          "Carry a cut that stops short on to the border of the element",
          True),
         ("App::PropertyDistance", "Tolerance", "Cut",
-         "Extra boolean tolerance for near-touching geometry (fuzzy)",
+         "Elements this close to each other count as touching. Raise it only "
+         "if a cut fails where they almost touch",
          "0 mm"),
     )
     ENUMS = {"Keep": ("Picked part", "The rest", "All parts")}
