@@ -291,6 +291,12 @@ class GSFeature:
             self._issues.append(err)
             self._print(obj, err)
             raise
+        except Exception as err:    # said in the panel, not only in the log
+            self._issues.append(GenSurfError(
+                "internal", "this did not work, for a reason GenSurf does "
+                f"not know ({type(err).__name__}: "
+                f"{str(err).strip() or 'no details'})"))
+            raise
         moved = picks.overlooked(obj)
         if moved or self._left_behind:
             self.report(obj, GenSurfError(

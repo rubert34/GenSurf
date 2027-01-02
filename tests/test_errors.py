@@ -86,3 +86,16 @@ def test_existing_errors_are_routed_too(doc):
     doc.recompute()
     issue, = ex.Proxy.issues()
     assert issue.severity == ERROR and issue.key == "generic"
+
+
+def test_an_unexpected_error_is_said_in_the_panel(doc, monkeypatch):
+    from freecad.GenSurf.features import make_datum_plane
+    plane = make_datum_plane(doc)
+
+    def fail(_obj):
+        raise ZeroDivisionError("division by zero")
+    monkeypatch.setattr(plane.Proxy, "build", fail)
+    monkeypatch.setattr(plane.Proxy, "required", lambda _obj: ())
+    doc.recompute()
+    issue, = plane.Proxy.issues()
+    assert issue.key == "internal" and "division by zero" in issue.message

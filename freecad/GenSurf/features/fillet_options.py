@@ -162,7 +162,7 @@ class Rounding:
                 "fillet-kinks", "straight changes of size meet at an angle, "
                 "which curvature-continuous sides cannot follow: choose "
                 "Smooth", ("Between", "Continuity"))
-        self._mark(obj, runs, sorted(stops))
+        self.mark(obj, runs, sorted(stops))
         try:
             fit = Fitted(shape, list(zip(runs, laws)), obj.Size == WIDTH)
         except GenSurfError as err:
@@ -222,6 +222,11 @@ class Rounding:
         """The fillet with curvature-continuous sides; says in the panel
         what came out."""
         result = fillet.build()
+        self.tell_eased(obj, fillet, least_ball, most_ball)
+        return result
+
+    def tell_eased(self, obj, fillet, least_ball, most_ball):
+        """fillet: an ``Outcome``"""
         least = least_ball / fillet.wider
         most = max(most_ball / fillet.wider, fillet.radii[1])
         arc = fillet.arcs
@@ -241,9 +246,8 @@ class Rounding:
                 f"{_mm(wanted[0])} leaves no arc in the middle: it goes up "
                 f"to {_mm(wanted[1])} there. Less lead-in keeps the radius",
                 ("LeadIn", obj.Size), severity=WARNING))
-        return result
 
-    def _mark(self, obj, runs, stops):
+    def mark(self, obj, runs, stops):
         marks = []
         for run in runs:
             for at, size in stops:

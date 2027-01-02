@@ -80,6 +80,22 @@ current names of the operators.
   - The panel says which radius came out, how much of the turn the arc takes
     and how close the sides are. Where the faces meet at such a sharp angle
     that no arc would be left, the radius grows, and it says so.
+- Surface Fillet does what a ball does that rolls between the supports, also
+  where they do not meet:
+  - *Three supports*: the fillet touches all of them and takes the place of
+    the one in the middle. Its radius follows, and the panel says it.
+  - *Contact line*: pick a curve on one support, and the fillet touches the
+    support there. Its radius follows along the way.
+  - *Spine*: sections square to a curve, instead of those of a ball.
+  - *Section*: round, or a conic that is fuller or flatter and touches the
+    supports along the same lines.
+  - *Ends*, where one support ends before the other: smooth or straight from
+    one border to the other, or square at the shorter or the longer one.
+  - Each support can be cut and joined to the fillet, or left as it is.
+  - If there is no fillet, the panel says which radius would fit, or which
+    side of a support to take. Where a fillet stops early, it says why.
+  - It steps in by itself where a rounded edge fails.
+- An error that GenSurf did not expect is now said in the panel as well.
 - Edge Fillet and Surface Fillet can change along the edge:
   - *Changing*: one radius at the start, one at the end, and any number in
     between. Click on the edge, or on the fillet, to add a place; the list in

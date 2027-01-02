@@ -445,7 +445,7 @@ def test_surface_fillet_refusals_name_the_reason(doc):
     far = _strip(*ZIGZAG).translated(V(0, 0, 200))
     with pytest.raises(GenSurfError) as err:
         _build(_fillet(doc, _level(-50, 50), far))
-    assert err.value.key == "supports-apart"
+    assert err.value.key == "fillet-no-contact"
     with pytest.raises(GenSurfError) as err:
         _build(_fillet(doc, _level(-50, 50),
                        _strip((-50, 0), (0, 40), (50, 0)), 60))

@@ -812,6 +812,80 @@ def smooth_fillet():
         App.closeDocument(doc.Name)
 
 
+def rolled_fillet():
+    """Surface Fillet: across three supports, then up to a contact line and
+    along a spine, all by clicks; OK hides what the fillet takes the place
+    of."""
+    from freecad.GenSurf.ui import commands
+    doc = App.newDocument("SmokeRolled")
+    try:
+        box = Part.makeBox(100, 12, 30)
+        sides = []
+        for way in ((0, -1, 0), (0, 1, 0), (0, 0, 1)):
+            sides.append(doc.addObject("Part::Feature", "Side"))
+            sides[-1].Shape = next(
+                f for f in box.Faces
+                if (f.normalAt(0, 0) - App.Vector(*way)).Length < 1e-6)
+        line = doc.addObject("Part::Feature", "Line")
+        line.Shape = Part.makeLine(App.Vector(0, 0, 21),
+                                   App.Vector(100, 0, 24))
+        spine = doc.addObject("Part::Feature", "Spine")
+        spine.Shape = Part.makeLine(App.Vector(0, 6, 30),
+                                    App.Vector(100, 6, 30))
+        doc.recompute()
+        Gui.Selection.clearSelection()
+        for side in sides[:2]:
+            Gui.Selection.addSelection(side, "Face1")
+        commands._COMMANDS["GenSurf_SurfaceFillet"].Activated()
+        _pump()
+        panel = _active_panel()
+        fillet = panel.obj
+        press = {b.text(): b for b in panel.form.findChildren(
+            QtWidgets.QPushButton)}
+
+        def shown():
+            return {p for p, box in panel._boxes.items()
+                    if box.isVisibleTo(panel.form)}
+        if shown() != {"Support1", "Support2", "Spine"}:
+            raise RuntimeError(f"two supports: {shown()}")
+        press["Three supports"].click()
+        _pump()
+        if shown() != {"Support1", "Support2", "Support3", "Spine"} or \
+                panel.armed != "Support3":
+            raise RuntimeError(f"three supports: {shown()} {panel.armed}")
+        Gui.Selection.addSelection(doc.Name, sides[2].Name, "Face1")
+        _pump()
+        if "Radius 6 mm" not in panel.notes.text():
+            raise RuntimeError(f"three supports: {panel.notes.text()!r}")
+        press["Two supports"].click()
+        fillet.Support2 = (sides[2], ["Face1"])
+        fillet.ReverseSide1 = fillet.ReverseSide2 = True
+        press["Contact line"].click()
+        _pump()
+        if panel.armed != "ContactLine" or "Radius" in {
+                w.text() for w in panel._params.findChildren(
+                    QtWidgets.QLabel) if w.isVisibleTo(panel.form)}:
+            raise RuntimeError(f"contact line: {panel.armed}")
+        Gui.Selection.addSelection(doc.Name, line.Name, "Edge1")
+        _pump()
+        if "Radius 6 mm to 9 mm" not in panel.notes.text():
+            raise RuntimeError(f"contact line: {panel.notes.text()!r}")
+        Gui.Selection.addSelection(doc.Name, spine.Name, "Edge1")
+        _pump()
+        if not fillet.Spine or not fillet.isValid():
+            raise RuntimeError(f"spine: {panel.notes.text()!r}")
+        press["Three supports"].click()
+        fillet.Support2 = (sides[1], ["Face1"])
+        doc.recompute()
+        panel.accept()
+        _pump()
+        if any(side.ViewObject.Visibility for side in sides):
+            raise RuntimeError("a replaced support is still shown")
+    finally:
+        App.closeDocument(doc.Name)
+    return "three supports, a contact line, a spine"
+
+
 def changing_fillet():
     """Edge Fillet: Changing lists the places in between; a click on the
     edge or on the fillet adds one there; Cancel leaves nothing."""
@@ -1427,6 +1501,7 @@ def run():
         check("developable surface", developable_panel)
         check("blend corners", blend_corners)
         check("smooth fillet", smooth_fillet)
+        check("rolled fillet", rolled_fillet)
         check("changing fillet", changing_fillet)
         check("new sketch", new_sketch)
         check("points by clicking", points_by_clicking)

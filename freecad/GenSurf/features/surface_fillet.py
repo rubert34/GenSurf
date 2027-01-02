@@ -1,4 +1,4 @@
-"""Surface Fillet — a rolling-ball fillet surface between two supports.
+"""Surface Fillet — a rolling-ball fillet between two supports, or three.
 
 The supports are mutually trimmed at their intersection (each keeps one
 side; ReverseSide1/2 flips which), joined into a shell, and the edges they
@@ -11,9 +11,9 @@ across all of them (algorithm 2). Algorithm 1 used the first face only.
 The size, constant or changing along the seam, and the way the fillet meets
 the supports are options it shares with Edge Fillet (``fillet_options``).
 
-Not implemented: the three-surface fillet (no OCC entry point), conic
-sections, and keeping the supports untrimmed — the supports are always
-trimmed.
+What the kernel cannot do is left to GenSurf's own rolling ball
+(``fillet_rolled``): three supports, a contact line, a spine, conic
+sections, supports that do not meet, and supports that stay as they are.
 """
 
 import Part
@@ -21,7 +21,9 @@ import Part
 from .base import (WARNING, GSFeature, GSFeatureError, GenSurfError,
                    make_feature, resolve_linksub)
 from .cutting import Cut, Known, NotCutThrough
-from .fillet_options import BUTTONS, ENUMS, LABELS, OPTIONS, Rounding
+from . import fillet_rolled
+from .fillet_options import BUTTONS, ENUMS, LABELS, OPTIONS, Rounding, SIZES
+from .fillet_rolled import LINE, THREE, rolled, wants_rolling
 from .registry import register
 from .split import kept_pieces, side_value
 
@@ -68,6 +70,10 @@ class SurfaceFillet(Rounding, GSFeature):
     INPUT_SLOTS = (
         ("Support1", "First support surface", ("Face", "Shell"), False),
         ("Support2", "Second support surface", ("Face", "Shell"), False),
+        ("Support3", "Support in the middle", ("Face", "Shell"), False),
+        ("ContactLine", "Contact line (on a support)", ("Edge", "Wire"),
+         False),
+        ("Spine", "Spine (blank: a rolling ball)", ("Edge", "Wire"), True),
     )
     PROPERTIES = (
         ("App::PropertyLinkSub", "Support1", "Fillet",
@@ -78,18 +84,48 @@ class SurfaceFillet(Rounding, GSFeature):
          "Keep the other side of support 1", False),
         ("App::PropertyBool", "ReverseSide2", "Fillet",
          "Keep the other side of support 2", False),
-    ) + OPTIONS
-    ENUMS = ENUMS
-    SEGMENTED = BUTTONS
-    LABELS = LABELS
+    ) + fillet_rolled.OPTIONS[:5] + OPTIONS + fillet_rolled.OPTIONS[5:]
+    ENUMS = {**ENUMS, **fillet_rolled.ENUMS, "Size": SIZES + (LINE,)}
+    SEGMENTED = BUTTONS + fillet_rolled.BUTTONS
+    LABELS = {**LABELS, **fillet_rolled.LABELS}
+
+    def required(self, obj):
+        return self.REQUIRED_LINKS + (
+            ("Support3",) if obj.Touching == THREE else
+            ("ContactLine",) if obj.Size == LINE else ())
+
+    #: how many places for a ball between three supports the last build found
+    solutions = 0
+
+    def unused(self, obj):
+        out = super().unused(obj) | fillet_rolled.unused(obj)
+        return out | {"Solution"} if self.solutions == 1 else out
+
+    def hides(self, obj):
+        """The result takes the place of the supports that are cut."""
+        out = [f"Support{k}" for k in (1, 2)
+               if getattr(obj, f"JoinSupport{k}")]
+        return out + ["Support3"] if obj.Touching == THREE else out
 
     def build(self, obj):
         s1 = resolve_linksub(obj.Support1)
         s2 = resolve_linksub(obj.Support2)
         if not s1.Faces or not s2.Faces:
             raise GSFeatureError("both supports must carry a surface")
+        self.finding, self.marks, self.runs = "", (), ()
+        if wants_rolling(obj):
+            shapes = [_surface(s1), _surface(s2)]
+            if obj.Touching == THREE:
+                shapes.append(_surface(resolve_linksub(obj.Support3)))
+            return rolled(self, obj, shapes)
         if self.algo_version(obj) >= 2:
-            return self._across(obj, _surface(s1), _surface(s2))
+            try:
+                return self._across(obj, _surface(s1), _surface(s2))
+            except GenSurfError as err:
+                if err.key not in ("supports-apart", "fillet-failed",
+                                   "fillet-no-room"):
+                    raise
+                return self._instead(obj, err, s1, s2)
 
         f1, f2 = s1.Faces[0], s2.Faces[0]
         for name, support in (("Support1", s1), ("Support2", s2)):
@@ -123,6 +159,14 @@ class SurfaceFillet(Rounding, GSFeature):
             raise GSFeatureError(
                 "no common edge between the trimmed supports")
         return self.rounded(obj, shell, shared, shared)
+
+    def _instead(self, obj, err, first, second):
+        """The rolling ball where the kernel has given up."""
+        try:
+            return rolled(self, obj, [_surface(first), _surface(second)])
+        except GenSurfError as other:
+            # only the ball knows what to say about supports that are apart
+            raise (other if err.key == "supports-apart" else err) from None
 
     def _across(self, obj, first, second):
         """Algorithm 2: the fillet along every edge the trimmed supports

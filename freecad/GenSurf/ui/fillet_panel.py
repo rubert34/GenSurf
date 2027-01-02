@@ -103,7 +103,7 @@ class FilletTaskPanel(FeatureTaskPanel):
     # -- clicks ----------------------------------------------------------
 
     def addSelection(self, doc_name, obj_name, sub, pos):
-        if self.obj.Along == "Changing":
+        if self._changing():
             picked, name = from_observer(doc_name, obj_name, sub)
             at = None if picked is None else self._place(picked, name, pos)
             if at is not None:
@@ -137,7 +137,7 @@ class FilletTaskPanel(FeatureTaskPanel):
         obj = self.obj
         self.overlay = Overlay(obj.Document)
         self.watch = Recomputed(obj.Document, self.refresh)
-        if obj.Along == "Changing" and not obj.Proxy.runs:
+        if self._changing() and not obj.Proxy.runs:
             obj.touch()  # opened from a file: the places are not known yet
             obj.Document.recompute()
         self.refresh()
@@ -148,9 +148,13 @@ class FilletTaskPanel(FeatureTaskPanel):
         for point, words in self.obj.Proxy.marks:
             self.overlay.label(place.multVec(point), words, BLUE)
 
+    def _changing(self):
+        return self.obj.Along == "Changing" and \
+            "Along" not in self.obj.Proxy.unused(self.obj)
+
     def _hide_unused(self):
         super()._hide_unused()
-        changing = self.obj.Along == "Changing"
+        changing = self._changing()
         self.stops.setVisible(changing)
         for label in self._params.findChildren(QtWidgets.QLabel):
             size = label.text().removeprefix("Start ")

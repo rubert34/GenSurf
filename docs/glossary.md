@@ -34,7 +34,7 @@ so.
 | **Twist** (of a ruling) | The angle between the tangent planes at its two ends. A panel flattens exactly when no ruling twists. |
 | **Fan** / **Stop** / **Spread** | What a developable surface does at an end where one rail runs on alone: cover the rest from one point (a piece of cone), stop at the last ruling, or run on to the line between the ends of the rails without an extra face, which twists the panel a little. |
 | **Flat shape** | A developable surface unrolled into a plane, with the lines along which it bends. |
-| **Spine** | A curve that sets the orientation of the moving profile planes, independent of the rails. In a Loft, the planes across it decide which points of the rails belong together. The Spine operator builds one that crosses given planes at right angles. |
+| **Spine** | A curve that sets the orientation of the moving profile planes, independent of the rails. In a Loft, the planes across it decide which points of the rails belong together. In a Surface Fillet, its sections are square to it. The Spine operator builds one that crosses given planes at right angles. |
 | **Datum plane** | A construction plane; conceptually infinite, displayed as a patch whose size never affects other geometry. *Midway* lies between two planes, or halves the angle between them; *Flat Curve* is the plane that a curve lies in; *Best Fit* is the plane closest to a set of points and curves. |
 | **Direction reference** | A picked straight edge (its direction) or planar face (its normal) that sets a direction. |
 | **Limit** | A point that cuts a derived curve (Boundary Curves). |
@@ -90,6 +90,9 @@ so.
 | **Join** | Assemble surfaces or curves into one element, with connectivity, manifold and tangency checks. |
 | **Make Solid** | Turn a closed set of surfaces into a solid. |
 | **Surface Fillet, Edge Fillet, Chamfer** | A rolling-ball fillet between two surfaces, each of one or several joined faces; rounding or bevelling the edges of a surface. |
+| **Three supports** | In Surface Fillet: the fillet touches all three and takes the place of the support in the middle. Its radius is the one it takes to do so, and can differ along the way. |
+| **Contact line** | Where a fillet touches a support. In Surface Fillet it can be given: a curve on one of the supports. The radius then follows from it. |
+| **Ends** | In Surface Fillet, where one support ends before the other. *Smooth*: from one border to the other, starting out as the borders run. *Straight*: the same in a straight line. *Shortest*, *Longest*: square to the fillet, where the first or the last support ends. |
 | **Changing** | In a fillet: a size that is given at the start, at the end and at any places in between, in percent of the length of the edge. *Smooth* changes without a jump in curvature, *Straight* evenly. |
 | **Width** | In a fillet: the distance straight across from one contact line to the other. The radius follows from it at each place, so the two lines run side by side where the angle between the faces changes. |
 | **Lead-in** | In a fillet with Continuity *Curvature*: the parts on both sides of the arc, where the curvature goes from that of the face to that of the arc. Its size says how much further out the fillet starts than a round one with the same arc: with 50 %, a fillet with an arc of 2 mm touches the faces where a round one of 3 mm would. |

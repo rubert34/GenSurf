@@ -9,6 +9,8 @@
   * Cubic: a cubic B-spline through values, with the first, or the first
     and second, derivative given at each end.
   * Pieces: several of those, one after the other.
+  * Line: a cubic through rows of numbers, open or closed, to ask for one
+    place at a time.
   * one_sided: derivatives at the end of a range, from nearby values.
 """
 
@@ -187,6 +189,59 @@ class Cyclic:
         x = np.atleast_1d(np.asarray(x, float)) % 1.0
         out = self._long.weights(x, order)
         return out.reshape(len(x), -1, len(self.params)).sum(axis=1)
+
+
+class Line:
+    """A smooth curve through rows of numbers: cubics, with no jump in the
+    second derivative. period: if it goes round."""
+
+    def __init__(self, at, rows, period=None):
+        self.at, self.rows, self.period = at, rows, period
+        if period:
+            self.at = np.append(at, at[0] + period)
+            self.rows = np.concatenate((rows, rows[:1]))
+        h = np.diff(self.at)
+        d = np.diff(self.rows, axis=0) / h[:, None]
+        n = len(self.at)
+        if n == 2:
+            self.slopes = np.concatenate((d, d))
+            return
+        m, goal = np.zeros((n, n)), np.zeros_like(self.rows)
+        i = np.arange(1, n - 1)
+        m[i, i - 1], m[i, i + 1] = h[1:], h[:-1]
+        m[i, i] = 2.0 * (h[1:] + h[:-1])
+        goal[1:-1] = 3.0 * (h[1:, None] * d[:-1] + h[:-1, None] * d[1:])
+        if period:
+            m[0, 0], m[0, n - 1] = 1.0, -1.0
+            m[-1, 0], m[-1, 1] = 2.0 * h[-1], h[-1]
+            m[-1, n - 1], m[-1, n - 2] = 2.0 * h[0], h[0]
+            goal[-1] = 3.0 * (h[0] * d[-1] + h[-1] * d[0])
+        elif n == 3:    # a parabola
+            m[0, :2], goal[0] = 1.0, 2.0 * d[0]
+            m[2, 1:], goal[2] = 1.0, 2.0 * d[1]
+        else:           # the first two are one cubic, and the last two
+            for row, a, b, s in ((0, 0, 1, 1), (n - 1, -1, -2, -1)):
+                both = h[a] + h[b]
+                m[row, row], m[row, row + s] = h[b], both
+                goal[row] = ((h[a] + 2.0 * both) * h[b] * d[a]
+                             + h[a] ** 2 * d[b]) / both
+        self.slopes = np.linalg.solve(m, goal)
+
+    def __call__(self, s, order=0):
+        if self.period:
+            s = self.at[0] + (s - self.at[0]) % self.period
+        i = int(np.clip(np.searchsorted(self.at, s, "right") - 1, 0,
+                        len(self.at) - 2))
+        h = self.at[i + 1] - self.at[i]
+        t = (s - self.at[i]) / h
+        p, q = self.rows[i], self.rows[i + 1]
+        m, n = self.slopes[i] * h, self.slopes[i + 1] * h
+        a, b = 2.0 * (p - q) + m + n, 3.0 * (q - p) - 2.0 * m - n
+        if order == 0:
+            return p + t * (m + t * (b + t * a))
+        if order == 1:
+            return (m + t * (2.0 * b + 3.0 * t * a)) / h
+        return (2.0 * b + 6.0 * t * a) / h ** 2
 
 
 class Rising:

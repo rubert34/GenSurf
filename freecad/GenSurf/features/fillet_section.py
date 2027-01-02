@@ -14,6 +14,9 @@ section: the lengths of its three parts follow.
 
 import numpy as np
 
+from .smooth import basis
+
+DEGREE = 5          # of the curves that stand for a section
 LEAST_ARC = 0.1     # of the turn: what is left of the arc at the least
 
 _X, _W = np.polynomial.legendre.leggauss(16)
@@ -144,3 +147,88 @@ class Sections:
             bend = np.where(here, start[:, None] + (
                 end - start)[:, None] * step, bend)
         return point, heading, bend
+
+
+class Outcome:
+    """What the sections of a fillet turned out to be. wider: how much
+    larger the ball is than the arc; founds: its ``Sections``."""
+
+    wider = 1.0
+    founds = ()
+    #: the largest angle (degrees) and jump in curvature (share of that of
+    #: the arc) along the contact lines
+    angle = bend = 0.0
+
+    @property
+    def radii(self):
+        """(least, most) radius of the arcs"""
+        every = np.concatenate([f.radius for f in self.founds])
+        return every.min(), every.max()
+
+    @property
+    def exceeded(self):
+        """(asked, made) where the arc is larger than asked, if it is"""
+        asked = np.concatenate([f.ball for f in self.founds]) / self.wider
+        made = np.concatenate([f.radius for f in self.founds])
+        worst = int(np.argmax(made / asked))
+        return (asked[worst], made[worst]) \
+            if made[worst] > asked[worst] * 1.001 else None
+
+    @property
+    def arcs(self):
+        """(least, most) share of the turn that the arc takes"""
+        every = np.concatenate([f.lengths[:, 1] * f.middle / f.turn
+                                for f in self.founds])
+        return every.min(), every.max()
+
+
+class Quintics:
+    """Sections as B-splines that share their knots: a quintic for each
+    lead-in and one for the arc, or more if that is not close enough."""
+
+    _WITHIN = 5e-5      # of the radius: from the exact section
+    _BEND = 0.005       # of the curvature of the arc: same
+
+    def __init__(self, found):
+        for count in (1, 2, 3, 4):
+            self._split(found, count)
+            if self._close_enough(found):
+                break
+
+    def _split(self, found, count):
+        """Where one quintic ends and the next begins, in shares of the
+        length; the same for all sections."""
+        share = found.lengths / found.lengths.sum(axis=1)[:, None]
+        self.breaks = np.concatenate(([0.0], np.cumsum(
+            np.repeat(share.mean(axis=0) / count, count))))
+        self.breaks[-1] = 1.0
+        self.knots = np.repeat(self.breaks, [DEGREE + 1] + [3] * (
+            len(self.breaks) - 2) + [DEGREE + 1])
+        self.inverse = np.linalg.inv(np.concatenate([
+            basis(self.knots, self.breaks, order, DEGREE)
+            for order in range(3)]))
+
+    def poles(self, found):
+        """Control points within the planes: the point, direction and
+        curvature of each section at the breaks."""
+        point, heading, bend = found.at(self.breaks)
+        size = found.lengths.sum(axis=1)[:, None, None]
+        along = np.stack((np.cos(heading), np.sin(heading)), axis=2)
+        aside = np.stack((-np.sin(heading), np.cos(heading)), axis=2)
+        return np.einsum("pd,sdx->spx", self.inverse, np.concatenate((
+            point, size * along, size ** 2 * bend[:, :, None] * aside),
+            axis=1))
+
+    def _close_enough(self, found):
+        """Do the quintics follow the sections?"""
+        shares = np.linspace(0.0, 1.0, 101)
+        point, _heading, bend = found.at(shares)
+        at, d1, d2 = (np.einsum("up,spx->sux", basis(
+            self.knots, shares, order, DEGREE), self.poles(found))
+            for order in range(3))
+        mine = (d1[..., 0] * d2[..., 1] - d1[..., 1] * d2[..., 0]) \
+            / np.linalg.norm(d1, axis=2) ** 3
+        radius = found.radius[:, None]
+        self.misses = (np.linalg.norm(at - point, axis=2) / radius).max(), \
+            (np.abs(mine - bend) * radius).max()
+        return self.misses[0] < self._WITHIN and self.misses[1] < self._BEND

@@ -22,10 +22,9 @@ import Part
 from .base import GenSurfError, KERNEL_ERRORS
 from .continuation import Slopes
 from .fillet_corner import Corner, _Seen
-from .fillet_section import Sections
+from .fillet_section import DEGREE, Outcome, Quintics, Sections
 from .smooth import Cyclic, Cubic, Through, basis
 
-DEGREE = 5           # across the strip
 _CLOSE = 1e-5        # of the ball: fit between the sections
 _MOST = 129          # sections of a strip
 _SAME = 1e-7
@@ -314,67 +313,22 @@ class Skin:
     lead-in and one for the arc (or more, if that is not close enough),
     and cubics along the edge."""
 
-    _WITHIN = 5e-5      # of the radius: from the exact section
-    _BEND = 0.005       # of the curvature of the arc: same
-
     def __init__(self, strip, wider):
         self.strip, self.wider = strip, wider
         self.low, self.high = strip.reach
         found = strip.sections(np.linspace(self.low, self.high, 9),
                                wider)[0]
         self.found = found
-        for count in (1, 2, 3, 4):
-            self._split(found, count)
-            if self._close_enough(found):
-                break
+        self.across = Quintics(found)
+        self.knots = self.across.knots
         self._along()
-
-    # -- across ------------------------------------------------------------
-
-    def _split(self, found, count):
-        """Where one quintic ends and the next begins, in shares of the
-        length; the same for all sections."""
-        share = found.lengths / found.lengths.sum(axis=1)[:, None]
-        self.breaks = np.concatenate(([0.0], np.cumsum(
-            np.repeat(share.mean(axis=0) / count, count))))
-        self.breaks[-1] = 1.0
-        self.knots = np.repeat(self.breaks, [DEGREE + 1] + [3] * (
-            len(self.breaks) - 2) + [DEGREE + 1])
-        self.inverse = np.linalg.inv(np.concatenate([
-            basis(self.knots, self.breaks, order, DEGREE)
-            for order in range(3)]))
-
-    def _flat(self, found):
-        """Control points within the planes: the point, direction and
-        curvature of each section at the breaks."""
-        point, heading, bend = found.at(self.breaks)
-        size = found.lengths.sum(axis=1)[:, None, None]
-        along = np.stack((np.cos(heading), np.sin(heading)), axis=2)
-        aside = np.stack((-np.sin(heading), np.cos(heading)), axis=2)
-        return np.einsum("pd,sdx->spx", self.inverse, np.concatenate((
-            point, size * along, size ** 2 * bend[:, :, None] * aside),
-            axis=1))
 
     def rows(self, alongs):
         """Control points of the sections: (section, pole, xyz)"""
         found, origin, x, y = self.strip.sections(alongs, self.wider)
-        flat = self._flat(found)
+        flat = self.across.poles(found)
         return origin[:, None, :] + flat[:, :, :1] * x[:, None, :] \
             + flat[:, :, 1:] * y[:, None, :]
-
-    def _close_enough(self, found):
-        """Do the quintics follow the sections?"""
-        shares = np.linspace(0.0, 1.0, 101)
-        point, _heading, bend = found.at(shares)
-        at, d1, d2 = (np.einsum("up,spx->sux", basis(
-            self.knots, shares, order, DEGREE), self._flat(found))
-            for order in range(3))
-        mine = (d1[..., 0] * d2[..., 1] - d1[..., 1] * d2[..., 0]) \
-            / np.linalg.norm(d1, axis=2) ** 3
-        radius = found.radius[:, None]
-        self.misses = (np.linalg.norm(at - point, axis=2) / radius).max(), \
-            (np.abs(mine - bend) * radius).max()
-        return self.misses[0] < self._WITHIN and self.misses[1] < self._BEND
 
     # -- along ---------------------------------------------------------------
 
@@ -566,7 +520,7 @@ class RoundFillet:
         return other is not None and self._index(other) in self.new
 
 
-class SmoothFillet(RoundFillet):
+class SmoothFillet(RoundFillet, Outcome):
     """A fillet of shape along edges: the contact lines are those of a
     ball of radius ball, the arc in the middle has this radius.
 
@@ -594,28 +548,8 @@ class SmoothFillet(RoundFillet):
         self.mitres = []
 
     @property
-    def radii(self):
-        """(least, most) radius of the arcs"""
-        every = np.concatenate([s.found.radius for s in self.skins.values()])
-        return every.min(), every.max()
-
-    @property
-    def exceeded(self):
-        """(asked, made) where the arc is larger than asked, if it is"""
-        found = [s.found for s in self.skins.values()]
-        asked = np.concatenate([f.ball for f in found]) / self.wider
-        made = np.concatenate([f.radius for f in found])
-        worst = int(np.argmax(made / asked))
-        return (asked[worst], made[worst]) \
-            if made[worst] > asked[worst] * 1.001 else None
-
-    @property
-    def arcs(self):
-        """(least, most) share of the turn that the arc takes"""
-        every = np.concatenate([
-            s.found.lengths[:, 1] * s.found.middle / s.found.turn
-            for s in self.skins.values()])
-        return every.min(), every.max()
+    def founds(self):
+        return [skin.found for skin in self.skins.values()]
 
     def _measure(self, faces):
         """The largest angle (degrees) and jump in curvature (share of that

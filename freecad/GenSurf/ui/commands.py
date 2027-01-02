@@ -384,9 +384,10 @@ _FEATURES = (
     ("GenSurf_SurfaceFillet", "GenSurf::SurfaceFillet",
      QT_TRANSLATE_NOOP("GenSurf_SurfaceFillet", "Surface Fillet"),
      QT_TRANSLATE_NOOP("GenSurf_SurfaceFillet",
-                       "Fillet between two surfaces, of a radius or a width "
-                       "that may change along it: round, or with sides "
-                       "that continue their curvature")),
+                       "Fillet between two surfaces, or across three: of a "
+                       "radius or a width that may change along it, or up "
+                       "to a contact line; round, conic, or with sides that "
+                       "continue their curvature")),
     ("GenSurf_EdgeFillet", "GenSurf::EdgeFillet",
      QT_TRANSLATE_NOOP("GenSurf_EdgeFillet", "Edge Fillet"),
      QT_TRANSLATE_NOOP("GenSurf_EdgeFillet",
