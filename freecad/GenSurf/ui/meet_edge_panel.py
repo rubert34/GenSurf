@@ -11,12 +11,16 @@ and red where the edge misses what was asked for.
 import FreeCAD as App
 from PySide import QtCore, QtWidgets
 
+from freecad.GenSurf.ui import look
 from freecad.GenSurf.ui.overlay import BLUE, GREY, RED, Overlay, Recomputed
 from freecad.GenSurf.ui.picking import place_of
 from freecad.GenSurf.ui.task_panels import FeatureTaskPanel
 
 GREEN = (0.16, 0.55, 0.27)
 _FAINT = 75     # % see-through
+_TIP = look.tip(
+    "The largest difference along the edge. Curvature: in the direction "
+    "where it differs most, as a part of the target's largest curvature")
 
 
 class MeetEdgeTaskPanel(FeatureTaskPanel):
@@ -30,6 +34,7 @@ class MeetEdgeTaskPanel(FeatureTaskPanel):
         self.grid.setHorizontalSpacing(16)
         self.grid.setVerticalSpacing(2)
         self.grid.setColumnStretch(0, 1)
+        self.measured.setToolTip(_TIP)
         layout.addWidget(self.measured)
 
     def start(self):

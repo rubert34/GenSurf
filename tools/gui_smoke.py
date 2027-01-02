@@ -2016,6 +2016,63 @@ def reopen_without_attach(path):
     return f"{len(ours)} objects"
 
 
+def meet_edge_panel():
+    """Meet Edge: by clicking, before and after in the panel, the change in
+    the 3D view, the opposite edge, and Cancel."""
+    from pivy import coin  # noqa: F401 — the 3D view needs it loaded
+    from freecad.GenSurf.ui import commands
+    doc = App.newDocument("SmokeMeet")
+    try:
+        plate, floor, wall = (doc.addObject("Part::Feature", name)
+                              for name in ("Plate", "Floor", "Wall"))
+        plate.Shape = Part.makePlane(100, 60)
+        plate.Placement = App.Placement(
+            App.Vector(0, 1, 2), App.Rotation(App.Vector(1, 0, 0), 6))
+        floor.Shape = Part.makePlane(100, 40, App.Vector(0, -40, 0))
+        wall.Shape = Part.makePlane(100, 40, App.Vector(0, 66, 9))
+
+        def edge(obj, y):
+            return next(f"Edge{k}" for k, e in enumerate(obj.Shape.Edges, 1)
+                        if e.BoundBox.YLength < 1e-6
+                        and abs(e.BoundBox.YMin - y) < 1e-6)
+        scene = Gui.getDocument(doc.Name).ActiveView.getSceneGraph()
+        nodes = scene.getNumChildren()
+        commands._COMMANDS["GenSurf_MeetEdge"].Activated()
+        panel = _active_panel()
+        made = panel.obj
+        shown = {slot for slot, box in panel._boxes.items()
+                 if box.isVisibleTo(panel.form)}
+        if shown != {"Edge", "Target", "OppositeTarget"}:
+            raise RuntimeError(f"inputs shown: {shown}")
+        for obj, y in ((plate, 1), (floor, 0)):
+            Gui.Selection.addSelection(obj, edge(obj, y))
+            _pump()
+        texts = [panel.grid.itemAt(k).widget().text()
+                 for k in range(panel.grid.count())]
+        if texts[:3] != ["Edge", "Before", "After"] or \
+                texts[6:9] != ["Angle", "6.0°", "0°"]:
+            raise RuntimeError(f"the table says {texts}, and "
+                               f"{panel.notes.text()!r}")
+        if not panel.overlay.content.getNumChildren() or \
+                not plate.ViewObject.Transparency:
+            raise RuntimeError("the change is not shown in the 3D view")
+        one = panel.grid.count()
+        panel._arm("OppositeTarget")
+        Gui.Selection.addSelection(wall, edge(wall, 66))
+        _pump()
+        if panel.grid.count() != 2 * one or not made.Shape.isValid():
+            raise RuntimeError("the opposite edge was not taken: "
+                               f"{panel.notes.text()!r}")
+        said = texts[8]
+        panel.reject()
+        if scene.getNumChildren() != nodes or len(doc.Objects) != 3 or \
+                plate.ViewObject.Transparency:
+            raise RuntimeError("Cancel left something behind")
+        return f"6.0° to {said}, both edges"
+    finally:
+        App.closeDocument(doc.Name)
+
+
 def run():
     from freecad.GenSurf.ui import commands, view_provider
     Gui.activateWorkbench("GenerativeSurfacesWorkbench")
@@ -2049,6 +2106,7 @@ def run():
         check("blend corners", blend_corners)
         check("smooth curve", smooth_curve)
         check("fill panel", fill_panel)
+        check("meet edge", meet_edge_panel)
         check("smooth fillet", smooth_fillet)
         check("rolled fillet", rolled_fillet)
         check("changing fillet", changing_fillet)

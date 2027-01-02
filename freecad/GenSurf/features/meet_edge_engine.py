@@ -34,6 +34,9 @@ _FLAT = 0.1          # curvature times size that counts as flat
 STEEP, SQUARE = 60.0, 85.0    # degrees to the target
 _MOST = 250          # knots along the edge
 _CLOSEST = 2e-4      # of the edge: knots do not get closer
+#: where the target's curvature jumps no surface can follow: how far to each
+#: side of it a difference is left, and how close knots get for it
+_LEFT, _CLOSE = 0.04, 0.011
 _PLACES = (0.06, 0.28, 0.5, 0.72, 0.94)     # of a span: where the fit looks
 _BETWEEN = (0.17, 0.39, 0.83)   # where the result is measured: elsewhere
 
@@ -58,6 +61,8 @@ class Meeting:
         self._pull, self._flat = tension, _FLAT / size
         self.border = rim.border()     # before the change
         self.pairing = Pairing(self.border, target, end_to_end)
+        #: [(change of the curvature, place)] where the target's jumps
+        self.jumps = target.jumps(*self.pairing.ends)
         #: the largest curvature of the target along the edge
         self.most = 0.0
         self.steep = (0.0, None)    # degrees, and where if not everywhere
@@ -79,7 +84,12 @@ class Meeting:
         xs = self.target.nearest(jet.p)
         if end_to_end and not self.target.closed:
             xs[0], xs[-1] = 0.0, 1.0
-        return self._compared(us, jet, self.target.at(xs))
+        spots = self.target.at(xs)
+        past = np.abs(dot(jet.p - spots.points, spots.ahead))
+        #: how far each end is past the end of the target, where it is
+        self.past = [float(past[k]) if over else 0.0 for k, over in zip(
+            (0, -1), self.pairing.overhangs)]
+        return self._compared(us, jet, spots)
 
     # -- what the surface has to do there -------------------------------------
 
@@ -156,12 +166,26 @@ class Meeting:
         us = _between(stops, _PLACES)
         found = self._compared(us, rim.border().plus(self.parts).jet(us),
                                self.target.at(self.pairing.at(us)))
+        found.bends[self._at_jumps(stops, us)] = 0.0
         past = self._past(found, _GOALS).reshape(len(stops) - 1, -1)
         out = []
         for a, b, worst in zip(stops, stops[1:], past.max(axis=1)):
             if worst > 1.0:
                 out.append((a, b, 2 if worst < 20 else 4))
         return out
+
+    def _at_jumps(self, stops, us):
+        """Which places are so near to a jump of the target's curvature that
+        more knots would not help."""
+        near = np.zeros(len(us), bool)
+        if self.order < 2:
+            return near
+        xs = self.pairing.at(us)
+        for change, x in self.jumps:
+            if self.part_of(change) > _GOALS[2]:
+                near |= self.target.apart(xs, x) < _LEFT
+        shares = self.border.shares(stops)
+        return near & (np.diff(shares) < _CLOSE).repeat(len(_PLACES))
 
     def _past(self, found, limits):
         """How much is missed at every place, in units of the limits."""

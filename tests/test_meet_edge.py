@@ -215,7 +215,7 @@ def saddle_case(doc, **options):
     return obj, edge, target, source
 
 
-# -- how well it meets ----------------------------------------------------------
+# -- how well it meets --------------------------------------------------------
 
 
 @pytest.mark.parametrize("order", [0, 1, 2])
@@ -270,7 +270,7 @@ def test_a_flat_plate_turned_by_five_degrees(doc):
     assert not keys(obj)
 
 
-# -- what does not change -------------------------------------------------------
+# -- what does not change -----------------------------------------------------
 
 
 def test_the_opposite_edge_and_all_beyond_the_reach_stay(doc):
@@ -309,7 +309,7 @@ def test_the_inputs_stay_as_they_are(doc):
     assert obj.Proxy.hides(obj) == ("Edge",)
 
 
-# -- ends -----------------------------------------------------------------------
+# -- ends ---------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("length, ends, far", [
@@ -337,7 +337,7 @@ def test_a_target_of_another_length(doc, length, ends, far):
         assert float(told.split()[-2]) == pytest.approx(far, abs=0.01)
 
 
-# -- both edges ------------------------------------------------------------------
+# -- both edges ---------------------------------------------------------------
 
 
 def test_both_opposite_edges_at_once(doc):
@@ -357,10 +357,11 @@ def test_both_opposite_edges_at_once(doc):
     first = floor.Edges[int(named(floor, (30, 0, 0))[4:]) - 1]
     assert_meets(measured(surface, ("v", 0), first, floor.Surface), 1)
     assert_meets(measured(surface, ("v", 1), near, wall.Surface), 2)
-    assert "Opposite edge" in obj.Proxy.finding
+    assert [name for name, _rows in obj.Proxy.table] == [
+        "edge", "opposite edge"]
 
 
-# -- what it says ------------------------------------------------------------------
+# -- what it says -------------------------------------------------------------
 
 
 def line_and_arc(radius=30.0):
@@ -493,3 +494,10 @@ def test_an_edge_between_two_faces_needs_a_support(doc):
     edge = box.Edges[int(named(box, (50, 0, 0))[4:]) - 1]
     assert_meets(measured(surface_of(obj), ("v", 0), edge,
                           box.Faces[top - 1].Surface), 1)
+
+
+def test_a_target_that_runs_away_from_the_edge(doc):
+    plate = Part.makePlane(100, 50).Faces[0]
+    ahead = Part.makeLine(V(150, 0, 0), V(150, -80, 0))
+    obj = meet(doc, plate, (50, 0, 0), ahead, None, POSITION, good=False)
+    assert error(obj)[0] == "meet-beside"

@@ -201,6 +201,10 @@ class Border:
                                / rate[0][:, 3:], axis=1)
         return speed.reshape(at.shape) @ sizes * half
 
+    @property
+    def length(self):
+        return float(self._table()[1][-1])
+
     def shares(self, us):
         """How far along the border places are, as parts of its length."""
         us = np.asarray(us, float)

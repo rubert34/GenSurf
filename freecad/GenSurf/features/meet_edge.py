@@ -55,6 +55,8 @@ def _spot(share):
 def length_text(mm):
     if mm < 5e-7:
         return "0 mm"
+    if mm < 0.01:       # one digit, and no power of ten
+        return f"{float(f'{mm:.1g}'):.7f}".rstrip("0") + " mm"
     return f"{mm:.3g} mm" if mm < 100 else f"{mm:.0f} mm"
 
 
@@ -68,13 +70,9 @@ def _part_text(part):
         f"{100 * part:.1g} %" if part >= 5e-5 else "0 %"
 
 
-def _slots(side, title, optional):
-    return (
-        (side.target, f"{title}: edges or a curve to meet"
-         + (" (optional)" if optional else ""), ("Edge", "Wire"), optional,
-         True),
-        (side.support, f"{title}: support (only if the edge does not show "
-         "its own)", ("Face",), True, True))
+def _bordering(whole, edge):
+    """The faces of a shape that an edge of it belongs to."""
+    return [f for f in whole.Faces if any(edge.isSame(e) for e in f.Edges)]
 
 
 class MeetEdge(GSFeature):
@@ -82,14 +80,19 @@ class MeetEdge(GSFeature):
     CUSTOM_PANEL = "meet"
     REQUIRED_LINKS = ("Edge", "Target")
     INPUT_SLOTS = (
-        ("Edge", "Edge of the surface to change", ("Edge",), False),
-        *_slots(SIDES[0], "Target", False),
-        *_slots(SIDES[1], "Opposite edge", True))
+        ("Edge", "Edge: of the surface to change", ("Edge",), False),
+        ("Target", "Target: edges or a curve to meet", ("Edge", "Wire"),
+         False, True),
+        ("Support", "Support: the surface to go on from (optional)",
+         ("Face",), True, True),
+        ("OppositeTarget", "Opposite edge: what it meets (optional)",
+         ("Edge", "Wire"), True, True),
+        ("OppositeSupport", "Opposite support: the surface to go on from "
+         "(optional)", ("Face",), True, True))
     ENUMS = {"Continuity": CONTINUITY, "OppositeContinuity": CONTINUITY,
              "Ends": ENDS}
-    SEGMENTED = ("Ends",)
-    LABELS = {"OtherSide": "Other side",
-              "OppositeContinuity": "Opposite: continuity",
+    ADVANCED = ("Tension", "OppositeTension")
+    LABELS = {"OppositeContinuity": "Opposite: continuity",
               "OppositeTension": "Opposite: tension",
               "OppositeOtherSide": "Opposite: other side"}
     PROPERTIES = (
@@ -130,9 +133,9 @@ class MeetEdge(GSFeature):
          "Leave the opposite target towards its other side", False),
     )
 
-    #: what the last build found out, for the panel
+    #: what the last build found out, for the panel: in words, and measured,
+    #: as [(name of the edge, [(what, before, after)])]
     finding = ""
-    #: [(name of the edge, [(what, before, after)])]
     table = ()
     _found = None
 
@@ -147,26 +150,39 @@ class MeetEdge(GSFeature):
             order = CONTINUITY.index(getattr(obj, side.continuity))
             if side is SIDES[1] and not target:
                 names |= set(side[1:5])
-            elif not order or target and self._plain(obj, side):
+                continue
+            counts = self._faces_beside(obj, side)
+            plain = target and not max(counts, default=0)
+            if not order or plain:
                 names |= {side.tension, side.other}
-                if order == 0 and target and self._plain(obj, side):
-                    names.add(side.continuity)
+            if not order and plain:
+                names.add(side.continuity)
+            if not getattr(obj, side.support) and all(
+                    count == 1 for count in counts):
+                names.add(side.support)     # the target shows its own
         if self._found and all(m.target.closed for m in
                                self._found.meetings):
             names.add("Ends")
         return names
 
-    def _plain(self, obj, side):
-        """Is the target a curve without any surface?"""
-        return not getattr(obj, side.support) and not any(
-            whole_of(linked, sub).Faces
-            for linked, subs in getattr(obj, side.target)
-            for sub in subs or ("",))
+    @staticmethod
+    def _faces_beside(obj, side):
+        """How many surfaces each edge of a target could go on from."""
+        picked = getattr(obj, side.support)
+        try:
+            return [1 if picked else
+                    len(_bordering(whole_of(linked, sub), edge))
+                    for linked, subs in getattr(obj, side.target)
+                    for sub in subs or ("",)
+                    for edge in shape_of(linked, sub).Edges]
+        except GenSurfError:    # gone: the build says so
+            return []
 
     def filled(self, obj, prop):
         """A curve alone gives a position; a support is there to be met."""
         for side in SIDES:
-            if prop == side.target and self._plain(obj, side):
+            if prop == side.target and not any(
+                    self._faces_beside(obj, side)):
                 setattr(obj, side.continuity, CONTINUITY[0])
             elif prop == side.support and getattr(
                     obj, side.continuity) == CONTINUITY[0]:
@@ -190,8 +206,8 @@ class MeetEdge(GSFeature):
         if edge.ShapeType != "Edge":
             raise GenSurfError("meet-edge-expected", "pick one edge of the "
                                "surface that is to change", ["Edge"])
-        faces = whole_of(obj.Edge[0], self._sub(obj.Edge)).Faces
-        mine = [f for f in faces if any(edge.isSame(e) for e in f.Edges)]
+        whole = whole_of(obj.Edge[0], self._sub(obj.Edge))
+        mine = _bordering(whole, edge)
         if not mine:
             raise GenSurfError(
                 "meet-edge-alone", "this is a curve that belongs to no "
@@ -202,7 +218,8 @@ class MeetEdge(GSFeature):
                 "meet-edge-inside", "two faces share this edge. Moving it "
                 "would tear them apart: pick a free edge, or take the face "
                 "out with Extract first", ["Edge"])
-        return mine[0], edge, [f for f in faces if not f.isSame(mine[0])]
+        return mine[0], edge, [f for f in whole.Faces
+                               if not f.isSame(mine[0])]
 
     def _target(self, obj, side, scale):
         """The Target of one of the two edges."""
@@ -242,8 +259,7 @@ class MeetEdge(GSFeature):
             first, last = edge.ParameterRange
             middle = Part.Vertex(edge.valueAt((first + last) / 2))
             return min(named, key=lambda f: f.distToShape(middle)[0])
-        faces = [f for f in whole_of(linked, sub).Faces
-                 if any(edge.isSame(e) for e in f.Edges)]
+        faces = _bordering(whole_of(linked, sub), edge)
         if len(faces) > 1 and order:
             raise GenSurfError(
                 "meet-two-supports", "two faces share the edge of the "
@@ -326,23 +342,26 @@ class MeetEdge(GSFeature):
             self.report(obj, GenSurfError(
                 "meet-steep", f"the surface has to turn by {steep:.0f}° "
                 f"{_spot(share)}. Check the shape next to the edge",
-                ["Edge", side.target], severity=WARNING))
+                ["Edge"], severity=WARNING))
         if meeting.over:
             self.report(obj, GenSurfError(
                 "meet-over-target", "the surface runs back over its target. "
                 "Other side makes it go on from there",
                 [side.other], severity=WARNING))
         if meeting.order == 2:
-            self._check_bends(obj, meeting, ends)
+            self._check_bends(obj, meeting)
 
-    def _check_bends(self, obj, meeting, ends):
-        for change, x in meeting.target.jumps(*ends):
-            if meeting.part_of(change) > LIMITS[2]:
-                self.report(obj, GenSurfError(
-                    "meet-bend-jumps", "the target's curvature jumps by "
-                    f"{_part_text(meeting.part_of(change))} {_spot(x)}. "
-                    "Curvature is not possible there",
-                    [meeting.side.target], severity=WARNING))
+    def _check_bends(self, obj, meeting):
+        jumps = [(meeting.part_of(change), x) for change, x in meeting.jumps
+                 if meeting.part_of(change) > LIMITS[2]]
+        if jumps:
+            change, x = max(jumps)
+            places = f" in {len(jumps)} places, the most" \
+                if len(jumps) > 1 else ""
+            self.report(obj, GenSurfError(
+                "meet-bend-jumps", f"the target's curvature jumps{places} by "
+                f"{_part_text(change)} {_spot(x)}. Curvature is not possible "
+                "there", [meeting.side.target], severity=WARNING))
 
     # -- what there is to say -------------------------------------------------
 
@@ -374,18 +393,13 @@ class MeetEdge(GSFeature):
             "was changed", severity=INFO))
 
     def _tell(self, obj, found, scale, size, others):
-        lines = []
         self.table = [(m.side.name, self._rows(m, scale))
                       for m in found.meetings]
-        for name, rows in self.table:
-            lines.append(f"{name.capitalize()}: " + ", ".join(
-                f"{what.lower()} {before} → {after}"
-                for what, before, after in rows) + ".")
         moved = found.moved
         where = "near the edge" if moved.deep < 0.2 else "near the opposite " \
             "edge" if moved.deep > 0.8 else "inside"
-        lines.append(f"Surface moved by at most {length_text(moved.most)}, "
-                     f"{where}.")
+        lines = [f"Surface moved by at most {length_text(moved.most)}, "
+                 f"{where}."]
         sides = moved.sides if moved.sides > _SPLIT else 0.0
         if not found.meetings[0].target.closed:
             lines.append("Side edges moved aside by up to "
@@ -409,7 +423,7 @@ class MeetEdge(GSFeature):
             self.report(obj, GenSurfError(
                 "meet-far", "the surface moved by "
                 f"{length_text(moved.most)}, more than a tenth of its size. "
-                "Was this the right edge?", ["Edge", "Target"],
+                "Was this the right edge?", ["Edge"],
                 severity=WARNING))
         if sides * scale > GAP and self._has_neighbours(found, others):
             self.report(obj, GenSurfError(
@@ -425,15 +439,12 @@ class MeetEdge(GSFeature):
 
     def _tell_ends(self, obj, meeting, scale):
         """Ends that had to go along the edge to get to the target."""
-        if meeting not in self._found.todo:
-            return
-        moved = [float(gap) / scale for gap, over in zip(
-            meeting.before.gaps[[0, -1]], meeting.pairing.overhangs) if over]
-        if moved and max(moved) * scale > 10 * GAP:
+        moved = max(meeting.past)
+        if meeting in self._found.todo and moved > 10 * GAP:
             self.report(obj, GenSurfError(
-                "meet-short", "the target is shorter: the ends moved by up "
-                f"to {length_text(max(moved))}", [meeting.side.target],
-                severity=WARNING))
+                "meet-short", "the target is shorter: the ends moved along "
+                f"it by up to {length_text(moved / scale)}",
+                [meeting.side.target], severity=WARNING))
 
     def _tell_missed(self, obj, meeting, scale):
         """The aim that is missed by the finished surface, and where."""
