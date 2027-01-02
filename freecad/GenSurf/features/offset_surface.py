@@ -12,6 +12,7 @@ import math
 from .base import (ERROR, GSFeature, GSFeatureError, GenSurfError,
                    KERNEL_ERRORS, WARNING, make_feature, resolve_linksub)
 from .registry import register
+from .sewing import facing_out
 
 _LOOKS = 17     # places across a face, each way
 _SHORT = 1e-3   # of the distance: how much too close the offset may be
@@ -145,10 +146,7 @@ class OffsetSurface(GSFeature):
             if result.isNull() or len(result.Solids) != 1 \
                     or not result.isValid():
                 continue
-            solid = result.Solids[0]
-            if solid.Volume < 0:   # inside out: turn its skin over
-                solid = Part.Solid(solid.Shells[0].reversed())
-            return solid
+            return facing_out(result.Solids[0])
         raise GenSurfError(
             "offset-not-filled",
             f"the space up to the offset at {offset:g} mm cannot be "

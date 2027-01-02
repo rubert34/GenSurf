@@ -93,6 +93,17 @@ def _united(faces, width):
     return parts
 
 
+def facing_out(solid):
+    """The solid with its skin facing outwards. The skin is turned and not
+    the solid: fillets on a solid that is turned itself come out wrong."""
+    shells = solid.Shells
+    if solid.Volume < 0:
+        shells = [shell.reversed() for shell in shells]
+    elif solid.Orientation == "Forward":
+        return solid
+    return Part.makeSolid(Part.makeCompound(shells))
+
+
 def chained(edges, tolerance):
     """The wires that curves form whose ends are up to tolerance apart."""
     wires = []

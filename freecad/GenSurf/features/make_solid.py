@@ -15,7 +15,7 @@ from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
 from .known import once
 from .pieces import pieces
 from .registry import register
-from .sewing import border, sew
+from .sewing import border, facing_out, sew
 
 _FLAT = 1e-5    # of the size: borders that lie in the same plane
 
@@ -116,10 +116,7 @@ def _same_plane(plane, other, loop):
 
 def solids_of(shells):
     """A solid for each closed shell, less the shells inside it."""
-    solids = []
-    for shell in shells:
-        solid = Part.makeSolid(shell)
-        solids.append(solid.reversed() if solid.Volume < 0 else solid)
+    solids = [facing_out(Part.makeSolid(shell)) for shell in shells]
     solids.sort(key=lambda s: -s.Volume)
     holders = [[j for j, big in enumerate(solids[:i])
                 if big.isInside(s.Vertexes[0].Point, 1e-7, False)]
