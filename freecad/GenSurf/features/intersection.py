@@ -3,7 +3,7 @@
     returns the shared curve or its end points;
   * curve x surface    — points; a part that lies on the surface is
     treated like one that two curves share;
-  * surface x surface  — intersection curve(s);
+  * surface x surface  — intersection curve(s), smooth (see crossing.py);
   * surface x solid    — SurfaceResult returns the section curves
     (Contour) or the part of the surface inside the solid (Surface).
 
@@ -22,12 +22,15 @@ import Part
 from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
                    is_datum_plane, make_feature, resolve_linksub,
                    shape_beside)
+from .crossing import smooth
 from .picks import shape_of
 from .registry import register
+from .sewing import chained
 
 
 _ENDLESS = 1e5   # mm: half the length that stands for an endless line
 _PARALLEL = 1e-9    # the sine of the angle between two that never meet
+_JOINED = 1e-4   # mm: ends of curves this close to each other are one point
 
 
 def _linear(shape):
@@ -103,6 +106,14 @@ def _wires_or_compound(edges):
     return wires[0] if len(wires) == 1 else Part.makeCompound(wires)
 
 
+def _cut_lines(obj, edges, one, two):
+    """The curves along which two surfaces cut each other, as wires."""
+    if obj.Proxy.algo_version(obj) < 2:
+        return _wires_or_compound(edges)
+    wires = chained([smooth(edge, one, two) for edge in edges], _JOINED)
+    return wires[0] if len(wires) == 1 else Part.makeCompound(wires)
+
+
 def _apart(points):
     """The points, each place once."""
     uniq = []
@@ -145,6 +156,7 @@ def _vertices_result(points, what):
 
 class Intersection(GSFeature):
     TYPE_ID = "GenSurf::Intersection"
+    ALGO_VERSION = 2  # 2: smooth curves, not polygons
     SEVERAL = True   # the panel offers to keep one piece
     REQUIRED_LINKS = ("Element1", "Element2")
     INPUT_SLOTS = (
@@ -297,12 +309,12 @@ class Intersection(GSFeature):
             if not sec.Edges:
                 raise GSFeatureError(
                     "the surface does not intersect the part")
-            return _wires_or_compound(sec.Edges)
+            return _cut_lines(obj, sec.Edges, surf, solid)
 
         # -- surface x surface ---------------------------------------------
         sec = a.section(b)
         if sec.Edges:
-            return _wires_or_compound(sec.Edges)
+            return _cut_lines(obj, sec.Edges, a, b)
         if sec.Vertexes:  # touching at points only
             return _vertices_result(
                 [v.Point for v in sec.Vertexes], "surface tangency points")

@@ -19,6 +19,7 @@ import Part
 
 from .base import GSFeatureError, KERNEL_ERRORS
 from .boundary_curves import free_boundary_edges
+from .crossing import smooth
 from .cutting import Cut, Trace, on_face
 from .extend_curve import extension
 from .extend_reach import Reach
@@ -61,6 +62,16 @@ def _longer(build, length):
     except _FAILED:
         return None
     return None if doubts or found.isNull() else found
+
+
+def _smoothed(edge, element, sheet):
+    """The same line as one smooth curve: it becomes a border of the parts,
+    and as a polygon of a thousand pieces it would be a slow one that
+    nothing smooth can be built on."""
+    better = smooth(edge, element, sheet)
+    if better is not edge:
+        better.fixTolerance(max(edge.Tolerance, 1e-5))
+    return better
 
 
 class LooseEnd:
@@ -184,7 +195,8 @@ class Extender:
         serves for that: what crosses a line comes in two pieces."""
         element = self.cut.images[self.index]
         try:
-            edges = element.section(sheet).Edges if sheet.Faces \
+            edges = [_smoothed(e, element, sheet)
+                     for e in element.section(sheet).Edges] if sheet.Faces \
                 else element.common(sheet).Edges
         except KERNEL_ERRORS:
             return []

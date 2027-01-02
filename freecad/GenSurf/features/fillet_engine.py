@@ -25,6 +25,7 @@ from .continuation import Slopes
 from .fillet_corner import Corner, _Seen, resting
 from .fillet_section import DEGREE, Outcome, Quintics, Sections
 from .kernel_fillets import inner_point, new_faces, rounded
+from .sewing import border
 from .smooth import Cyclic, Cubic, Through, basis
 
 _EVEN = 1.1     # a conic with this middle weight or less is near a parabola
@@ -417,9 +418,17 @@ class Skin:
             new = self.rows(between)
             fits = np.einsum("wq,qpx->wpx", basis(self.along, between),
                              self.poles)
-            self.off = np.abs(fits - new).max()
-            if self.off < _CLOSE * self.strip.ball or 2 * len(at) - 1 > _MOST:
+            off = np.abs(fits - new).max(axis=(1, 2))
+            self.off = off.max()
+            more = np.full(len(off), True)
+            if 2 * len(at) - 1 > _MOST:     # from here on only where needed
+                more = off >= _CLOSE * self.strip.ball
+                more[1:] |= more[:-1]
+                more[:-1] |= more[1:]
+            if self.off < _CLOSE * self.strip.ball or \
+                    len(at) + more.sum() > 2 * _MOST:
                 break
+            between, new = between[more], new[more]
             order = np.argsort(np.concatenate((at, between)))
             at = np.concatenate((at, between))[order]
             rows = np.concatenate((rows, new))[order]
@@ -923,7 +932,13 @@ class SmoothFillet(RoundFillet, Outcome):
         """Nothing is open that was not open before."""
         if not shell.isValid():
             return False
-        return shell.isClosed() or not self.shape.Solids
+        if self.shape.Solids:
+            return shell.isClosed()
+        contacts = [edge.Length for strip in self.strips.values()
+                    for edges in strip.contacts for edge in edges]
+        opened = sum(edge.Length for edge in border(shell)) * self.ball \
+            - sum(edge.Length for edge in border(self.round))
+        return opened < 0.5 * min(contacts, default=self.ball)
 
     def _cutter(self, edge, index):
         """What ends a strip that does not end straight across."""
