@@ -110,10 +110,12 @@ class FillTaskPanel(FeatureTaskPanel):
     # -- the picks -------------------------------------------------------
 
     def _picks(self):
-        """[(object, sub-element, order)]"""
-        return [(linked, sub, order) for order, slot in enumerate(SLOTS)
-                for linked, subs in getattr(self.obj, slot) or []
-                for sub in subs or ("",)]
+        """[(object, sub-element, order)]; picked twice, the higher order
+        counts."""
+        found = {(linked, sub): order for order, slot in enumerate(SLOTS)
+                 for linked, subs in getattr(self.obj, slot) or []
+                 for sub in subs or ("",)}
+        return [(*pick, order) for pick, order in found.items()]
 
     def _set(self, links):
         for slot, value in links.items():
