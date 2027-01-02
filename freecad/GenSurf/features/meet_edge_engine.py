@@ -329,11 +329,11 @@ class Meet:
             for m in self.todo:
                 for a, b, parts in m.fit():
                     spans[a, b] = max(parts, spans.get((a, b), 0))
-            new = split_spans(spans, _CLOSEST * (
+            new = split_spans(knots, spans, _CLOSEST * (
                 knots[-1] - knots[0]))
             if not new or len(knots) + len(new) > _MOST:
                 return
-            self.sheet.add_knots(along, sorted(new))
+            self.sheet.add_knots(along, new)
 
     def _moved(self, points):
         """What the change did to the rest of the surface."""

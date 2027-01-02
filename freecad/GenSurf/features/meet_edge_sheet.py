@@ -18,6 +18,7 @@ from .smooth import basis
 _TOUCH = 1e-6       # of the range: on a border of the surface
 _FREE = 6           # rows that shape the fading, at the least
 _SNAP = 0.02        # of the reach: a row of knots this close is taken
+_WIDER = 2.5        # what a span between knots may have of the next one
 
 
 def inserted(rows, knots, degree, x):
@@ -384,7 +385,21 @@ def greville(knots, degree):
     return np.clip(places, knots[0], knots[-1])
 
 
-def split_spans(spans, least):
-    """New knots that divide spans, {(from, to): how many parts}."""
-    return [a + (b - a) * k / n for (a, b), n in spans.items()
-            for k in range(1, n) if (b - a) / n > least]
+def split_spans(stops, spans, least):
+    """New knots that divide some of the spans between stops, {(from, to):
+    how many parts}. Spans next to them are divided too where they are much
+    wider: what a wide one misses would shake the curvature of a narrow
+    one."""
+    new = [a + (b - a) * k / n for (a, b), n in spans.items()
+           for k in range(1, n) if (b - a) / n > least]
+    fresh = new
+    while len(fresh):
+        every = np.union1d(stops, new)
+        width, is_new = np.diff(every), np.isin(every, new)
+        # how wide the next one may be: only new ones limit it
+        allowed = np.where(is_new[:-1] | is_new[1:], _WIDER * width, np.inf)
+        allowed = np.minimum(np.append(allowed[1:], np.inf),
+                             np.append(np.inf, allowed[:-1]))
+        fresh = ((every[:-1] + every[1:]) / 2)[width > allowed]
+        new = np.append(new, fresh)
+    return sorted(new)
