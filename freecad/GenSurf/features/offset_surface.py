@@ -4,7 +4,8 @@ OCC entry point: BRepOffsetAPI_MakeOffsetShape via
 ``shape.makeOffsetShape(offset, tolerance)`` on a face or shell. The
 result is an open surface offset along the source's normals; Reverse
 flips the side. With MakeSolid the space between the source and the
-offset is filled instead, which gives a solid.
+offset is filled instead, which gives a solid; between a closed body and
+its offset that is a wall all around a hollow.
 """
 
 import math
@@ -12,7 +13,7 @@ import math
 from .base import (ERROR, GSFeature, GSFeatureError, GenSurfError,
                    KERNEL_ERRORS, WARNING, make_feature, resolve_linksub)
 from .registry import register
-from .sewing import facing_out
+from .sewing import border, facing_out
 
 _LOOKS = 17     # places across a face, each way
 _SHORT = 1e-3   # of the distance: how much too close the offset may be
@@ -40,19 +41,28 @@ def _tightest(shape, way):
     return 1.0 / bend if bend > 1e-9 else math.inf
 
 
-def _nearest(result, source, count=9):
-    """How near an offset comes to its source."""
+def _nearest(result, source, reach, count=9):
+    """How near an offset comes to its source; reach if nowhere nearer than
+    that."""
     import Part
-    out = math.inf
+    out, faces = reach, []
+    for face in source.Faces:
+        box = face.BoundBox
+        box.enlarge(reach)
+        faces.append((face, box))
     for face in result.Faces:
         u0, u1, v0, v1 = face.ParameterRange
         for i in range(count):
             for j in range(count):
                 u = u0 + (u1 - u0) * (i + 0.5) / count
                 v = v0 + (v1 - v0) * (j + 0.5) / count
-                if face.isPartOfDomain(u, v):
-                    spot = Part.Vertex(face.valueAt(u, v))
-                    out = min(out, source.distToShape(spot)[0])
+                if not face.isPartOfDomain(u, v):
+                    continue
+                place = face.valueAt(u, v)
+                spot = Part.Vertex(place)
+                for other, box in faces:
+                    if box.isInside(place):
+                        out = min(out, other.distToShape(spot)[0])
     return out
 
 
@@ -79,7 +89,7 @@ class OffsetSurface(GSFeature):
 
     def build(self, obj):
         import Part
-        src = resolve_linksub(obj.Source)
+        src = picked = resolve_linksub(obj.Source)
         if src.ShapeType not in ("Face", "Shell"):
             faces = src.Faces
             if not faces:
@@ -106,6 +116,7 @@ class OffsetSurface(GSFeature):
         try:
             result = src.makeOffsetShape(offset, 1e-6)
         except KERNEL_ERRORS as err:
+            self._kinked(obj, picked.Faces, offset)
             if solid:   # the offset alone is not needed
                 return self._filled(src, offset)
             raise GSFeatureError(
@@ -115,13 +126,34 @@ class OffsetSurface(GSFeature):
             if solid:
                 return self._filled(src, offset)
             raise GSFeatureError("offset produced no surface")
-        near = _nearest(result, src)
+        near = _nearest(result, src, abs(offset))
         if near < abs(offset) * (1.0 - _SHORT) - 1e-4:
             self._too_far(
                 obj, f"the offset comes as close as {near:.4g} mm to the "
                 f"surface instead of {abs(offset):g} mm, because another "
                 "part of the surface is in its way")
-        return self._filled(src, offset) if solid else result
+        if not solid:
+            return result
+        if not border(src) and not border(result):
+            return self._wall(src, result)
+        return self._filled(src, offset)
+
+    @staticmethod
+    def _kinked(obj, faces, offset):
+        """An error if one of the faces has no offset at any distance: there
+        is a kink in it, however small."""
+        source, subs = obj.Source
+        for number, face in enumerate(faces, 1):
+            try:
+                face.makeOffsetShape(offset / 100, 1e-6)
+            except KERNEL_ERRORS:
+                name = f"Face{number}" if not subs or not subs[0] else \
+                    subs[0].rsplit(".", 1)[-1]
+                raise GenSurfError(
+                    "face-kinked", f"{name} of {source.Label} has a kink "
+                    "inside, maybe a very small one, and a face with a kink "
+                    "has no offset at any distance: make that face again, "
+                    "or leave it out", ("Source",), ((source.Name, name),))
 
     def _too_far(self, obj, why):
         """An error; in an old file, where it was shown, a warning."""
@@ -134,8 +166,24 @@ class OffsetSurface(GSFeature):
         if not any(i.key == issue.key for i in self._issues):
             self.report(obj, issue)
 
-    @staticmethod
-    def _filled(src, offset):
+    @classmethod
+    def _wall(cls, *skins):
+        """The solid between two closed skins, one inside the other."""
+        import Part
+        try:
+            inner, outer = sorted(
+                (facing_out(Part.makeSolid(Part.makeShell(skin.Faces)))
+                 for skin in skins), key=lambda body: body.Volume)
+            wall = Part.makeSolid(Part.makeCompound(
+                outer.Shells + [s.reversed() for s in inner.Shells]))
+        except KERNEL_ERRORS:
+            wall = None
+        if wall is None or not wall.isValid() or wall.Volume <= 0:
+            raise cls._not_filled()
+        return wall
+
+    @classmethod
+    def _filled(cls, src, offset):
         """The solid between a surface and its offset."""
         import Part
         # sharp edges between faces: rounded first, then extended
@@ -145,15 +193,22 @@ class OffsetSurface(GSFeature):
                     offset, 1e-6, False, False, 0, join, True)
             except KERNEL_ERRORS:
                 continue
-            if result.isNull() or len(result.Solids) != 1 \
-                    or not result.isValid():
+            if result.isNull() or not result.isValid():
                 continue
-            return facing_out(result.Solids[0])
-        raise GenSurfError(
+            solids = result.Solids
+            if not solids and len(result.Shells) == 1 and not border(result):
+                # of a dome or a tube it gives the closed skin alone
+                solids = [Part.makeSolid(result.Shells[0])]
+            if len(solids) == 1:
+                return facing_out(solids[0])
+        raise cls._not_filled()
+
+    @staticmethod
+    def _not_filled():
+        return GenSurfError(
             "offset-not-filled",
-            f"the space up to the offset at {offset:g} mm cannot be "
-            "filled: try a smaller distance or the other side",
-            ("Offset", "MakeSolid"))
+            "the space up to the offset cannot be filled: try a smaller "
+            "distance or the other side", ("Offset", "MakeSolid"))
 
 
 def make_offset_surface(doc, name="Offset"):

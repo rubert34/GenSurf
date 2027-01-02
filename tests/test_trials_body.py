@@ -1,0 +1,146 @@
+"""Faults that showed when whole products were built: closed bodies, made
+with one tool after the other, and changed at the beginning."""
+
+import math
+
+import FreeCAD as App
+import Part
+import pytest
+
+from freecad.GenSurf import features
+
+V = App.Vector
+
+
+def _put(doc, shape, name="In"):
+    obj = doc.addObject("Part::Feature", name)
+    obj.Shape = shape
+    return obj
+
+
+def _make(doc, kind, **settings):
+    """A tool with its settings, built."""
+    obj = getattr(features, f"make_{kind}")(doc)
+    for name, value in settings.items():
+        setattr(obj, name, value)
+    doc.recompute()
+    return obj
+
+
+def _keys(obj):
+    return [issue.key for issue in obj.Proxy.issues()]
+
+
+def _top(height):
+    """An arched strip over the walls of a box."""
+    bow = Part.Arc(V(-10, 30, 14), V(-10, 0, height), V(-10, -30, 14))
+    return bow.toShape().extrude(V(120, 0, 0))
+
+
+def _box_with_arched_top(doc, height=18):
+    top = _put(doc, _top(height), "Top")
+    walls = _put(doc, Part.makePolygon(
+        [V(0, -20, 0), V(100, -20, 0), V(100, 20, 0), V(0, 20, 0),
+         V(0, -20, 0)]).extrude(V(0, 0, 40)), "Walls")
+    floor = _put(doc, Part.makePlane(140, 80, V(-20, -40, 0)), "Floor")
+    skin = _make(doc, "trim", Elements=[(o, [""])
+                                        for o in (top, walls, floor)])
+    return top, _make(doc, "make_solid", Elements=[(skin, [""])])
+
+
+def _upright(shape):
+    return [f"Edge{i + 1}" for i, e in enumerate(shape.Edges)
+            if e.BoundBox.ZMin < 0.01 and e.BoundBox.ZMax > 5]
+
+
+# -- what was picked is found again ------------------------------------------
+
+def test_fillets_follow_when_the_start_of_a_trimmed_body_changes(doc):
+    top, body = _box_with_arched_top(doc)
+    corners = _upright(body.Shape)
+    assert len(corners) == 4
+    fillet = _make(doc, "edge_fillet", Edges=[(body, corners)], Radius=6)
+    assert not _keys(fillet)
+    for height in (22, 16, 19):
+        top.Shape = _top(height)
+        doc.recompute()
+        assert not _keys(fillet)
+        assert list(fillet.Edges[0][1]) == corners
+        lost = body.Shape.Volume - fillet.Shape.Volume
+        # four corners, each a square less a quarter of a disc, as high as
+        # the arch is there
+        rise = height - 14
+        bend = (30 ** 2 + rise ** 2) / (2 * rise)
+        high = height - bend + math.sqrt(bend ** 2 - 19 ** 2)
+        assert lost == pytest.approx((4 - math.pi) * 36 * high, rel=0.02)
+
+
+def test_no_result_has_names_by_chance(doc):
+    _top_, body = _box_with_arched_top(doc)
+    before = dict(body.Shape.ElementMap)
+    body.touch()
+    doc.recompute()
+    assert dict(body.Shape.ElementMap) == before
+
+
+# -- a wall all around -------------------------------------------------------
+
+@pytest.mark.parametrize("distance", (-1.5, 1.5))
+@pytest.mark.parametrize("shape", (
+    Part.makeBox(20, 30, 40), Part.makeSphere(20),
+    Part.makeCylinder(10, 30)), ids=("box", "ball", "can"))
+def test_the_wall_of_a_closed_body(doc, shape, distance):
+    source = _put(doc, shape)
+    skin = _make(doc, "offset_surface", Source=(source, []), Offset=distance)
+    wall = _make(doc, "offset_surface", Source=(source, []), Offset=distance,
+                 MakeSolid=True)
+    assert not _keys(wall)
+    assert wall.Shape.ShapeType == "Solid" and len(wall.Shape.Shells) == 2
+    other = Part.makeSolid(Part.makeShell(skin.Shape.Faces))
+    assert wall.Shape.Volume == pytest.approx(
+        abs(abs(other.Volume) - shape.Volume), rel=1e-6)
+    middle = shape.BoundBox.Center
+    assert not wall.Shape.isInside(middle, 1e-6, True)
+
+    # cut in two, it is two halves of a housing
+    sheet = _put(doc, Part.makePlane(
+        200, 200, V(-100, -100, middle.z + 1)))
+    halves = [_make(doc, "split", Element=(wall, []),
+                    Cutters=[(sheet, ["Face1"])], OtherSides=[side])
+              for side in (0, 1)]
+    assert sum(h.Shape.Volume for h in halves) == pytest.approx(
+        wall.Shape.Volume, rel=1e-6)
+    assert all(h.Shape.isValid() and len(h.Shape.Solids) == 1
+               for h in halves)
+
+
+@pytest.mark.parametrize("solid", (False, True))
+def test_a_face_that_has_no_offset_is_named(doc, solid):
+    bent = Part.BSplineCurve()
+    bent.buildFromPolesMultsKnots(
+        [V(0, 0, 0), V(10, 0, 0), V(20, 9, 0)], [2, 1, 2], [0, 1, 2],
+        False, 1)
+    folded = Part.BSplineSurface()
+    other = bent.copy()
+    other.translate(V(0, 0, 10))
+    folded.buildFromNSections([bent, other])
+    flat = Part.makePlane(10, 10, V(0, 0, 0), V(0, -1, 0))
+    source = _put(doc, Part.makeCompound([flat, folded.toShape()]))
+    out = _make(doc, "offset_surface", Source=(source, ["Face2"]), Offset=1,
+                MakeSolid=solid)
+    assert _keys(out) == ["face-kinked"]
+    assert "Face2 of In" in out.Proxy.issues()[0].message
+
+
+@pytest.mark.parametrize("distance", (-4, 4))
+def test_the_wall_of_a_dome(doc, distance):
+    bow = Part.Arc(V(100, 0, 0), V(100 * math.cos(0.8), 0,
+                                   100 * math.sin(0.8)), V(0, 0, 100))
+    dome = bow.toShape().revolve(V(), V(0, 0, 1), 360)
+    wall = _make(doc, "offset_surface", Source=(_put(doc, dome), []),
+                 Offset=distance, MakeSolid=True)
+    assert not _keys(wall)
+    assert wall.Shape.ShapeType == "Solid" and wall.Shape.isValid()
+    other = 100 + distance
+    assert wall.Shape.Volume == pytest.approx(
+        2 / 3 * math.pi * abs(other ** 3 - 100 ** 3), rel=1e-4)
