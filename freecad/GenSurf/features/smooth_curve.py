@@ -51,9 +51,17 @@ def _break_text(breach):
     return f"a curvature jump of {100.0 * breach.jump:.3g} %"
 
 
+def _mark_text(breach):
+    """The same for the 3D view."""
+    return f"gap {breach.gap:.3g} mm" if breach.kind == GAP else \
+        f"{breach.angle:.3g}°" if breach.kind == ANGLE else \
+        f"curvature jump {100.0 * breach.jump:.3g} %"
+
+
 def _kept_at(piece, shape):
     """The stretches of a piece that a picked point or edge lies on, as
     lengths from its start."""
+    near = min(_THERE, 1e-3 * piece.length)
     if shape.ShapeType == "Vertex":
         points = [shape.Point]
     else:
@@ -62,18 +70,18 @@ def _kept_at(piece, shape):
     for point in points:
         for share in (0.0, 0.25, 0.5, 0.75, 1.0):
             far, t = piece.foot(point, piece.at(share * piece.length))
-            if far < _THERE:
+            if far < near:
                 s = piece.before(t)
-                found.add(0.0 if s < _THERE else piece.length
-                          if s > piece.length - _THERE else s)
+                found.add(0.0 if s < near else piece.length
+                          if s > piece.length - near else s)
     if shape.ShapeType == "Vertex":
         return [(s, s) for s in found]
     spots = sorted(found | {piece.length * n / 16 for n in range(17)})
     out = []
     for low, high in zip(spots, spots[1:]):
         middle = piece.curve.value(piece.at((low + high) / 2.0))
-        if high - low > _THERE and shape.distToShape(
-                Part.Vertex(middle))[0] < _THERE:
+        if high - low > near and shape.distToShape(
+                Part.Vertex(middle))[0] < near:
             if out and out[-1][1] == low:
                 low = out.pop()[0]
             out.append((low, high))
@@ -258,7 +266,8 @@ class SmoothCurve(GSFeature):
 
     def _tell_too_close(self, obj, limits, needed):
         text = f"no single smooth curve was found within " \
-            f"{limits.deviation:g} mm; only the breaks were taken out"
+            f"{limits.deviation:g} mm: the breaks were smoothed one by " \
+            "one instead"
         if None not in needed:
             text += f". {rounded_up(max(needed)):.4g} mm is enough for it"
         self.report(obj, GenSurfError(
@@ -271,7 +280,7 @@ class SmoothCurve(GSFeature):
         narrow = [f for f in failed if f[2] is None]
         close = [f for f in failed if f not in beside and f not in narrow]
         for place, breach, _needed in failed:
-            self.marks.append((place, _break_text(breach), "failed"))
+            self.marks.append((place, _mark_text(breach), "failed"))
 
         def named(some):
             texts = [_break_text(breach) for _p, breach, _n in some[:_MANY]]
@@ -315,7 +324,7 @@ class SmoothCurve(GSFeature):
                     limits.deviation + 1e-6
                 if not near:
                     worst = worst or breach
-                    self.marks.append((place, _break_text(breach), "failed"))
+                    self.marks.append((place, _mark_text(breach), "failed"))
         if worst:
             self.report(obj, GenSurfError(
                 "not-reached", "the result is not as smooth as asked: there "
@@ -346,13 +355,13 @@ class SmoothCurve(GSFeature):
             lines.append("Nothing to take out: the curve stays as it is.")
         if where is not None:
             lines.append(f"Largest deviation: {off:.3g} mm.")
-            self.marks.append((where, f"{off:.3g} mm", "off"))
+            self.marks.append((where, f"furthest: {off:.3g} mm", "off"))
         tight = [o.radius for o in outcomes if o.radius]
         if tight:
             lines.append(f"Tightest new bend: radius {min(tight):.4g} mm.")
         corners = [b for o in outcomes for _p, b, _n in o.left]
         for o in outcomes:
-            self.marks += [(place, _break_text(breach), "left")
+            self.marks += [(place, _mark_text(breach), "left")
                            for place, breach, _needed in o.left]
             self.marks += [(place, "", "gone") for place in o.spots]
         angles = [b.angle for b in corners if b.angle > limits.angle]
