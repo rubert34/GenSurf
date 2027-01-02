@@ -20,6 +20,11 @@ class Skin:
         self.face, self.surface = face, face.Surface
         self.slopes = Slopes(self.surface)
         self.range = np.array(face.ParameterRange).reshape(2, 2)
+        self.limits = self.range.tolist()
+        self._periods = [
+            getattr(self.surface, f"{name}Period")() if
+            getattr(self.surface, f"is{name}Periodic")() else None
+            for name in "UV"]
         self._near = 1e-4 * face.BoundBox.DiagonalLength
         self._last = None
 
@@ -99,16 +104,20 @@ class Skin:
         same = np.linalg.norm(self.place(*other) - place) < self._near
         return (other, True) if same else (at, False)
 
+    def in_range(self, at):
+        """Parameters, moved into the range where they repeat."""
+        out = [float(at[0]), float(at[1])]
+        for axis, period in enumerate(self._periods):
+            if period:
+                low = self.limits[axis][0]
+                out[axis] = low + (out[axis] - low) % period
+        return out
+
     def inside(self, u, v, near=1e-3):
         """Are parameters on the face, within its borders or near them?"""
-        at = [u, v]
-        for axis, name in enumerate("UV"):
-            if getattr(self.surface, f"is{name}Periodic")():
-                period = getattr(self.surface, f"{name}Period")()
-                low = self.range[axis, 0]
-                at[axis] = low + (at[axis] - low) % period
-        return self.face.isPartOfDomain(*at) or self.face.distToShape(
-            Part.Vertex(self.surface.value(u, v)))[0] < near
+        return self.face.isPartOfDomain(*self.in_range((u, v))) or \
+            self.face.distToShape(
+                Part.Vertex(self.surface.value(u, v)))[0] < near
 
     def cut(self, normal, point, count):
         """Where a plane cuts the face: for each line (parameters, places,

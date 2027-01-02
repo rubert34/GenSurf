@@ -177,6 +177,20 @@ current names of the operators.
   something or the farthest. Intersection, Projection, Cut, the offset curves
   and Isoparametric Curve offer it in their panel when they give more than
   one piece (*Keep One Piece*).
+- Offset Curve on Surface does more:
+  - Pick a point, and the curve goes through it; the distance follows.
+  - *Along the curve*: the distance is constant, or changes evenly or
+    smoothly to another one at the end.
+  - *Curves per side*: several at once, each a step further.
+  - *Corners*: sharp or round, on flat supports and on faces of any shape.
+  - *Up to the border*: an open curve goes on until the support ends.
+  - It goes on over the edges between faces, rounded ones too. What would
+    come closer to the curve than the distance is left out, and the panel
+    says so.
+  - Lines stay lines and circles stay circles.
+- Offset Curve 3D: sharp or round corners. Seen along the direction, the
+  result keeps its distance everywhere. A coil stays a coil, and a curve that
+  passes over itself is not cut there.
 - The sweeps have eight more ways to define their section:
   - Sweep Ruled: *Angle to curve* (measured from the way to a second
     curve), *Tangent to surface* (from the rail to where the line touches)
@@ -242,6 +256,11 @@ current names of the operators.
     takes a fraction of a second on dense surfaces.
   - Spline with a support lies on it all along, and may cross several faces.
     Only its points did.
+  - Offset Curve on Surface and Offset Curve 3D: corners are closed, a
+    closed curve gives a closed one, and a distance with no room for the
+    curve is refused. Corners stayed open or crossed, a curve through a point
+    missed it where the curve was drawn the other way round, and on curved
+    faces the curve could run off the support.
   - Offset Surface refuses a distance larger than the radius on that side,
     and names the radius. It could make a surface that crosses itself or a
     solid turned inside out.
@@ -263,8 +282,8 @@ current names of the operators.
     the point is off its plane. Fill says which passing points it misses.
   - Blend says where a continuity has no effect for want of a support, and
     the panel's "at most" is measured at seven times as many places.
-  Projected Curve, Spline on a surface, Curve Fillet, Circle and Offset
-  Surface in existing files stay as they are until you right-click them and
+  Projected Curve, Spline on a surface, Curve Fillet, Circle, Offset Surface
+  and the offset curves in existing files stay as they are until you right-click them and
   choose "Upgrade to current algorithm".
 - Edge Fillet and Chamfer with *Tangency*, the usual setting, took every edge
   connected to the picked one, not only those that run on smoothly: one edge

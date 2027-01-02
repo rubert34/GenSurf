@@ -202,6 +202,9 @@ class GSFeature:
         """The inputs that must be filled, with the options as they are."""
         return self.REQUIRED_LINKS
 
+    def filled(self, obj, prop):
+        """An input was just picked: a tool may set an option to suit it."""
+
     def hides(self, obj):
         """The inputs that disappear when the panel is left with OK."""
         return self.HIDE_INPUTS

@@ -68,7 +68,8 @@ so.
 | **Ratio, Length, Straight, Direction** | In Point, how a place on a curve is measured: by a share of its length, by a length along it, by the straight distance, or by the distance in a direction. |
 | **Curve Fillet** | An arc of given radius tangent to two curves, optionally trimming them. |
 | **Bridge Curve** | A curve joining the ends of two curves with chosen continuity (G0 / G1 / G2) and tension at each end. |
-| **Offset Curve on Surface** | A curve at a constant distance from another on the same support, measured straight (*Euclidean*) or along the surface (*geodesic*). |
+| **Offset Curve on Surface** | A curve at a distance from another on the same support, measured straight (*Euclidean*) or along the surface (*geodesic*). The distance is constant, changes along the curve, or follows from a **point** the curve goes through. |
+| **Corners: Sharp, Round** | In the offset curves, what happens outside a corner: both sides go on until they meet, or an arc around the corner. |
 | **Offset Curve 3D** | A curve offset perpendicular to a direction, so that the two curves look parallel when viewed along it. |
 | **Extract** | Faces or edges pulled out of a shape as their own feature, with propagation. |
 | **Boundary Curves** | The free boundary of a surface as a curve. |

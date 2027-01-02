@@ -2598,12 +2598,16 @@ def test_offset_curve_on_surface_on_cylinder(doc):
     pc.Curve = (cyl, [f"Edge{bottom + 1}"])
     pc.Support = (cyl, ["Face1"])
     pc.Distance = "5 mm"
+    doc.recompute()     # below the border there is nothing to draw on
+    assert [i.key for i in pc.Proxy.issues()] == ["offset-beside-support"]
+    pc.Proxy.filled(pc, "Support")      # what the panel does after the pick
+    assert pc.ReverseDirection
     for mode in ("Euclidean", "Geodesic"):
         pc.DistanceMode = mode
         assert_recomputes(doc)
         pts = pc.Shape.Edges[0].discretize(24)
         zs = [p.z for p in pts]
-        assert all(abs(abs(z) - 5.0) < 1e-3 for z in zs), mode
+        assert all(abs(z - 5.0) < 1e-5 for z in zs), mode
         assert all(abs(math.hypot(p.x, p.y) - 10.0) < 1e-3
                    for p in pts), mode
 
@@ -2703,6 +2707,9 @@ def test_offset_curve_3d_follows_a_real_turn_back_at_a_corner(doc):
     oc = make_offset_curve_3d(doc)
     oc.Curve = (obj, "")
     oc.Offset = "1 mm"  # default direction +Z: offset to the left
+    doc.recompute()     # nowhere between the legs is 1 mm from both
+    assert [i.key for i in oc.Proxy.issues()] == ["offset-too-far"]
+    oc.Offset = "0.25 mm"
     assert_recomputes(doc)
     assert oc.Proxy.issues() == []
     back = obj.Shape.Edges[1]
@@ -2710,7 +2717,7 @@ def test_offset_curve_3d_follows_a_real_turn_back_at_a_corner(doc):
     tangent = App.Vector(-10, 2, 0)
     tangent.normalize()
     left = App.Vector(0, 0, 1).cross(tangent)
-    dist, pairs, _info = oc.Shape.distToShape(Part.Vertex(mid + left))
+    dist, pairs, _info = oc.Shape.distToShape(Part.Vertex(mid + left * 0.25))
     assert dist < 1e-3  # the second leg's offset lies on its own left
 
 # -- Circle ---------------------------------------------------------------

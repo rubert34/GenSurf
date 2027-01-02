@@ -599,9 +599,11 @@ class FeatureTaskPanel(Panel):
             return
         field, _btn = self._widgets[self.armed]
         field.setText(self._describe(self.armed))
+        self.obj.Proxy.filled(self.obj, self.armed)
         if clicked is not None:
             Gui.Selection.clearSelection()   # to be clicked again
             self._params.show_values()
+        self._params.show_values()
         self.obj.Document.recompute()  # live preview
         self._tell()
         self._hide_unused()

@@ -30,8 +30,9 @@ groups that bring related operators together:
   - *Curve fillet & bridge:* Curve Fillet (trimming, choice among the
     possible fillets), Bridge Curve (G0 / G1 / G2 at each end, with
     tension).
-  - *Offset curves:* Offset Curve on Surface (Euclidean or geodesic
-    distance), Offset Curve 3D.
+  - *Offset curves:* Offset Curve on Surface (straight or along the
+    surface, through a point, changing distance, several at once, sharp or
+    round corners, up to the border), Offset Curve 3D.
   - *Derive curves:* Extract (several faces or edges at once, each with
     its own propagation, or their complement), Boundary Curves
     (propagation and limits), Isoparametric Curve, Intersection GS,

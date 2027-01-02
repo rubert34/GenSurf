@@ -1,24 +1,18 @@
-"""Offset Curve 3D — a curve offset perpendicular to a direction.
+"""Offset Curve 3D: a curve moved sideways, as seen along a direction.
 
-At every point the curve moves along (direction x tangent), so that,
-viewed along the direction, the two curves are parallel at the given
-distance (the classic flange or rebate construction).
+Seen along the direction, the two curves are parallel at the given distance
+(the classic flange or rebate construction); every place keeps its height
+along the direction. parallel.py draws the curve as it is seen: corners on
+the outside are Sharp or Round, on the inside both sides are cut where they
+cross, and what would come closer to the curve than the distance is left
+out. Where two cut ends have different heights, both are led to the middle.
 
-Where the curve runs parallel to the direction, the curve seen along the
-direction folds back on itself, and direction x tangent reverses. Version
-2 of the algorithm keeps the offset on the same side through such folds
-(it only follows a reversal at a corner between edges, where the curve
-really turns back); version 1, kept for documents built with it, switched
-sides there. Both versions warn when it happens, and when the direction
-lies in the plane of a planar curve (the offset then moves the curve out
-of its plane: to offset within the plane, use the plane's normal as the
-direction, or Offset Curve on Surface).
-
-Implementation: sampled offset re-interpolated as a B-spline, one curve
-per input edge; consecutive offsets are connected into a wire when they
-touch. Not implemented yet: rounding the corner gaps that open at
-tangency breaks (radius and tension); the gaps are bridged with
-straight segments.
+Where the curve runs parallel to the direction, it folds back on itself as
+seen, and there is no such picture. There the curve is moved place by place,
+on the same side throughout, as version 2 did everywhere; a warning says so,
+and also when the direction lies in the plane of a flat curve (the curve then
+leaves its plane: to stay in it, use the plane's normal as the direction, or
+Offset Curve on Surface). Version 1 changed sides at a fold.
 """
 
 import FreeCAD as App
@@ -27,7 +21,11 @@ import Part
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    resolve_linksub, direction_from_link, curve_wires,
                    oriented_edge_walk, make_feature, KERNEL_ERRORS)
+from .loft_sections import Section
+from .parallel import Parallel, smooth_pieces, wires as made_wires
 from .registry import register
+from .grounds import Flat
+from .touching import Plane
 
 _SAMPLES = 48
 _PARALLEL = 1e-9  # |direction x tangent| below this: no side defined
@@ -38,7 +36,8 @@ class OffsetCurve3D(GSFeature):
     SEVERAL = True   # the panel offers to keep one piece
     #: 1: side = direction x tangent at each sample (switches sides where
     #: the curve folds back seen along the direction); 2: one side kept
-    ALGO_VERSION = 2
+    #: throughout; 3: drawn as it is seen, corners and folds put right
+    ALGO_VERSION = 3
     REQUIRED_LINKS = ("Curve",)
     INPUT_SLOTS = (
         ("Curve", "Curve to offset", ("Edge", "Wire"), False),
@@ -57,9 +56,58 @@ class OffsetCurve3D(GSFeature):
          "Offset distance", "1 mm"),
         ("App::PropertyBool", "ReverseDirection", "Offset Curve 3D",
          "Offset to the other side", False),
+        ("App::PropertyEnumeration", "CornerType", "Offset Curve 3D",
+         "Corners on the outside: both sides go on until they meet, or an "
+         "arc", None),
     )
+    ENUMS = {"CornerType": ("Sharp", "Round")}
+    SEGMENTED = ("CornerType",)
+    LABELS = {"CornerType": "Corners", "ReverseDirection": "Other side"}
+
+    #: what the last build found out, for the panel
+    finding = ""
+    _seen = True        # whether the last build drew it as it is seen
+
+    def unused(self, obj):
+        return set() if self.algo_version(obj) >= 3 and self._seen \
+            else {"CornerType"}
+
+    def _as_seen(self, obj, wire, d, dist):
+        """Version 3, for a curve that is nowhere parallel to the
+        direction."""
+        section = Section.from_wire(wire)
+        plane = Plane(wire.Vertexes[0].Point, d)
+        made = Parallel(Flat(plane), smooth_pieces(section), section.closed,
+                        lambda _share: -dist, obj.CornerType == "Round",
+                        height=plane.height)
+        edges = [e for run in made.stretches() for e in made.edges(run)]
+        if not edges:
+            raise GenSurfError(
+                "offset-too-far", f"no place on this side is {abs(dist):g} "
+                "mm away from the whole curve, because it bends too tightly "
+                "or comes back to itself: use a smaller distance",
+                ("Offset",))
+        notes = []
+        if made.loops:
+            notes.append("Left out: what would come closer to the curve than "
+                         "the distance.")
+        if made.bevelled:
+            notes.append("A corner too sharp to go on to its tip is round.")
+        if made.steep:
+            notes.append("In a tight bend two sides of very different "
+                         "heights are led together.")
+        self.finding = "\n".join(notes)
+        found = made_wires(edges)
+        if section.closed and not all(w.isClosed() for w in found):
+            self.report(obj, GenSurfError(
+                "offset-open", "the result is not closed: as seen along the "
+                "direction, the curve is too steep or too tight somewhere "
+                "for this distance; look at the gap, or use a smaller one",
+                ("Offset",), severity=WARNING))
+        return found[0] if len(found) == 1 else Part.makeCompound(found)
 
     def build(self, obj):
+        self.finding, self._seen = "", True
         src = resolve_linksub(obj.Curve)
         wires = curve_wires(src)
         if len(wires) != 1:
@@ -93,7 +141,13 @@ class OffsetCurve3D(GSFeature):
                     "side", [source], severity=WARNING))
         else:
             sides, folds = self._sides(walk, d)
-            if self._direction_in_plane(wire, d):
+            in_plane = self._direction_in_plane(wire, d)
+            if self.algo_version(obj) >= 3 and not folds and not in_plane \
+                    and min(d.cross(tan).Length for samples in walk
+                            for _p, tan in samples) > 1e-3:
+                return self._as_seen(obj, wire, d, dist)
+            self._seen = False
+            if in_plane:
                 self.report(obj, GenSurfError(
                     "direction-in-curve-plane",
                     "the direction lies in the curve's plane, so the "
@@ -137,11 +191,14 @@ class OffsetCurve3D(GSFeature):
             if (b - a).Length > 1e-7:
                 chain.append(Part.makeLine(a, b))
             chain.append(nxt)
+        if self.algo_version(obj) >= 3 and wire.isClosed():
+            a, b = chain[-1].Vertexes[-1].Point, chain[0].Vertexes[0].Point
+            if (b - a).Length > 1e-7:
+                chain.append(Part.makeLine(a, b))
         try:
             return Part.Wire(chain)
         except KERNEL_ERRORS:
             return Part.makeCompound(chain)
-
 
     @staticmethod
     def _sides_v1(walk, d):

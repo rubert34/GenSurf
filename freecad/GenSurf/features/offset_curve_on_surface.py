@@ -1,45 +1,65 @@
-"""Offset Curve on Surface — a curve at a constant distance from another
-curve, lying on the same support.
+"""Offset Curve on Surface: a curve at a distance from another one, lying on
+the same support (parallel.py draws it).
 
-  * On a planar support (or a planar curve with no support) the offset
-    is exact (OCC 2D offset), with Sharp or Round corner treatment.
-  * On a curved support the offset is computed by sampling: each
-    sample moves sideways (tangent x surface normal) and is re-projected
-    onto the support. Euclidean mode converges the straight-line
-    distance; Geodesic mode marches the distance along the surface.
+  * The distance is measured along the support (Geodesic) or straight
+    through space (Euclidean); on a plane that is the same.
+  * It can change from one end of the curve to the other, or be the one at
+    which the curve goes through a point.
+  * Corners on the outside are Sharp, both sides going on until they meet,
+    or Round. Where the curve bends more tightly than the distance, or comes
+    back to itself, the loops this makes are left out.
+  * One side or both, and several curves at equal steps.
+  * The open ends can go on up to the border of the support.
 
-The distance is either Distance or set by a Point the offset must pass
-through (its distance to the curve is used, on the point's side);
-ReverseDirection flips the side and BothSides builds both offsets.
-Not implemented: a distance law, smoothing, and extrapolating the
-result up to the support's boundary.
+On a plane, lines and circles stay lines and circles. A curved support may
+be several joined faces. Where it ends, so does the result.
+
+Files from before algorithm 2 keep what they had: the kernel's offset on a
+plane, and single points moved sideways on a curved face.
 """
+
+import numpy as np
 
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, resolve_linksub,
-                   plane_from_link, curve_wires, oriented_edge_walk,
-                   make_feature, KERNEL_ERRORS)
+from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
+                   WARNING, curve_wires, is_datum_plane, make_feature,
+                   oriented_edge_walk, plane_from_link, resolve_linksub)
+from .feet import laid
+from .grounds import Curved, Flat
+from .loft_sections import Section
+from .parallel import Parallel, Source, smooth_pieces, wires as made_wires
 from .registry import register
+from .touching import Plane
 
 _SAMPLES = 60
+_OFF = 1e-4         # mm: what still lies on the support
+_MANY = 100         # curves at once
 
 
 class OffsetCurveOnSurface(GSFeature):
     TYPE_ID = "GenSurf::OffsetCurveOnSurface"
+    ALGO_VERSION = 2    # 2: parallel.py
     SEVERAL = True   # the panel offers to keep one piece
     REQUIRED_LINKS = ("Curve",)
     INPUT_SLOTS = (
         ("Curve", "Curve to offset", ("Edge", "Wire"), False),
         ("Support", "Support surface (blank: curve's own plane)",
          ("Face", "Shell"), True),
-        ("Point", "Point the offset passes through", ("Vertex",), True),
+        ("Point", "Point the offset passes through (optional)",
+         ("Vertex",), True),
     )
     ENUMS = {
         "DistanceMode": ("Euclidean", "Geodesic"),
+        "DistanceChange": ("Constant", "Linear", "Smooth"),
         "CornerType": ("Sharp", "Round"),
     }
+    SEGMENTED = ("DistanceMode", "DistanceChange", "CornerType")
+    LABELS = {"DistanceMode": "Measured", "DistanceChange": "Along the curve",
+              "CornerType": "Corners", "EndDistance": "Distance at the end",
+              "ReverseDirection": "Other side", "BothSides": "Both sides",
+              "Copies": "Curves per side", "ToBorder": "Up to the border"}
     PROPERTIES = (
         ("App::PropertyLinkSub", "Curve", "Offset Curve",
          "Curve to offset", None),
@@ -59,7 +79,290 @@ class OffsetCurveOnSurface(GSFeature):
          "Offset to the other side", False),
         ("App::PropertyBool", "BothSides", "Offset Curve",
          "Create the offset on both sides", False),
+        ("App::PropertyEnumeration", "DistanceChange", "Offset Curve",
+         "Constant, or changing evenly or with a smooth start and end from "
+         "Distance to EndDistance", None),
+        ("App::PropertyDistance", "EndDistance", "Offset Curve",
+         "Distance at the end of the curve, where it changes", "2 mm"),
+        ("App::PropertyInteger", "Copies", "Offset Curve",
+         "How many curves on each side, at equal steps", 1),
+        ("App::PropertyBool", "ToBorder", "Offset Curve",
+         "Open ends go on up to the border of the support", False),
     )
+
+    #: what the last build found out, for the panel
+    finding = ""
+
+    def unused(self, obj):
+        """Options without effect at the moment."""
+        out = set()
+        if self.algo_version(obj) < 2:
+            out |= {"DistanceChange", "EndDistance", "Copies", "ToBorder"}
+        if obj.Point:
+            out |= {"Distance", "ReverseDirection", "DistanceChange"}
+        if obj.Point or obj.DistanceChange == "Constant":
+            out.add("EndDistance")
+        planar = plane_from_link(obj.Support) if obj.Support else None
+        if not obj.Support or planar is not None:
+            out.add("DistanceMode")
+        if not obj.Support or is_datum_plane(obj.Support) or \
+                getattr(obj.Support[0], "TypeId", "") == "App::Plane":
+            out.add("ToBorder")
+        return out
+
+    def filled(self, obj, prop):
+        """A border of the support has only one side with something on it:
+        start with that one."""
+        if prop not in ("Curve", "Support") or obj.Point or not (
+                obj.Curve and obj.Support):
+            return
+        try:
+            wires = curve_wires(resolve_linksub(obj.Curve))
+            ground, wire, _off = self._ground(obj, wires[0])
+            section = Section.from_wire(wire)
+            if ground.face is None and ground.exact:
+                return      # a plane without end
+            pieces = smooth_pieces(section)
+            source = Source(ground, pieces, section.closed)
+            spot, way = ground.along(pieces[len(pieces) // 2], 0.5)
+            side = ground.side(spot, way) * self._sign(obj, source)
+            small = 1e-3 * section.length
+            there = [new is not None and ground.holds(new) for new in (
+                ground.walk(spot, side, small),
+                ground.walk(spot, side, -small))]
+        except (GSFeatureError, *KERNEL_ERRORS):
+            return          # the preview says what is wrong
+        if there == [False, True]:
+            obj.ReverseDirection = not obj.ReverseDirection
+
+    @staticmethod
+    def _sign(obj, source):
+        """Which way a positive distance goes."""
+        sign = source.outward() if source.closed and source.ground.exact \
+            else 1.0
+        return -sign if obj.ReverseDirection else sign
+
+    # -- algorithm 2 -------------------------------------------------------
+
+    def _ground(self, obj, wire):
+        """(the support, the curve on it, whether it was off it)"""
+        planar = plane_from_link(obj.Support) if obj.Support else None
+        if planar is None and obj.Support:
+            shape = resolve_linksub(obj.Support)
+            if not shape.Faces:
+                raise GSFeatureError("the support has no surface")
+            ground = Curved(shape.Faces, obj.DistanceMode == "Euclidean")
+            off = max(shape.distToShape(Part.Vertex(p))[0]
+                      for e in wire.Edges for p in e.discretize(24))
+            if off > _OFF:
+                edges, _feet = laid(wire.Edges, shape.Faces, 1e-5)
+                found = made_wires(edges) if edges else []
+                if len(found) != 1:
+                    raise GenSurfError(
+                        "curve-off-support", f"the curve is {off:.3g} mm off "
+                        "the support, and cannot be put onto it in one "
+                        "piece", ("Curve", "Support"))
+                wire = found[0]
+            return ground, wire, off if off > _OFF else 0.0
+        face = None
+        if planar is not None:
+            place, normal = planar
+            if not self._endless(obj.Support):
+                face = resolve_linksub(obj.Support).Faces[0]
+        else:
+            found = Part.makeCompound(wire.Edges).findPlane()
+            normal = App.Vector(0, 0, 1)
+            if found is not None:
+                normal = App.Vector(found.Axis)
+                if min(normal, key=lambda c: (-abs(round(c, 9)), c)) < 0:
+                    normal = normal.negative()
+            elif len(wire.Edges) > 1 or not isinstance(
+                    wire.Edges[0].Curve, Part.Line):
+                raise GenSurfError(
+                    "support-needed", "the curve is not flat: give the "
+                    "surface it lies on", ("Support",))
+            place = wire.Vertexes[0].Point
+        plane = Plane(place, normal)
+        rises = [plane.height(p) for e in wire.Edges for p in e.discretize(24)]
+        off = max(rises) - min(rises)
+        if off < _OFF:      # beside the plane, at its own level
+            plane = Plane(plane.place((0.0, 0.0)) + plane.normal * rises[0],
+                          normal)
+        return Flat(plane, face), wire, off if off >= _OFF else 0.0
+
+    @staticmethod
+    def _endless(link):
+        return is_datum_plane(link) or \
+            getattr(link[0], "TypeId", "") == "App::Plane"
+
+    def _through(self, obj, source, ground, sharp):
+        """The signed distance at which the curve goes through Point."""
+        from .point import _vertex_point
+        point = _vertex_point(obj.Point, "Point")
+        if ground.exact:
+            place = ground.plane.flat(point)
+            far = abs(ground.plane.height(point))
+            if far > _OFF:
+                self._aside = (f"The point is {far:.3g} mm off the plane; "
+                               "what counts is its projection.")
+        else:
+            far, pairs, _i = Part.Compound(ground.faces).distToShape(
+                Part.Vertex(point))
+            if far > _OFF:
+                self.report(obj, GenSurfError(
+                    "point-off-support", f"the point is {far:.3g} mm away "
+                    "from the support; the curve goes through the nearest "
+                    "place on it", ("Point",), severity=WARNING))
+            place = np.array(tuple(pairs[0][0]))
+        foot, short = source.nearest(place)
+        if short < 1e-7:
+            raise GenSurfError("point-on-curve", "the point lies on the "
+                               "curve", ("Point",))
+        i, x = foot
+        spot = ground.spot(source.pieces[i].at(x)[1])
+        found = ground.reach(spot, place)
+        way = found[1] if found else (place - spot.point) / short
+        sides = [ground.side(spot, ground.tangent(
+            spot, source.pieces[n].tangent(y)))
+            for n, y in source.around(foot)]
+        most = [float(way @ side) for side in sides]
+        if source.at_end(foot) and abs(most[0]) < 1.0 - 1e-5 and \
+                not obj.ToBorder:
+            raise GenSurfError(
+                "point-past-the-end", "the point lies past the end of the "
+                "curve, not beside it", ("Point",))
+        sign = 1.0 if sum(most) >= 0 else -1.0
+        share = max(sign * m for m in most) if (
+            sharp and len(most) > 1 or source.at_end(foot)) else 1.0
+        return sign * short * max(share, 1e-3), place
+
+    def _drawn(self, obj, ground, pieces, closed, law, constant):
+        made = Parallel(ground, pieces, closed, law,
+                        obj.CornerType == "Round",
+                        obj.ToBorder and "ToBorder" not in self.unused(obj),
+                        constant=constant)
+        runs = made.stretches()
+        return made, [e for run in runs for e in made.edges(run)]
+
+    def _build_v2(self, obj, wire):
+        ground, wire, off = self._ground(obj, wire)
+        notes, self._aside = [], ""
+        if off:
+            notes.append(f"The curve is {off:.3g} mm off the support; what "
+                         "counts is its projection.")
+        section = Section.from_wire(wire)
+        pieces, closed = smooth_pieces(section), section.closed
+        source = Source(ground, pieces, closed)
+        sign = self._sign(obj, source)
+        changes = obj.DistanceChange != "Constant" and not obj.Point
+        first = obj.Distance.getValueAs("mm").Value * sign
+        last = obj.EndDistance.getValueAs("mm").Value * sign
+        place = None
+        if obj.Point:
+            first, place = self._through(obj, source, ground,
+                                         obj.CornerType == "Sharp")
+        elif abs(first) < 1e-9 and not changes:
+            return wire.copy()
+        if changes and closed and abs(first - last) > 1e-9:
+            raise GenSurfError(
+                "closed-curve-changes", "the curve is closed, so the "
+                "distance has to end as it starts: choose Constant",
+                ("DistanceChange",))
+
+        def law(factor):
+            if not changes:
+                return lambda _share: factor * first
+            smooth = obj.DistanceChange == "Smooth"
+
+            def at(s):
+                s = s * s * (3.0 - 2.0 * s) if smooth else s
+                return factor * (first + (last - first) * s)
+            return at
+        if place is not None:
+            first = self._led_through(obj, ground, pieces, closed, first,
+                                      place)
+        count = max(1, min(int(obj.Copies), _MANY))
+        out, missing = [], []
+        cut = loops = arcs = gaps = endless = False
+        for side in (1.0, -1.0) if obj.BothSides else (1.0,):
+            for k in range(1, count + 1):
+                made, edges = self._drawn(obj, ground, pieces, closed,
+                                          law(side * k), not changes)
+                cut |= made.beside
+                loops |= made.loops
+                arcs |= made.bevelled
+                gaps |= made.open
+                endless |= made.unended
+                if edges:
+                    out.append(made_wires(edges))
+                else:
+                    missing.append((side * k, made))
+        if not out:
+            raise self._nothing(missing[0][1], first)
+        if missing:
+            self.report(obj, GenSurfError(
+                "offsets-missing", f"{len(missing)} of "
+                f"{len(missing) + len(out)} curves are missing: nothing of "
+                "them is left at their distance", ("Copies", "BothSides"),
+                severity=WARNING))
+        if gaps:
+            self.report(obj, GenSurfError(
+                "corner-open", "a corner could not be closed on this "
+                "support, so there is a gap", ("CornerType",),
+                severity=WARNING))
+        if loops:
+            notes.append("Left out: what would come closer to the curve than "
+                         "the distance.")
+        if self._aside:
+            notes.append(self._aside)
+        if endless:
+            notes.append("There is no border ahead of an end, so it stays.")
+        if cut:
+            notes.append("It ends where the support does.")
+        if arcs:
+            notes.append("A corner too sharp to go on to its tip is round.")
+        self.finding = "\n".join(notes)
+        found = [w for wires in out for w in wires]
+        return found[0] if len(found) == 1 else Part.makeCompound(found)
+
+    def _led_through(self, obj, ground, pieces, closed, first, place):
+        """The distance, corrected until the curve goes through the point
+        (next to a corner, and through space on a curved support, it is not
+        the distance to the point)."""
+        spot = Part.Vertex(ground.put(place, 0.0))
+        best = None
+        for _ in range(8):
+            _made, edges = self._drawn(obj, ground, pieces, closed,
+                                       lambda _s, d=first: d, True)
+            miss = Part.makeCompound(edges).distToShape(spot)[0] if edges \
+                else abs(first)
+            if best is None or miss < best[0]:
+                best, step = (miss, first), miss
+            elif step > 0:
+                step = -step    # it was the other way
+            else:
+                break
+            if best[0] < 1e-6:
+                break
+            first = best[1] + (step if best[1] > 0 else -step)
+        if best[0] > 1e-3:
+            raise GenSurfError(
+                "point-not-reached", "no offset of the curve goes through "
+                f"the point; the nearest one passes it at {best[0]:.3g} mm",
+                ("Point",))
+        return best[1]
+
+    @staticmethod
+    def _nothing(made, distance):
+        if made.beside or not made.lanes:
+            return GenSurfError(
+                "offset-beside-support", "at this distance the curve would "
+                "lie beside the support: use the other side, or a smaller "
+                "distance", ("Distance", "ReverseDirection"))
+        return GenSurfError(
+            "offset-too-far", f"no place on this side is {abs(distance):g} mm "
+            "away from the whole curve, because it bends too tightly or comes "
+            "back to itself: use a smaller distance", ("Distance",))
 
     # -- planar (exact) path ----------------------------------------------
 
@@ -190,11 +493,14 @@ class OffsetCurveOnSurface(GSFeature):
         return dist * side
 
     def build(self, obj):
+        self.finding = ""
         src = resolve_linksub(obj.Curve)
         wires = curve_wires(src)
         if len(wires) != 1:
             raise GSFeatureError("pick a single connected curve")
         wire = wires[0]
+        if self.algo_version(obj) >= 2:
+            return self._build_v2(obj, wire)
 
         face, normal = None, None
         planar = plane_from_link(obj.Support) if obj.Support else None
