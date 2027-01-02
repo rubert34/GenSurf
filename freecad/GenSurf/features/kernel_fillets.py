@@ -8,6 +8,10 @@ tolerances get in the way. So what it refuses is tried again larger.
 Where edges meet in a way it does not know, it may give back a valid solid
 with a face that runs far out of the model. That is not taken for a result.
 
+It also works on the very shape it is given: it may leave a corner of that
+with a tolerance as large as the model, and whatever is built on it later
+comes out wrong, without a word. ``unharmed`` puts that right.
+
 Where three edges of curved faces meet, it fills the corner with a patch
 that touches its border and sags inside, by some percent of the radius. The
 ball that rolls there leaves a piece of itself: that is put in instead.
@@ -49,6 +53,49 @@ def new_faces(shape, filleted, ball):
             > 1e-5 * ball]
 
 
+def unharmed(shape, make):
+    """What make(shape) gives, with the corners of shape as exact as they
+    were; those that the result has in common with it as exact as their
+    edges need."""
+    before = [(vertex, vertex.Tolerance) for vertex in shape.Vertexes]
+    try:
+        out = make(shape)
+    except KERNEL_ERRORS:
+        for vertex, tolerance in before:
+            vertex.fixTolerance(tolerance)
+        raise
+    loose = [(vertex, tolerance) for vertex, tolerance in before
+             if vertex.Tolerance > 1.001 * tolerance]
+    if not loose:
+        return out
+    good = out is not None and not out.isNull() and out.isValid()
+    edges = shape.Edges + (out.Edges if good else [])
+    as_left = [(vertex, vertex.Tolerance) for vertex, _tolerance in loose]
+    for vertex, tolerance in loose:
+        vertex.fixTolerance(max(tolerance, 1.01 * _farthest(vertex, edges)))
+    if good and not out.isValid():
+        for vertex, tolerance in as_left:
+            vertex.fixTolerance(tolerance)
+        out = out.copy()    # it keeps them, the given shape does not
+        for vertex, tolerance in before:
+            vertex.fixTolerance(tolerance)
+    return out
+
+
+def _farthest(vertex, edges):
+    """How far the ends of the edges that meet in a vertex are from it."""
+    far = 0.0
+    for edge in edges:
+        ends = edge.Vertexes
+        if edge.Degenerated or not any(end.isSame(vertex) for end in ends):
+            continue
+        places = [edge.valueAt(t) for t in edge.ParameterRange]
+        # a closed edge has the same corner at both ends
+        pick = min if len(ends) > 1 else max
+        far = max(far, pick((p - vertex.Point).Length for p in places))
+    return far
+
+
 def strays(shape, made, size):
     """Does a new face go further away from shape than a fillet or chamfer
     of this size can?"""
@@ -74,8 +121,9 @@ def at_any_size(shape, length, size, make, check=True):
     fillet; check: whether it has to be valid and near the shape."""
     for factor in (1.0, _LARGER, max(_USUAL / length, _LARGER ** 2)):
         try:
-            out = make(shape if factor == 1.0 else shape.scaled(factor),
-                       factor)
+            out = unharmed(
+                shape if factor == 1.0 else shape.scaled(factor),
+                lambda there, factor=factor: make(there, factor))
         except KERNEL_ERRORS:
             continue
         if out is None or out.isNull() or not out.Faces:
@@ -197,7 +245,8 @@ def _one_by_one(shape, edges, first, second):
         if not left:    # an earlier one ran on over it
             continue
         try:
-            made = made.makeChamfer(first, second, left)
+            made = unharmed(made, lambda there, left=left: there.makeChamfer(
+                first, second, left))
         except KERNEL_ERRORS:
             return None
         if made.isNull() or not made.Faces:

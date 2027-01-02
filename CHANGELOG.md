@@ -324,6 +324,12 @@ current names of the operators.
   code, `package.xml` and the whole test suite on FreeCAD 26.3.
 
 ### Fixed
+- Fillets and chamfers no longer change the surface they are made on. One of
+  its corners could become loose by as much as the size of the model, and
+  what was built on it later failed or came out wrong, without a word.
+- Blend: far weaker creases across the surface where a curve bends most, such
+  as at the points of a spline. The edges meet their supports as closely as
+  before.
 - Cut GS: a body with a round fillet can be cut down its middle. Where the
   fillet's own seam lies in the cut, it was refused with "the cutter does not
   go all the way through".

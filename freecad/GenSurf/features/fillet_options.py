@@ -24,7 +24,7 @@ from .fillet_engine import ConicFillet, SmoothFillet
 from .fillet_radii import (CHANGES, ROOM, STRAIGHT, Chain, Course, chains,
                            meeting)
 from .fillet_fit import Fitted
-from .kernel_fillets import rounded
+from .kernel_fillets import rounded, unharmed
 
 CONSTANT, CHANGING = ALONG = ("Constant", "Changing")
 RADIUS, WIDTH = SIZES = ("Radius", "Width")
@@ -355,7 +355,8 @@ def _largest(shape, edges, ball):
     for _round in range(7):
         middle = (low + high) / 2
         try:
-            fits = shape.makeFillet(middle, edges)
+            fits = unharmed(shape, lambda there, radius=middle:
+                            there.makeFillet(radius, edges))
             fits = bool(fits.Faces) and fits.isValid()
         except KERNEL_ERRORS:
             fits = False

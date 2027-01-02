@@ -192,3 +192,39 @@ def test_a_housing_is_cut_along_the_seam_of_a_fillet(doc, beside):
         assert half.Shape.isValid()
         assert half.Shape.Volume == pytest.approx(
             fillet.Shape.Volume / 2, rel=3e-3)
+
+
+def test_a_fillet_leaves_its_input_as_exact_as_it_was(doc):
+    """The kernel's fillet gave a corner of the loft below a tolerance of
+    101 mm; a Make Solid on a mirrored copy of it was then refused."""
+    lines = []
+    for i in range(3):
+        half, top = 30.0 * (1 + 0.15 * i), 20.0 * 1.3 ** i
+        bow = Part.BSplineCurve()
+        bow.interpolate([V(50 * i, 8 - half, top), V(50 * i, 0, 1.5 * top),
+                         V(50 * i, half - 8, top)])
+        lines.append(_put(doc, Part.Wire([
+            Part.makeLine(V(50 * i, -half, 0), V(50 * i, 8 - half, top)),
+            bow.toShape(),
+            Part.makeLine(V(50 * i, half - 8, top), V(50 * i, half, 0))])))
+    loft = _make(doc, "loft", Sections=[(line, [""]) for line in lines],
+                 Matching="By parameter")
+    count = len(loft.Shape.Edges)
+
+    def loosest():
+        return max(v.Tolerance for v in loft.Shape.Vertexes)
+
+    assert loosest() < 1e-5
+    for number in range(1, count + 1):
+        edge = loft.Shape.Edges[number - 1]
+        if edge.BoundBox.XLength < 90:
+            continue
+        _make(doc, "edge_fillet", Edges=[(loft, [f"Edge{number}"])],
+              Radius=1.5)
+        assert loosest() < 1e-5
+    middle = _put(doc, Part.makePlane(400, 400, V(-100, -200, 0)), "Middle")
+    tube = _make(doc, "symmetry", Elements=[(loft, [""])],
+                 Reference=(middle, ["Face1"]), Result="Joined")
+    solid = _make(doc, "make_solid", Elements=[(tube, [""])])
+    assert not _keys(solid)
+    assert solid.Shape.isValid() and solid.Shape.Volume > 4e5
