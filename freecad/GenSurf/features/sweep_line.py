@@ -18,7 +18,9 @@ Modes:
   * Tangent to 2 surfaces — the line touches both surfaces, in the plane
     normal to rail 1, which only guides it.
 
-Not implemented: a conical draft, length laws and end limits.
+The angle and both lengths can change along rail 1 (see changing).
+
+Not implemented: a conical draft and end limits.
 """
 
 
@@ -30,6 +32,7 @@ import FreeCAD as App
 
 from .base import (GSFeature, GSFeatureError,
                    direction_from_link, make_feature)
+from .changing import Changeable, Options, checked
 from .registry import register
 from .skin import array
 from .sweep_contacts import (Between, Contact, FromRail, joined, solutions,
@@ -45,9 +48,14 @@ BETWEEN, MIDDLE, SURFACE, DRAFT, CURVE, TOUCH, TOUCH_TWO = MODES = (
     "Draft from direction", "Angle to curve", "Tangent to surface",
     "Tangent to 2 surfaces")
 _ANGLED = (SURFACE, DRAFT, CURVE)
+_LENGTHS = ("Length1", "Length2")
 
 
-class SweepLine(GSFeature):
+CHANGE = Options({"Angle": "Angle", "Length1": "Length 1",
+                  "Length2": "Length 2"}, twists=("Angle",))
+
+
+class SweepLine(Changeable, GSFeature):
     TYPE_ID = "GenSurf::SweepLine"
     ALGO_VERSION = 2  # 2: smooth, exact sections (see sweep_engine)
     REQUIRED_LINKS = ("Rail1",)
@@ -60,12 +68,15 @@ class SweepLine(GSFeature):
          ("Edge", "Face"), True),
         ("TangentSurface1", "Surface to touch", ("Face",), True),
         ("TangentSurface2", "Second surface to touch", ("Face",), True),
-    )
+    ) + CHANGE.slots
+    CHANGE = CHANGE
     FIRST = ("Mode",)
-    ENUMS = {"Mode": MODES}
+    ENUMS = {"Mode": MODES, **CHANGE.enums}
+    SEGMENTED = CHANGE.buttons
     LABELS = {"Join1": "Join with surface", "Length1": "Length 1",
-              "Join2": "Join with second surface", "Length2": "Length 2"}
-    PROPERTIES = (
+              "Join2": "Join with second surface", "Length2": "Length 2",
+              **CHANGE.labels}
+    PROPERTIES = CHANGE.into((
         ("App::PropertyEnumeration", "Mode", "Sweep",
          "How the rule line is constructed", None),
         ("App::PropertyLinkSub", "Rail1", "Sweep",
@@ -96,7 +107,7 @@ class SweepLine(GSFeature):
          "that carries on smoothly", False),
         ("App::PropertyBool", "Join2", "Sweep",
          "The same for the second surface", False),
-    )
+    ))
 
     #: what the last build found out, for the panel
     finding = ""
@@ -106,7 +117,7 @@ class SweepLine(GSFeature):
                  SURFACE: ("ReferenceSurface",),
                  TOUCH: ("TangentSurface1",),
                  TOUCH_TWO: ("TangentSurface1", "TangentSurface2")}
-        return ("Rail1",) + names.get(obj.Mode, ())
+        return ("Rail1",) + names.get(obj.Mode, ()) + self.drawn(obj)
 
     def unused(self, obj):
         used = {
@@ -130,7 +141,7 @@ class SweepLine(GSFeature):
         if obj.Mode == TOUCH_TWO:
             names |= {f"Length{k}" for k in (1, 2)
                       if getattr(obj, f"Join{k}")}
-        return names
+        return self.idle(obj, names)
 
     #: Length 1 of a rule that leaves its rail at an angle, until the user
     #: sets it. Between two rails it would only make the surface overhang.
@@ -140,7 +151,7 @@ class SweepLine(GSFeature):
         """Another mode was picked in the panel: a rule that leaves the
         rail at an angle gets a length if it has none, and one between
         two rails loses that starting length again."""
-        if obj.Length2.Value:
+        if obj.Length2.Value or self.changes(obj, "Length1", "Length2"):
             return
         if obj.Mode in _ANGLED:
             if not obj.Length1.Value:
@@ -164,8 +175,6 @@ class SweepLine(GSFeature):
             return self._build_v1(obj)
         self.finding = ""
         mode = obj.Mode
-        l1 = obj.Length1.getValueAs("mm").Value
-        l2 = obj.Length2.getValueAs("mm").Value
         wires = [rail_wire(obj.Rail1, "rail curve 1")]
 
         if mode in ("Between rails", "Rail 2 as middle"):
@@ -173,7 +182,11 @@ class SweepLine(GSFeature):
                 raise GSFeatureError(
                     f"'{mode}' needs a second rail curve")
             rails = Rails(wires + [rail_wire(obj.Rail2, "rail curve 2")])
-            extend = mode == "Between rails" and (l1 or l2)
+            at = self.along(obj, rails)
+            self.finding = self.found()
+            extend = mode == "Between rails" and (
+                at.changing(*_LENGTHS) or obj.Length1.Value or
+                obj.Length2.Value)
 
             def rule(leg, f):
                 p, q = leg.points(f)
@@ -186,23 +199,37 @@ class SweepLine(GSFeature):
                     raise GSFeatureError(
                         "the rails meet, so the rule has no direction to "
                         "be extended in; set both lengths to zero")
+                l1, l2 = (at(name, leg, f) for name in _LENGTHS)
                 u.normalize()
                 return line(p - u * l1, q + u * l2)
+            if extend:
+                def left(leg, f, at_end):
+                    p, q = leg.points(f)
+                    size = (q - p).Length + sum(
+                        at(name, leg, f) for name in _LENGTHS)
+                    return size > (-1e-9 if at_end else 1e-9)
+                checked(at, _LENGTHS, left, "nothing is left of the rule")
             return sweep(self, obj, rails,
                          lambda leg, fs: [rule(leg, f) for f in fs])
 
         if mode in (TOUCH, TOUCH_TWO):
-            return self._touching(obj, Rails(wires), l1, l2)
+            return self._touching(obj, Rails(wires))
 
         # angle-driven modes need a length
-        if l1 < 1e-9 and l2 < 1e-9:
+        if not self.changes(obj, *_LENGTHS) and all(
+                getattr(obj, name).getValueAs("mm").Value < 1e-9
+                for name in _LENGTHS):
             raise GSFeatureError("set Length 1 (and/or Length 2)")
         if mode == CURVE:
             if not obj.Rail2:
                 raise GSFeatureError("pick the reference curve as rail 2")
             wires.append(rail_wire(obj.Rail2, "reference curve"))
         rails = Rails(wires)
-        ang = math.radians(obj.Angle.getValueAs("deg").Value)
+        at = self.along(obj, rails)
+        self.finding = self.found()
+        checked(at, _LENGTHS, lambda leg, f, at_end: at(
+            "Length1", leg, f) + at("Length2", leg, f) > (
+                -1e-9 if at_end else 1e-9), "the rule has no length")
         if mode == "Angle to surface":
             if not obj.ReferenceSurface:
                 raise GSFeatureError(
@@ -236,13 +263,15 @@ class SweepLine(GSFeature):
                         "rail tangent is parallel to the draft direction")
                 flat.normalize()
                 up = t.cross(flat)
+            ang = math.radians(at("Angle", leg, f))
             d = flat * math.cos(ang) + up * math.sin(ang)
-            return line(p - d * l2, p + d * l1)
+            return line(p - d * at("Length2", leg, f),
+                        p + d * at("Length1", leg, f))
         return sweep(self, obj, rails,
                      lambda leg, fs: [rule(leg, f) for f in fs],
                      normal=lambda leg, f: leg.tangent(f))
 
-    def _touching(self, obj, rails, l1, l2):
+    def _touching(self, obj, rails):
         """The rule that touches one surface, or two."""
         two = obj.Mode == TOUCH_TWO
         names = ("TangentSurface1", "TangentSurface2")[:2 if two else 1]
@@ -251,14 +280,17 @@ class SweepLine(GSFeature):
                 raise GSFeatureError("pick the surface that the rule is to "
                                      "touch")
         skins = [surfaces(getattr(obj, name), name) for name in names]
+        at = self.along(obj, rails)
         contact = Contact(rails, skins, [Between() if two else FromRail()],
                           obj.Solution, names)
-        self.finding = solutions(contact.count)
+        self.finding = self.found(solutions(contact.count))
         cut = [getattr(obj, f"Join{k}") for k in (1, 2)[:len(names)]]
-        if two:
-            l1, l2 = (0.0 if c else x for c, x in zip(cut, (l1, l2)))
-        elif cut[0]:
-            l2 = 0.0
+        joins = dict(zip(_LENGTHS if two else _LENGTHS[1:], cut))
+
+        def longer(leg, f):
+            """What the rule goes on for, at both ends."""
+            return [0.0 if joins.get(name) else
+                    at(name, leg, f) for name in _LENGTHS]
 
         def ends(leg, f):
             places = contact.at(leg, f).places
@@ -269,7 +301,14 @@ class SweepLine(GSFeature):
             a, b = ends(leg, f)
             u = b - a
             u.normalize()
+            l1, l2 = longer(leg, f)
             return line(a - u * l1, b + u * l2)
+
+        def left(leg, f, at_end):
+            a, b = ends(leg, f)
+            return (b - a).Length + sum(longer(leg, f)) > (
+                -1e-9 if at_end else 1e-9)
+        checked(at, _LENGTHS, left, "nothing is left of the rule")
         shape = sweep(self, obj, rails,
                       lambda leg, fs: [rule(leg, f) for f in fs],
                       normal=lambda leg, f: leg.tangent(f))

@@ -76,7 +76,15 @@ def _changes(values):
     return [(i, a[i] / (a[i] - b[i]) if a[i] != b[i] else 0.0) for i in at]
 
 
-class FromRail:
+class Section:
+    """What a section has to be like, to touch."""
+
+    def at(self, _leg, _f):
+        """The same for one position, where its size can change."""
+        return self
+
+
+class FromRail(Section):
     """A line from rail 1 that touches a surface."""
     count = 1
 
@@ -93,7 +101,7 @@ class FromRail:
                 yield [(skin, ats[i] + x * (ats[i + 1] - ats[i]))]
 
 
-class Between:
+class Between(Section):
     """A line that touches two surfaces."""
     count = 2
 
@@ -122,12 +130,16 @@ class Between:
                            (other, (ats2[j] + ats2[j + 1]) / 2)]
 
 
-class Rolling:
-    """A circle through rail 1 that touches a surface from one side."""
+class Rolling(Section):
+    """A circle through rail 1 that touches a surface from one side.
+    size(leg, f): its radius."""
     count = 1
 
-    def __init__(self, radius, side):
-        self.radius, self.side = radius, side
+    def __init__(self, size, side, radius=None):
+        self.size, self.side, self.radius = size, side, radius
+
+    def at(self, leg, f):
+        return Rolling(self.size, self.side, self.size(leg, f))
 
     def centre(self, t, place, normal):
         out = normal - t * (normal @ t)
@@ -168,7 +180,8 @@ class Contact:
         self.legs = rails.legs
         leg = min(self.legs, key=lambda x: abs((x.start + x.end) / 2 - 0.5))
         at = (leg.start + leg.end) / 2
-        found = self._search(*self._station(leg, at), problems)
+        found = self._search(*self._station(leg, at),
+                             [problem.at(leg, at) for problem in problems])
         if not found:
             raise GenSurfError(
                 "sweep-no-contact", "no such section touches the surface "
@@ -280,7 +293,8 @@ class Contact:
 
     def _next(self, old, leg, f):
         p, t = self._station(leg, f)
-        new = self._solved(old.problem, p, t, old.state)
+        problem = old.problem.at(leg, f)
+        new = self._solved(problem, p, t, old.state)
         if new is None or new.key != old.key:
             return None
         if self._on_faces(new.state):
@@ -294,7 +308,7 @@ class Contact:
                 state = list(new.state)
                 state[i] = other, np.array(other.surface.parameter(
                     App.Vector(*new.places[i])))
-                over = self._solved(old.problem, p, t, state)
+                over = self._solved(problem, p, t, state)
                 if over is not None and over.key == old.key and \
                         self._on_faces(over.state):
                     return over
@@ -311,7 +325,8 @@ class Contact:
         new = self._next(old, leg, here)
         if new is None:
             p, t = self._station(leg, here)
-            same = [s for s in self._search(p, t, [old.problem])
+            same = [s for s in self._search(p, t, [old.problem.at(
+                        leg, here)])
                     if s.key == old.key]
             if not same:
                 self._lost(leg, here)

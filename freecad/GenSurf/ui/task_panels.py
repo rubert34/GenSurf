@@ -68,8 +68,13 @@ def _norm_slots(proxy):
 
 def choose(obj, name, value):
     """Set an option; a feature with a ``mode_chosen`` hook then adapts
-    the values that depend on its mode."""
+    the values that depend on its mode, and one with an ``option_chosen``
+    hook those that depend on any other option."""
+    before = getattr(obj, name)
     setattr(obj, name, value)
+    chosen = getattr(obj.Proxy, "option_chosen", None)
+    if chosen is not None:
+        chosen(obj, name, before)
     hook = getattr(obj.Proxy, "mode_chosen", None)
     if name == "Mode" and hook is not None:
         hook(obj)

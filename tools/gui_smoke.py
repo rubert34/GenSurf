@@ -184,6 +184,17 @@ def _numbers(panel):
             if w.property("rawValue") is not None]
 
 
+def _number(panel, label):
+    """The number field with this label."""
+    for field in _numbers(panel):
+        form = field.parentWidget().layout()
+        if isinstance(form, QtWidgets.QFormLayout) and \
+                form.labelForField(field) is not None and \
+                form.labelForField(field).text() == label:
+            return field
+    raise RuntimeError(f"no field {label!r}")
+
+
 def number_fields():
     """Units, more than two decimals, formulas, no rebuild at every key,
     and a number that was typed but not entered when OK is clicked."""
@@ -563,7 +574,7 @@ def sweep_ruled_mode_and_length():
     QtWidgets.QApplication.processEvents()
     panel = _active_panel()
     combo = panel.form.findChild(QtWidgets.QComboBox)
-    spin = _numbers(panel)[-2]
+    spin = _number(panel, "Length 1")
     seen = []
     for mode in ("Between rails", "Angle to surface", "Between rails"):
         combo.setCurrentText(mode)
@@ -884,6 +895,69 @@ def rolled_fillet():
     finally:
         App.closeDocument(doc.Name)
     return "three supports, a contact line, a spine"
+
+
+def changing_sweep():
+    """Sweep Ruled: a length that changes shows its end and its places in
+    between, with marks; a click on the rail or on the sweep adds a place;
+    Curve asks for the drawn curve; Cancel leaves nothing."""
+    from freecad.GenSurf.ui import commands
+    doc = App.newDocument("SmokeChangingSweep")
+    try:
+        rail = doc.addObject("Part::Feature", "Rail")
+        rail.Shape = Part.makeLine(App.Vector(), App.Vector(100, 0, 0))
+        doc.recompute()
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(rail, "Edge1")
+        commands._COMMANDS["GenSurf_SweepRuled"].Activated()
+        _pump()
+        panel = _active_panel()
+        sweep, places = panel.obj, panel.places["Length1"]
+        panel.form.findChild(QtWidgets.QComboBox).setCurrentText(
+            "Draft from direction")
+        _pump()
+
+        def choose(text):
+            field = _number(panel, "Length 2")
+            form = field.parentWidget().layout()
+            row = next(form.itemAt(i, form.ItemRole.FieldRole).widget()
+                       for i in range(form.rowCount())
+                       if form.itemAt(i, form.ItemRole.LabelRole) is not None
+                       and form.itemAt(i, form.ItemRole.LabelRole).widget()
+                       .text() == "Length 1 along the rail")
+            next(b for b in row.findChildren(QtWidgets.QPushButton)
+                 if b.text() == text).click()
+            _pump()
+        if places.isVisibleTo(panel.form):
+            raise RuntimeError("places shown for a constant length")
+        choose("Smooth")
+        if not places.isVisibleTo(panel.form) or \
+                panel.overlay.content.getNumChildren() != 2 or \
+                _number(panel, "Length 1 at the end").property(
+                    "rawValue") != 20:
+            raise RuntimeError("Smooth does not show start and end")
+        Gui.Selection.addSelection(doc.Name, rail.Name, "Edge1", 30, 0, 0)
+        _pump()
+        Gui.Selection.addSelection(doc.Name, sweep.Name, "Face1", 80, 0, 9)
+        _pump()
+        if list(sweep.Length1StopAt) != [30.0, 80.0]:
+            raise RuntimeError(f"clicks: {sweep.Length1StopAt}")
+        places.table.cellWidget(0, 1).setProperty("rawValue", 45)
+        _pump()
+        if sweep.Length1StopValues[0] != 45 or "20 mm to 45 mm" not in \
+                panel.notes.text():
+            raise RuntimeError(f"typed length: {panel.notes.text()!r}")
+        choose("Curve")
+        if panel.armed != "Length1Curve" or \
+                places.isVisibleTo(panel.form):
+            raise RuntimeError(f"Curve asks for {panel.armed}")
+        name = sweep.Name
+        panel.reject()
+        _pump()
+        if doc.getObject(name):
+            raise RuntimeError("Cancel left the sweep behind")
+    finally:
+        App.closeDocument(doc.Name)
 
 
 def changing_fillet():
@@ -1503,6 +1577,7 @@ def run():
         check("smooth fillet", smooth_fillet)
         check("rolled fillet", rolled_fillet)
         check("changing fillet", changing_fillet)
+        check("changing sweep", changing_sweep)
         check("new sketch", new_sketch)
         check("points by clicking", points_by_clicking)
         check("plane definitions", plane_definitions)
