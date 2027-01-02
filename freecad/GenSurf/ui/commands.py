@@ -234,6 +234,11 @@ _FEATURES = (
      QT_TRANSLATE_NOOP("GenSurf_Circle",
                        "Circle or arc: center/radius, points, axis "
                        "definitions")),
+    ("GenSurf_Polyline", "GenSurf::Polyline",
+     QT_TRANSLATE_NOOP("GenSurf_Polyline", "Polyline GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Polyline",
+                       "Straight lines from point to point, with a radius at "
+                       "the corners if wanted")),
     ("GenSurf_Spline", "GenSurf::Spline",
      QT_TRANSLATE_NOOP("GenSurf_Spline", "Spline"),
      QT_TRANSLATE_NOOP("GenSurf_Spline",
@@ -485,9 +490,10 @@ _GROUPS = {
     "GenSurf_Group_CurveShapes": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_CurveShapes", "Curve shapes"),
         QT_TRANSLATE_NOOP("GenSurf_Group_CurveShapes",
-                          "Circle GS, Spline, Helix GS and Spine"),
-        ["GenSurf_Circle", "GenSurf_Spline", "GenSurf_Helix",
-         "GenSurf_Spine"]),
+                          "Circle GS, Polyline GS, Spline, Helix GS and "
+                          "Spine"),
+        ["GenSurf_Circle", "GenSurf_Polyline", "GenSurf_Spline",
+         "GenSurf_Helix", "GenSurf_Spine"]),
     "GenSurf_Group_CurveFilletBridge": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_CurveFilletBridge",
                           "Curve fillet & bridge"),

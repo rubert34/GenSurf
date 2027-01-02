@@ -1370,6 +1370,65 @@ def spline_points_and_tangents():
             "direction, along a face, cancel")
 
 
+def polyline_corners():
+    """Points go in after the chosen row, a radius typed in the list holds
+    for one corner, and it can be given back."""
+    from freecad.GenSurf.features import make_polyline
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
+    doc = App.ActiveDocument
+    made = [doc.addObject("Part::Feature", f"SmokeCorner{k}")
+            for k in range(4)]
+    for obj, place in zip(made, ((0, 0, 0), (20, 0, 0), (20, 20, 0),
+                                 (0, 20, 0))):
+        obj.Shape = Part.Vertex(App.Vector(*place))
+    line = make_polyline(doc)
+    line.Radius = 2
+    doc.recompute()
+    open_feature_dialog(line, created=False)
+    QtWidgets.QApplication.processEvents()
+    panel, table = _active_panel(), _active_panel().table
+
+    def pick(obj):
+        Gui.Selection.addSelection(obj, "Vertex1")
+        QtWidgets.QApplication.processEvents()
+    for k in (0, 1, 3):
+        pick(made[k])
+    table.selectRow(1)
+    pick(made[2])
+    names = [table.item(r, 0).text().split(".")[0]
+             for r in range(table.rowCount())]
+    if names != [obj.Label for obj in made]:
+        raise RuntimeError(f"order: {names}")
+    table.cellWidget(1, 1).setProperty("rawValue", 5.0)
+    QtWidgets.QApplication.processEvents()
+
+    def radii():
+        return [round(e.Curve.Radius, 6) for e in line.Shape.Edges
+                if isinstance(e.Curve, Part.Circle)]
+    own = radii()
+    table.selectRow(1)
+    panel._as_all()
+    QtWidgets.QApplication.processEvents()
+    same = radii()
+    line.Closed = True
+    panel._changed("Closed")
+    panel._recompute()
+    closed = radii()
+    table.selectRow(0)
+    panel._remove()
+    QtWidgets.QApplication.processEvents()
+    left = table.rowCount()
+    width = panel.form.minimumSizeHint().width()
+    panel.reject()
+    if line.Points:
+        raise RuntimeError("Cancel did not restore the Polyline")
+    for obj in [line, *made]:
+        doc.removeObject(obj.Name)
+    if own != [5, 2] or same != [2, 2] or closed != [2] * 4 or left != 3 \
+            or width > 440:
+        raise RuntimeError(f"{own}, {same}, {closed}, {left}, {width}")
+
+
 def two_view_curve():
     """Two circles picked first: the panel opens with them, tells of both
     solutions, and shows the options for them only then."""
@@ -1522,6 +1581,7 @@ def run():
         check("construction sets", construction_sets)
         check("loft seams and directions", loft_seams_and_directions)
         check("spline points and tangents", spline_points_and_tangents)
+        check("polyline corners", polyline_corners)
         check("curve from two views", two_view_curve)
         check("sweep ruled mode and length", sweep_ruled_mode_and_length)
         check("sweep that touches a surface", sweep_that_touches)

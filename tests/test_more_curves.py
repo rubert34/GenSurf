@@ -197,3 +197,126 @@ def test_what_two_views_do_not_say_is_refused_in_words(doc):
     out = _two(doc, _line(doc, (0, 0, 0), (0, 0, 5)), ring,
                Direction1=_along(doc, UP), Direction2=_along(doc, ASIDE))
     assert out.keys == ["seen-as-point"]
+
+
+# -- Polyline ----------------------------------------------------------------
+
+SQUARE = ((0, 0, 0), (10, 0, 0), (10, 10, 0), (0, 10, 0))
+
+
+def _polyline(doc, *points, **settings):
+    return Tool(doc, "polyline", Points=[
+        (_put(doc, Part.Vertex(V(*p)))[0], [""]) for p in points], **settings)
+
+
+def _kinds(shape):
+    return [type(edge.Curve).__name__ for edge in shape.Edges]
+
+
+def _smooth(wire, closed=False):
+    """Do all edges go on without a corner?"""
+    edges = wire.OrderedEdges
+    ends = []
+    for edge in edges:
+        a, b = edge.ParameterRange
+        ways = edge.tangentAt(a), edge.tangentAt(b)
+        ends.append(ways if edge.Orientation == "Forward"
+                    else (-ways[1], -ways[0]))
+    pairs = zip(ends, ends[1:] + ends[:1] if closed else ends[1:])
+    return all(a[1].getAngle(b[0]) < 1e-6 for a, b in pairs)
+
+
+def test_a_polyline_goes_from_point_to_point(doc):
+    out = _polyline(doc, *SQUARE)
+    assert _kinds(out.shape) == ["Line"] * 3 and not out.keys
+    assert out.shape.Length == pytest.approx(30)
+    assert out.finding == "30.00 mm long"
+    out.obj.Closed = True
+    doc.recompute()
+    assert out.obj.Shape.isClosed()
+    assert out.obj.Shape.Length == pytest.approx(40)
+
+
+def test_one_radius_for_all_corners_and_others_for_some(doc):
+    out = _polyline(doc, *SQUARE, Radius=2, Closed=True)
+    assert _kinds(out.shape).count("Circle") == 4
+    assert out.shape.Length == pytest.approx(40 - 16 + 4 * math.pi)
+    assert _smooth(out.shape, closed=True)
+    out = _polyline(doc, *SQUARE, Radius=2, Closed=True, OwnCorners=[1, 3],
+                    OwnRadii=[0.0, 5.0])
+    radii = sorted(e.Curve.Radius for e in out.shape.Edges
+                   if isinstance(e.Curve, Part.Circle))
+    assert radii == pytest.approx([2, 2, 5])
+    assert out.near(0, 0, 0) < 1e-9     # this one stays sharp
+
+
+def test_arcs_that_fill_the_lines_meet_each_other(doc):
+    out = _polyline(doc, *SQUARE, Radius=5, Closed=True)
+    assert _kinds(out.shape) == ["Circle"] * 4 and out.shape.isClosed()
+    assert out.shape.Length == pytest.approx(10 * math.pi)
+
+
+@pytest.mark.parametrize("closed", (False, True))
+def test_a_radius_without_room_is_told_with_the_largest_one(doc, closed):
+    points = ((0, 0, 0), (10, 0, 0), (13, 8, 2), (0, 12, 5), (-4, 3, 0))
+    out = _polyline(doc, *points, Radius=6, Closed=closed)
+    assert out.keys == ["radius-too-large"] and out.shape.isNull()
+    message = out.obj.Proxy.issues()[0].message
+    most = float(message.split("For all corners, it is ")[1].split()[0])
+    for radius, fits in ((most, True), (most * 1.001, False)):
+        out.obj.Radius = radius
+        doc.recompute()
+        assert (not out.obj.Proxy.issues()) == fits
+    # and for one corner, with the others as they are
+    out = _polyline(doc, *points, Radius=0.5, Closed=closed,
+                    OwnCorners=[3], OwnRadii=[50.0])
+    message = out.obj.Proxy.issues()[0].message
+    assert message.startswith("point 3: there is no room for a radius of 50")
+    most = float(message.split("The largest one is ")[1].split()[0])
+    for radius, fits in ((most, True), (most * 1.001, False)):
+        out.obj.OwnRadii = [radius]
+        doc.recompute()
+        assert (not out.obj.Proxy.issues()) == fits
+
+
+def test_points_at_one_place_count_once(doc):
+    out = _polyline(doc, (0, 0, 0), (5, 0, 0), (5, 0, 0), (5, 5, 0), Radius=1)
+    assert out.keys == ["points-coincide"]
+    assert "points 2 and 3" in out.obj.Proxy.issues()[0].message
+    assert _kinds(out.shape) == ["Line", "Circle", "Line"]
+    # the first one at the end again: closed
+    out = _polyline(doc, *SQUARE, SQUARE[0], Radius=1)
+    assert out.shape.isClosed() and not out.keys
+    assert _kinds(out.shape).count("Circle") == 4
+
+
+def test_corners_that_do_not_turn_or_turn_back(doc):
+    out = _polyline(doc, (0, 0, 0), (5, 0, 0), (10, 0, 0), (10, 9, 0),
+                    Radius=3)
+    assert _kinds(out.shape) == ["Line", "Line", "Circle", "Line"]
+    back = (0, 0, 0), (5, 0, 0), (2, 0, 0)
+    assert _polyline(doc, *back).keys == ["polyline-back"]
+    out = _polyline(doc, *back, Radius=1)
+    assert out.keys == ["radius-too-large"]
+    assert "no radius fits" in out.obj.Proxy.issues()[0].message
+
+
+def test_too_few_points(doc):
+    assert _polyline(doc, (0, 0, 0)).keys == ["input-missing"]
+    out = _polyline(doc, (0, 0, 0), (5, 0, 0), Closed=True)
+    assert out.keys == ["polyline-too-short"]
+
+
+def test_radii_stay_with_their_points(doc):
+    from freecad.GenSurf.features import polyline as model
+    obj = _polyline(doc, *SQUARE).obj
+    model.set_radius(obj, 1, 2.0)
+    model.set_radius(obj, 2, 3.0)
+    new = _put(doc, Part.Vertex(V(5, -3, 0)))[0]
+    model.insert_point(obj, 1, (new, ""))
+    assert model.radius_entries(obj) == {3: 2.0, 4: 3.0}
+    model.remove_point(obj, 2)
+    assert model.radius_entries(obj) == {3: 3.0}
+    assert len(model.point_entries(obj)) == 4
+    model.set_radius(obj, 2, None)
+    assert model.radius_entries(obj) == {}

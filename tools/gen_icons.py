@@ -141,6 +141,14 @@ ICONS["Circle"] = (
     dot(32, 34, 4.5)
 )
 
+ICONS["Polyline"] = (
+    bcurve("M6 56 L 16 10 L 46 46 L 60 8", w=2.4, dash="5 4", color=CON) +
+    rcurve("M6 56 L 12.5 26 Q 16 10 26 22 L 38 36.4 Q 46 46 50 35 L 60 8",
+           w=4.6) +
+    dot(6, 56, 5) + dot(60, 8, 5) + dot(16, 10, 4, "#fff", "#3465a4") +
+    dot(46, 46, 4, "#fff", "#3465a4")
+)
+
 ICONS["Spline"] = (
     bcurve("M4 56 L 18 14 L 44 52 L 60 8", w=2.4, dash="5 4", color=CON) +
     rcurve("M4 56 C 14 22 32 62 60 8", w=4.6) +
