@@ -14,7 +14,7 @@ import Part
 
 from ..words import Words, joined
 from .base import (GenSurfError, GSFeature, make_feature, resolve_linksublist)
-from .isolines import Lines, joined
+from .isolines import Lines, joined as one_curve
 from .moves import length_text
 from .picks import frame, shape_of, whole_of
 from .registry import register
@@ -167,7 +167,7 @@ class IsoparametricCurve(GSFeature):
                 chain = lines.run_on(k, edge, axis) if obj.RunOn and \
                     len(lines.skins) > 1 else [edge]
                 used += chain
-                out.append(joined(chain))
+                out.append(one_curve(chain))
         if not out:
             raise GenSurfError(
                 "line-outside", "there is no surface along this line: it is "

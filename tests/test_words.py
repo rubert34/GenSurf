@@ -89,6 +89,21 @@ def test_every_place_in_a_text_has_its_value(name):
     assert not wrong
 
 
+def test_no_name_hides_another():
+    """Two things of one name in a module: the later one is called."""
+    twice = []
+    for path in sorted(CODE.rglob("*.py")):
+        seen = set()
+        for node in ast.parse(path.read_text(encoding="utf-8")).body:
+            names = [a.asname or a.name for a in node.names] if isinstance(
+                node, (ast.Import, ast.ImportFrom)) else [
+                    getattr(node, "name", None)]
+            twice += [f"{path.name}:{node.lineno} {name}" for name in names
+                      if name in seen]
+            seen.update(filter(None, names))
+    assert not twice
+
+
 def test_the_list_for_translators_is_up_to_date():
     """If this fails: freecadcmd tools/texts.py"""
     sys.path.insert(0, str(ROOT / "tools"))

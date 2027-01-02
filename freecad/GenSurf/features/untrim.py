@@ -18,7 +18,7 @@ import Part
 from ..words import Words, joined
 from .base import (WARNING, GenSurfError, GSFeature, curve_wires,
                    make_feature)
-from .extend_surface import joined
+from .extend_surface import joined as one_surface
 from .picks import shape_of, whole_of
 from .registry import register
 from .untrim_engine import GAPS, Sheet, whole_curve, within
@@ -177,7 +177,7 @@ class Untrim(GSFeature):
                      for _f, _s, edges in jobs for e in edges)
         if whole.Solids or shared or not others:
             return new[0] if len(new) == 1 else Part.makeCompound(new)
-        return joined(new + others)
+        return one_surface(new + others)
 
 
 def _alike(a, b):
