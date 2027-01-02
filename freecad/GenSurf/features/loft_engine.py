@@ -722,8 +722,9 @@ class Net:
         return None
 
 
-def _between(values):
-    return 0.5 * (values[1:] + values[:-1])
+def _between(values, places=(0.5,)):
+    return np.ravel(values[:-1, None]
+                    + np.diff(values)[:, None] * np.array(places))
 
 
 class Fit:
@@ -957,21 +958,26 @@ class Check:
                         for u, goal in zip(us, goals[i])), net.run.low + i))
         return sorted(out, reverse=True)
 
-    def _supports(self):
+    def _supports(self, places=(0.5,)):
         """{name: (angle, difference in curvature, curvature of the
-        support)}, each the largest, where nothing is in the way."""
+        support)}, each the largest, where nothing is in the way. places:
+        where to look between two that were fitted."""
         out = {}
         for r, net in enumerate(self.fit.nets):
             for side, support in net.run.sides.items():
                 self._along(out, support, [
-                    (float(side), v + r, 0) for v in _between(net.vs)
+                    (float(side), v + r, 0) for v in _between(net.vs, places)
                     if support.faded([v])[0] == 1.0])
             for end, support in net.run.ends.items():
                 self._along(out, support, [
                     (u, float(end + r), 1) for strip in net.strips
-                    for u in _between(strip)
+                    for u in _between(strip, places)
                     if support.faded([u])[0] == 1.0])
         return out
+
+    def closely(self):
+        """The same as supports, looked at in many more places."""
+        return self._supports((0.03, 0.15, 0.3, 0.5, 0.7, 0.85, 0.97))
 
     def _along(self, out, support, places):
         angle, gap, most = out.get(support.name, (0.0, 0.0, 0.0))
@@ -1182,11 +1188,13 @@ class Loft:
         gap = max(check.sections[0][0], check.furthest_rail()[0], 0.001)
         out = [f"{gap:.3f} mm from the sections"
                f"{' and rails' if check.rails else ''}"]
+        supports = check.closely() if orders else {}
         if orders:
-            angle = max(a for a, _b, _m in check.supports.values())
-            out.append(f"{max(math.degrees(angle), 0.01):.2f}° from tangent")
+            angle = math.degrees(max(a for a, _b, _m in supports.values()))
+            out.append(f"{max(math.ceil(100 * angle), 1) / 100:.2f}° from "
+                       "tangent")
         bends = [b / max(m, 1e-4) for name, (_a, b, m) in
-                 check.supports.items() if orders[name] == 2]
+                 supports.items() if orders[name] == 2]
         if bends:
             out.append(f"{math.ceil(100 * max(bends))} % from the "
                        "curvature of the support")

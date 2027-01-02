@@ -14,7 +14,7 @@ import Part
 
 from .base import GenSurfError, KERNEL_ERRORS
 from .continuation import grown_surface
-from .cutting import Known
+from .known import Known
 from .extend_border import Border
 from .skinning import lighten, skin_curves
 from .sweep_engine import sewn
@@ -136,17 +136,58 @@ def _line(surface, a, b):
         App.Base.Vector2d(*a), App.Base.Vector2d(*b)).toShape(surface)
 
 
+def _straight(curve, first, last):
+    """Whether a curve in the parameters is a straight line."""
+    if isinstance(curve, Part.Geom2d.Line2d):
+        return True
+    places = [curve.value(first + (last - first) * k / 16.0)
+              for k in range(17)]
+    a, b = places[0], places[-1]
+    x, y = b.x - a.x, b.y - a.y
+    return x * x + y * y > 0.0 and all(
+        abs((p.x - a.x) * y - (p.y - a.y) * x) < 1e-9 * (x * x + y * y)
+        for p in places)
+
+
+def _loop(edges):
+    """A wire of edges that follow each other. What a cut or a fillet left
+    behind may meet less closely than the kernel asks for: it would leave
+    such an edge out without a word."""
+    if len(edges) > 1:
+        ends = [[v.Point for v in edge.Vertexes] for edge in edges]
+        loose = max(min(p.distanceToPoint(q) for p in ends[i - 1]
+                        for q in ends[i]) for i in range(len(ends)))
+        if 1e-7 < loose < 1e-3:
+            edges = [edge.copy() for edge in edges]
+            for edge in edges:
+                edge.fixTolerance(1.5 * loose, Part.Vertex)
+    wire = Part.Wire(edges)
+    if len(wire.Edges) != len(edges):
+        raise GenSurfError("overlaps", "the new outline does not close",
+                           ("Length",))
+    return wire
+
+
+def _face(surface, wire):
+    """The face inside a wire, put right where its edges do not all run the
+    way the kernel expects."""
+    face = Part.Face(surface, wire)
+    if not face.isNull() and not face.isValid():
+        face.validate()
+    return face
+
+
 def _with_holes(surface, outline, wires):
     """The face inside an outline, with holes. A hole has to run the other
     way round than the outline, and which way it runs is not known."""
     def face(holes=()):
-        made = Part.Face(surface, outline)
+        made = _face(surface, outline)
         if holes:
             made.cutHoles(list(holes))
         return made
     full, right = face().Area, []
     for wire in wires:
-        want = full - Part.Face(surface, wire).Area
+        want = full - _face(surface, wire).Area
         for way in (wire, wire.reversed()):
             trial = face([way])
             if trial.isValid() and abs(trial.Area - want) < 1e-4 * full:
@@ -343,19 +384,43 @@ class Job:
         new = [(tip.edge(grown), tip.ends) for tip in tips]
         strips = [self._strip(grown, box, tip, *made)
                   for tip, made in zip(tips, new)]
-        loops = []
-        for wire in self.face.Wires:
-            loops.append(self._outline(wire, grown, new))
-        spot = self._inside()
-        whole = self._patch(grown, box, loops, spot)
         area = self.face.Area + sum(s.Area for s in strips)
-        if not whole.isValid() or abs(whole.Area - area) > 1e-3 * area:
+
+        def right(shape):
+            return shape.isValid() and abs(shape.Area - area) < 1e-3 * area
+        try:
+            whole = self._patch(grown, box, [
+                self._outline(wire, grown, new) for wire in self.face.Wires],
+                self._inside())
+        except (GenSurfError, *KERNEL_ERRORS):
+            whole = None
+        if whole is None or not right(whole):
+            whole = self._fused(grown, strips)
+        if whole is None or not right(whole):
             raise GenSurfError(
                 "overlaps", "the extension runs into the surface itself or "
                 "into another extended edge; use a shorter length",
                 ("Length",))
         points = [grown.value(*uv) for tip in tips for uv in tip.points]
         return whole, strips, points
+
+    def _fused(self, surface, strips):
+        """The face and the strips made one where they also touch along
+        another edge, next to an inside corner; None if that fails."""
+        if self.seams:
+            return None
+        try:
+            wires = [_loop(self._on(surface, wire.OrderedEdges))
+                     for wire in self.face.Wires]
+            faces = sorted((_face(surface, wire) for wire in wires),
+                           key=lambda f: f.Area)
+            outer = faces.pop()
+            face = _with_holes(surface, outer.OuterWire,
+                               [f.OuterWire for f in faces])
+            one = face.fuse(strips).removeSplitter()
+        except (GenSurfError, *KERNEL_ERRORS):
+            return None
+        return one.Faces[0] if len(one.Faces) == 1 else None
 
     def _on(self, surface, edges):
         """The face's own edges, on the larger surface."""
@@ -407,9 +472,9 @@ class Job:
         if edge in self.shared or (a is None and b is None):
             return None  # a neighbour needs its edge as it is
         curve, first, last = self.face.curveOnSurface(edge)
-        if not isinstance(curve, Part.Geom2d.Line2d):
-            return None
         ends = [(p.x, p.y) for p in (curve.value(first), curve.value(last))]
+        if not _straight(curve, first, last):
+            return None
         if edge.Orientation == "Reversed":
             ends.reverse()
         way = ends[1][0] - ends[0][0], ends[1][1] - ends[0][1]
@@ -428,7 +493,7 @@ class Job:
         b = tip.border
         near = self._on(surface, [b.edge])[0]
         if b.closed and not self.seams:
-            faces = sorted((Part.Face(surface, Part.Wire([e]))
+            faces = sorted((_face(surface, Part.Wire([e]))
                             for e in (near, far)), key=lambda f: f.Area)
             return _with_holes(surface, faces[1].OuterWire,
                                [faces[0].OuterWire])
@@ -437,7 +502,7 @@ class Job:
             return self._patch(surface, box, [[near], [far]], spot)
         sides = [_line(surface, b.uv(t), uv)
                  for t, uv in zip((b.first, b.last), ends)]
-        return Part.Face(surface, Part.Wire([near, sides[1], far,
+        return _face(surface, Part.Wire([near, sides[1], far,
                                              sides[0]]))
 
     def _inside(self):
@@ -455,7 +520,7 @@ class Job:
     def _patch(self, surface, box, loops, spot):
         """The face on a surface inside some closed loops of edges."""
         if not self.seams:
-            faces = sorted((Part.Face(surface, Part.Wire(loop))
+            faces = sorted((_face(surface, _loop(loop))
                             for loop in loops), key=lambda f: f.Area)
             outer = faces.pop()
             return _with_holes(surface, outer.OuterWire,

@@ -1,8 +1,7 @@
 """Join — assemble surfaces or curves into one element, with checks.
 
-* Surfaces: sewn into a shell (exactly shared boundaries merge; the
-  Python binding exposes no tolerance-driven sewing, so MergingDistance
-  is used as the connectivity criterion and for curve welding).
+* Surfaces: sewn into a shell; borders up to MergingDistance apart become
+  one.
 * Curves: welded into wires with MergingDistance as the 3D tolerance.
 
 Checks and options:
@@ -20,10 +19,57 @@ import math
 import FreeCAD as App
 import Part
 
-from .base import GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS
+from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
+                   WARNING, make_feature)
+from .extract import joint_angle
+from .known import Known
 from .picks import shape_of
+from .pieces import pieces
 from .registry import register
-from .extract import _faces_smooth
+from .sewing import crowded, sew
+
+
+def _joints(shape):
+    """(edge, its two faces) for every edge between two faces."""
+    for edge in shape.Edges:
+        if not edge.Degenerated:
+            faces = shape.ancestorsOfType(edge, Part.Face)
+            if len(faces) == 2:
+                yield edge, faces
+
+
+def _once(shapes):
+    """Without those that are there already."""
+    known = Known()
+    for shape in shapes:
+        if shape not in known:
+            known.add(shape)
+    return list(known)
+
+
+def _near(tolerance):
+    """Whether two shapes are within tolerance of each other."""
+    boxes = {}
+
+    def box(shape):
+        key = id(shape)
+        if key not in boxes:
+            boxes[key] = shape.BoundBox
+            boxes[key].enlarge(tolerance)
+        return boxes[key]
+    return lambda a, b: box(a).intersect(box(b)) and \
+        a.distToShape(b)[0] <= tolerance + 1e-9
+
+
+def _one_over_another(edges, tolerance):
+    """Whether two curves run along each other all the way."""
+    def same(a, b):
+        return all(b.distToShape(Part.Vertex(a.valueAt(
+            a.FirstParameter + f * (a.LastParameter - a.FirstParameter))))[0]
+            <= tolerance for f in (0.0, 0.31, 0.5, 0.77, 1.0))
+    near = _near(tolerance)
+    return any(near(a, b) and same(a, b) and same(b, a)
+               for i, a in enumerate(edges) for b in edges[i + 1:])
 
 
 class Join(GSFeature):
@@ -66,6 +112,16 @@ class Join(GSFeature):
             comps.append(merged)
         return comps
 
+    def _tell_loose(self, obj, result):
+        if not obj.CheckConnectivity:
+            return
+        count = len(pieces(result))
+        if count > 1:
+            self.report(obj, GenSurfError(
+                "not-joined", f"{count} parts touch or cross, but not border "
+                "to border, so they stay separate in the result",
+                ("Elements",), severity=WARNING))
+
     def build(self, obj):
         faces, edges = [], []
         for entry in (obj.Elements or []):
@@ -94,8 +150,13 @@ class Join(GSFeature):
             raise GSFeatureError("nothing to join")
 
         tol = obj.MergingDistance.getValueAs("mm").Value
+        faces, edges = _once(faces), _once(edges)
 
         if edges:
+            if _one_over_another(edges, max(tol, 1e-7)):
+                raise GenSurfError(
+                    "drawn-twice", "two of the curves lie on each other; "
+                    "take one of them out", ("Elements",))
             # Weld across gaps up to MergingDistance: raise the vertex
             # tolerance on working copies so MakeWire accepts near-touching
             # ends (Part.Wire alone only bridges ~1e-7).
@@ -108,71 +169,44 @@ class Join(GSFeature):
                 Part.__sortEdges__(work)
             if obj.CheckConnectivity and len(groups) > 1:
                 raise GSFeatureError(
-                    f"curves form {len(groups)} disconnected chains "
-                    f"(gaps larger than {tol} mm)")
+                    f"the curves form {len(groups)} chains, not one: they "
+                    f"branch, or there are gaps of more than {tol} mm")
             wires = [Part.Wire(g) for g in groups]
             return wires[0] if len(wires) == 1 else \
                 Part.makeCompound(wires)
 
         # -- surfaces ------------------------------------------------------
         if obj.CheckConnectivity:
-            comps = self._components(
-                faces, lambda a, b: a.distToShape(b)[0] <= tol + 1e-9)
+            comps = self._components(faces, _near(tol))
             if len(comps) > 1:
                 raise GSFeatureError(
                     f"surfaces form {len(comps)} disconnected groups "
                     f"(within merging distance {tol} mm)")
 
-        comp = Part.makeCompound(faces)
-        comp.sewShape()
-        sewn_faces = comp.Faces
+        result = sew(faces, tol)
+        sewn_faces = result.Faces
 
-        # manifold check: edges used by more than two faces
-        if obj.CheckManifold:
-            tally = []
-            for f in sewn_faces:
-                for e in f.Edges:
-                    for i, (e2, c) in enumerate(tally):
-                        if e.isSame(e2):
-                            tally[i] = (e2, c + 1)
-                            break
-                    else:
-                        tally.append((e, 1))
-            worst = max((c for _e, c in tally), default=1)
-            if worst > 2:
-                raise GSFeatureError(
-                    f"non-manifold result: an edge is shared by {worst} "
-                    "faces")
+        if obj.CheckManifold and (worst := crowded(result)) > 2:
+            raise GSFeatureError(
+                f"non-manifold result: an edge is shared by {worst} faces")
 
         if obj.CheckTangency:
-            tol_rad = obj.AngularThreshold.getValueAs("rad").Value + 1e-9
-            for i, f1 in enumerate(sewn_faces):
-                for f2 in sewn_faces[i + 1:]:
-                    shared = None
-                    for e1 in f1.Edges:
-                        if any(e1.isSame(e2) for e2 in f2.Edges):
-                            shared = e1
-                            break
-                    if shared is not None and \
-                            not _faces_smooth(f1, f2, shared, tol_rad):
-                        raise GSFeatureError(
-                            "tangency check failed: faces meet sharper "
-                            f"than {math.degrees(tol_rad):.2f} deg")
+            limit = obj.AngularThreshold.getValueAs("rad").Value + 1e-9
+            worst = max((joint_angle(*pair, edge)
+                         for edge, pair in _joints(result)), default=0.0)
+            if worst > limit:
+                raise GSFeatureError(
+                    f"tangency check failed: faces meet at an angle of "
+                    f"{math.degrees(worst):.4g}°, more than the "
+                    f"{math.degrees(limit):.4g}° allowed")
 
-        result = None
-        if comp.Shells and len(comp.Shells) == 1 and \
-                len(comp.Shells[0].Faces) == len(sewn_faces):
-            result = comp.Shells[0]
-        else:
-            try:
-                shell = Part.makeShell(sewn_faces)
-                if not shell.isNull() and \
-                        len(shell.Faces) == len(sewn_faces):
-                    result = shell
-            except KERNEL_ERRORS:
-                pass
-        if result is None:
-            result = Part.makeCompound(sewn_faces)
+        if result.ShapeType != "Shell" and len(sewn_faces) > 1:
+            if crowded(result) > 2:
+                try:
+                    result = Part.Shell(sewn_faces)
+                except KERNEL_ERRORS:
+                    pass
+            self._tell_loose(obj, result)
 
         if obj.Simplify:
             try:

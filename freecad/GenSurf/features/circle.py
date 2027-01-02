@@ -19,8 +19,8 @@ import math
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, plane_from_link, axis_from_link,
-                   make_feature)
+from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
+                   axis_from_link, make_feature, plane_from_link)
 from .registry import register
 from .point import _vertex_point
 
@@ -45,6 +45,8 @@ def _plane_frame(normal):
 
 class Circle(GSFeature):
     TYPE_ID = "GenSurf::Circle"
+    ALGO_VERSION = 2    # 2: without a support the plane goes through both
+    #                        points, however they lie
     REQUIRED_LINKS = ()
     INPUT_SLOTS = (
         ("Center", "Center point", ("Vertex",), True),
@@ -86,13 +88,36 @@ class Circle(GSFeature):
          "Arc end angle (Start/End angles limitation)", "180 deg"),
     )
 
-    def _support_normal(self, obj, default=None):
+    def _normal(self, obj, chord=None, name=""):
+        """The circle's axis. chord: from its first point to the second,
+        which name holds; both should be in its plane."""
+        up = App.Vector(0, 0, 1)
         if obj.Support:
             planar = plane_from_link(obj.Support)
-            if planar is not None:
-                return planar[1]
-            raise GSFeatureError("the support must be planar")
-        return default if default is not None else App.Vector(0, 0, 1)
+            if planar is None:
+                raise GSFeatureError("the support must be planar")
+            up = App.Vector(planar[1])
+            up.normalize()
+        if chord is None or chord.Length < 1e-9:
+            return up
+        off = abs(chord.dot(up))
+        if off < 1e-7 * max(chord.Length, 1.0):
+            return up
+        if obj.Support or self.algo_version(obj) < 2:
+            self.report(obj, GenSurfError(
+                "point-off-plane", f"the second point is {off:.4g} mm off "
+                "the plane of the circle, which goes through the first one: "
+                "the circle passes over or under it", (name, "Support"),
+                severity=WARNING))
+            return up
+        # as level as a plane through both points can be
+        for way in (up, App.Vector(1, 0, 0)):
+            along = way.dot(chord) / chord.dot(chord)
+            normal = way - chord * along
+            if normal.Length > 1e-6:
+                normal.normalize()
+                return normal
+        return up
 
     def _definition(self, obj):
         """(center, normal, radius, trim_a, trim_mid, trim_b) or None to
@@ -105,15 +130,16 @@ class Circle(GSFeature):
             c = _vertex_point(obj.Center, "Center")
             r = obj.Radius.getValueAs("mm").Value
             if r < 1e-9:
-                raise GSFeatureError("radius is zero")
-            return c, self._support_normal(obj), r, None, None, None
+                raise GenSurfError("radius-too-small", "the radius must be "
+                                   "larger than zero", ("Radius",))
+            return c, self._normal(obj), r, None, None, None
 
         if kind == "Center and point":
             if not (obj.Center and obj.Point1):
                 return None
             c = _vertex_point(obj.Center, "Center")
             p = _vertex_point(obj.Point1, "Point")
-            n = self._support_normal(obj)
+            n = self._normal(obj, p - c, "Point1")
             w = p - c
             w = w - n * w.dot(n)  # radius measured in the circle plane
             if w.Length < 1e-9:
@@ -125,7 +151,7 @@ class Circle(GSFeature):
                 return None
             p1 = _vertex_point(obj.Point1, "Point 1")
             p2 = _vertex_point(obj.Point2, "Point 2")
-            n = self._support_normal(obj)
+            n = self._normal(obj, p2 - p1, "Point2")
             r = obj.Radius.getValueAs("mm").Value
             chord = p2 - p1
             chord = chord - n * chord.dot(n)
@@ -133,9 +159,10 @@ class Circle(GSFeature):
             if half < 1e-9:
                 raise GSFeatureError("the two points coincide")
             if r < half - 1e-9:
-                raise GSFeatureError(
-                    f"radius {r} mm is smaller than half the distance "
-                    f"between the points ({half:.3f} mm)")
+                raise GenSurfError(
+                    "radius-too-small", f"a radius of {r:g} mm is smaller "
+                    f"than half the distance between the points "
+                    f"({half:.4g} mm)", ("Radius",))
             m = p1 + chord * 0.5
             w = n.cross(chord)
             w.normalize()

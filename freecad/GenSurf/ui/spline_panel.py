@@ -39,7 +39,7 @@ _MUTED_ROLE = QtGui.QPalette.ColorRole.PlaceholderText
 
 _PROMPTS = {
     "point": "Pick points in order: vertices or points.",
-    "support": "Pick the face to project the points onto.",
+    "support": "Pick the surface the spline is to lie on.",
 }
 
 
@@ -108,18 +108,18 @@ class SplineTaskPanel(Panel):
         line = QtWidgets.QHBoxLayout()
         line.addWidget(self.closed)
         line.addSpacing(8)
-        line.addWidget(QtWidgets.QLabel("Project points onto"))
+        line.addWidget(QtWidgets.QLabel("Lies on"))
         self.support_label = QtWidgets.QLabel("")
         self.support_label.setToolTip(
-            "The points are moved onto this face (optional). Between "
-            "them the curve may leave it.")
+            "The spline lies on this surface (optional), and the points "
+            "are moved onto it.")
         self.support_label.setSizePolicy(QtWidgets.QSizePolicy.Ignored,
                                          QtWidgets.QSizePolicy.Preferred)
         self.support_label.setMinimumWidth(34)  # "none"; a name may be cut
         line.addWidget(self.support_label, 1)
         for text, tip, cb in (
-                ("Set face", "Then pick the face the points are "
-                 "projected onto.", self._arm_support),
+                ("Set surface", "Then pick the surface the spline is to "
+                 "lie on.", self._arm_support),
                 ("Clear", "Keep the points where they are.",
                  self._clear_support)):
             line.addWidget(_button(text, tip, cb))

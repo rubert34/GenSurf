@@ -90,7 +90,7 @@ class Line(GSFeature):
 
         length = obj.Length.getValueAs("mm").Value
         if length < 1e-9:
-            raise GSFeatureError("length is zero")
+            raise GSFeatureError("the length must be larger than zero")
         p1 = _vertex_point(obj.Point1, "Point 1")
 
         if kind == "Point-Direction":

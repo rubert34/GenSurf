@@ -14,13 +14,13 @@ cut_extension.py), unless ``ExtendCuts`` is off.
 import Part
 
 from .base import (INFO, KERNEL_ERRORS, WARNING, GSFeature, GSFeatureError,
-                   GenSurfError, make_feature, resolve_linksub)
+                   GenSurfError, make_feature, resolve_linksub, shape_beside)
 from .cut_extension import cut_through
 from .cutting import Cut, NotCutThrough
 from .registry import register
 from .sides import Portion, SideChoice
-from .split import (_SINGLE, _split_keep_v1, cutter_shape_for, name_of,
-                    one_by_one, side_value)
+from .split import (_SINGLE, _split_keep_v1, name_of, one_by_one,
+                    side_value)
 
 
 class Trim(SideChoice, GSFeature):
@@ -101,7 +101,7 @@ class Trim(SideChoice, GSFeature):
             return self._join([piece for k in (0, 1) for piece in
                                _split_keep_v1(
                                    shapes[k],
-                                   cutter_shape_for(links[1 - k], shapes[k]),
+                                   shape_beside(links[1 - k], shapes[k]),
                                    self.flipped(obj, k, 1 - k), fuzzy)])
         self.portions, uncut = self._portions(obj, links, shapes, fuzzy)
         if uncut:
@@ -122,7 +122,7 @@ class Trim(SideChoice, GSFeature):
                 else Cut(*shapes, fuzzy=fuzzy)
 
         cutters = [[shapes[i] if j == i else
-                    cutter_shape_for(links[j], shapes[i]) for j in numbers]
+                    shape_beside(links[j], shapes[i]) for j in numbers]
                    for i in numbers]
         alike = all(cutters[i][j].isSame(shapes[j])
                     for i in numbers for j in numbers)

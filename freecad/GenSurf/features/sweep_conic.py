@@ -33,7 +33,8 @@ from .sweep_circle import section_normal
 from .conic_fit import through
 from .sweep_engine import Rails, across, conic, crossing, sweep
 from .sweep_common import (paired_stations, rail_wire, stations, tangents,
-                           support_face, face_normal_at, project_to_plane,
+                           support_face, support_faces, beside,
+                           face_normal_at, project_to_plane,
                            loft_sections, conic_arc)
 
 
@@ -151,10 +152,10 @@ class SweepConic(GSFeature):
         return names
 
     @staticmethod
-    def _tangent_dir(face, p, n, toward, angle_rad):
+    def _tangent_dir(face, p, n, toward, angle_rad, near=None):
         """In-station-plane tangent at p from a tangent surface,
         oriented toward the other rail, rotated by the angle."""
-        ns = face_normal_at(face, p)
+        ns = face_normal_at(face, p, near)
         t = ns.cross(n)  # surface-plane ∩ station-plane direction
         if t.Length < 1e-9:
             raise GSFeatureError(
@@ -190,8 +191,8 @@ class SweepConic(GSFeature):
                 "the tangent conic needs both tangent surfaces")
         rails = Rails([rail_wire(obj.Rail1, "rail curve 1"),
                        rail_wire(obj.Rail2, "rail curve 2")])
-        faces = (support_face(obj.TangentSurface1, "tangent surface 1"),
-                 support_face(obj.TangentSurface2, "tangent surface 2"))
+        faces = (support_faces(obj.TangentSurface1, "tangent surface 1"),
+                 support_faces(obj.TangentSurface2, "tangent surface 2"))
         angles = [math.radians(a.getValueAs("deg").Value)
                   for a in (obj.Angle1, obj.Angle2)]
         rho = min(max(obj.Parameter, 0.01), 0.99)
@@ -204,9 +205,10 @@ class SweepConic(GSFeature):
             n = across(leg.heading(f), chord)
             if n is None:
                 return conic(p, p * weight, weight, q)
-            d1 = self._tangent_dir(faces[0], p, n, chord, angles[0])
+            d1 = self._tangent_dir(faces[0], p, n, chord, angles[0],
+                                   beside(leg, f))
             d2 = self._tangent_dir(faces[1], q, n, chord.negative(),
-                                   angles[1])
+                                   angles[1], beside(leg, f, 1))
             apex = _intersect_lines(p, d1, q, d2, n)
             kinds.add(apex is not None)
             if len(kinds) > 1:
@@ -236,7 +238,7 @@ class SweepConic(GSFeature):
                 raise GSFeatureError("pick the surface that the conic is "
                                      "tangent to at rail 1"
                                      + (" and at the last rail" if k else ""))
-            ends[k] = (support_face(link, f"tangent surface {k + 1}"),
+            ends[k] = (support_faces(link, f"tangent surface {k + 1}"),
                        math.radians(getattr(
                            obj, f"Angle{k + 1}").getValueAs("deg").Value))
 
@@ -249,9 +251,11 @@ class SweepConic(GSFeature):
                                      "the conic has no size there")
             points[1:-1] = [crossing(leg, k, f, p, n)
                             for k in range(1, len(points) - 1)]
-            ways = [end and self._tangent_dir(end[0], at, n, toward, end[1])
-                    for end, at, toward in zip(
-                        ends, (p, points[-1]), (chord, chord.negative()))]
+            ways = [end and self._tangent_dir(end[0], at, n, toward, end[1],
+                                              beside(leg, f, k))
+                    for end, at, toward, k in zip(
+                        ends, (p, points[-1]), (chord, chord.negative()),
+                        (0, -1))]
             return through(points, n, *ways,
                            where=f" ({f * 100:.0f} % of the rails)")
         return sweep(self, obj, rails,

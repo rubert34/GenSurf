@@ -174,8 +174,9 @@ class BridgeCurve(GSFeature):
                 else whole_of(obj.Point1[0], *obj.Point1[1][:1])
             s2 = resolve_linksub(obj.Curve2) if obj.Curve2 \
                 else whole_of(obj.Point2[0], *obj.Point2[1][:1])
-            edges = [e.copy() for e in s1.Edges] + [bridge] + \
-                [e.copy() for e in s2.Edges]
+            edges = [e.copy() for e in s1.Edges] + [bridge]
+            edges += [e.copy() for e in s2.Edges
+                      if not any(e.isSame(mine) for mine in s1.Edges)]
             try:
                 sorter = getattr(Part, "sortEdges", None) \
                     or Part.__sortEdges__

@@ -6,10 +6,12 @@ from it. The choice is made again at every recompute, so it still holds
 when the pieces change their number or their order.
 """
 
+import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
-                   make_feature, resolve_linksub)
+                   is_datum_plane, make_feature, plane_from_link,
+                   resolve_linksub)
 from .picks import datum, place_of
 from .pieces import pieces
 from .registry import register
@@ -17,13 +19,19 @@ from .registry import register
 _ENDLESS = 1e5   # mm: half the size that stands for a datum's own
 
 
+def _plane_place(link):
+    position, normal = plane_from_link(link)
+    return position, App.Rotation(App.Vector(0, 0, 1), normal)
+
+
 def reference_shape(link):
     """A picked reference, datum planes, axes and points included."""
     linked = link[0]
-    kind = datum(linked)
+    kind = "Plane" if is_datum_plane(link) else datum(linked)
     if not kind:
         return resolve_linksub(link)
-    place = place_of(linked)
+    place = place_of(linked) if datum(linked) else \
+        App.Placement(*_plane_place(link))
     if kind == "Plane":
         shape = Part.makePlane(2 * _ENDLESS, 2 * _ENDLESS,
                                type(place.Base)(-_ENDLESS, -_ENDLESS, 0))

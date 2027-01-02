@@ -6,20 +6,22 @@ StartingAngle). HelixType picks two of pitch / revolutions / height;
 Orientation sets the winding sense, TaperAngle with Way Inward/Outward
 makes it conical. ReverseDirection winds down the axis instead of up.
 
-OCC entry point: Part.makeHelix (exact helix on a cylinder/cone),
-relocated onto the axis frame by a rigid transformGeometry.
 Not implemented: a pitch law and a radius profile law.
 """
 
 import math
 
+import numpy as np
+
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, axis_from_link, make_feature,
-                   KERNEL_ERRORS)
+from .base import GSFeature, GSFeatureError, axis_from_link, make_feature
 from .registry import register
 from .point import _vertex_point
+from .skin import array
+
+_EACH_TURN = 24
 
 _TYPES = ("Pitch and Revolution", "Height and Pitch",
           "Height and Revolution")
@@ -101,60 +103,50 @@ class Helix(GSFeature):
                 f"taper angle {abs(taper)}° shrinks the radius to zero "
                 f"before the helix ends (height {height} mm)")
 
-        lefthand = obj.Orientation == "Clockwise"
-        # makeHelix measures height and pitch along the cone slant when
-        # tapered — rescale so ours stay axial
-        slant = 1.0 / math.cos(math.radians(taper))
-        try:
-            if taper >= 0:
-                helix = Part.makeHelix(pitch * slant, height * slant,
-                                       radius, taper, lefthand)
-            else:
-                # makeHelix ignores negative angles: build the cone
-                # outward from the small end and flip it upside down
-                # (the flip is a rotation, so winding is preserved)
-                helix = Part.makeHelix(pitch * slant, height * slant,
-                                       end_radius, -taper, lefthand)
-                flip = App.Matrix(1, 0, 0, 0,
-                                  0, -1, 0, 0,
-                                  0, 0, -1, height,
-                                  0, 0, 0, 1)
-                helix = helix.transformGeometry(flip)
-                # re-zero the start azimuth (offset for non-integer revs)
-                s = min((v.Point for v in helix.Vertexes),
-                        key=lambda q: q.z)
-                phi = math.atan2(s.y, s.x)
-                if abs(phi) > 1e-12:
-                    c, sn = math.cos(-phi), math.sin(-phi)
-                    unspin = App.Matrix(c, -sn, 0, 0,
-                                        sn, c, 0, 0,
-                                        0, 0, 1, 0,
-                                        0, 0, 0, 1)
-                    helix = helix.transformGeometry(unspin)
-        except KERNEL_ERRORS as err:
-            raise GSFeatureError(f"helix construction failed ({err})")
-
-        # map the canonical helix (axis +Z, start at (radius, 0, 0))
-        # onto the picked axis, starting at the picked point
-        axis_dir = App.Vector(d)
+        # the frame: from the axis to the starting point, and on around it
+        axis = App.Vector(d)
         if obj.ReverseDirection:
-            axis_dir = axis_dir.negative()
-        u = App.Vector(radial)
+            axis = axis.negative()
+        u = radial - axis * radial.dot(axis)
         u.normalize()
-        # re-orthogonalize in case the axis pick is slightly skew
-        u = u - axis_dir * u.dot(axis_dir)
-        u.normalize()
-        v = axis_dir.cross(u)
+        v = axis.cross(u)
+        if obj.Orientation == "Clockwise":
+            v = v.negative()
         start = math.radians(obj.StartingAngle.getValueAs("deg").Value)
-        if abs(start) > 1e-12:
-            u, v = (u * math.cos(start) + v * math.sin(start),
-                    v * math.cos(start) - u * math.sin(start))
-        m = App.Matrix(
-            u.x, v.x, axis_dir.x, foot.x,
-            u.y, v.y, axis_dir.y, foot.y,
-            u.z, v.z, axis_dir.z, foot.z,
-            0, 0, 0, 1)
-        return helix.transformGeometry(m)
+        if obj.Orientation == "Clockwise":
+            start = -start
+        return Part.Wire(_coil(
+            array(foot), [array(w) for w in (u, v, axis)], radius, end_radius,
+            height, height / pitch, start).toShape())
+
+
+def _coil(foot, frame, radius, end_radius, height, turns, start):
+    """The helix as one smooth curve, within a hundred millionth of its
+    radius. (The kernel's own goes wrong beyond about 40 turns.)
+
+    With even knots, a spline whose poles lie on a helix takes each knot to
+    a helix too, only a little smaller. So the poles are known at once: on
+    one that is larger by as much."""
+    count = max(4, math.ceil(_EACH_TURN * turns))
+    step = 2.0 * math.pi * turns / count
+    near = np.arange(-2, 3)
+    share = np.array((1.0, 26.0, 66.0, 26.0, 1.0)) / 120.0
+    turn = np.exp(1j * step * near)
+    shrinks = (share @ turn).real
+    grows = (end_radius - radius) / count
+    k = np.arange(-2, count + 3)
+    flat = (radius + grows * k - grows * (share @ (near * turn)) / shrinks) \
+        / shrinks * np.exp(1j * (start + step * k))
+    u, v, axis = frame
+    poles = foot + np.outer(flat.real, u) + np.outer(flat.imag, v) \
+        + np.outer(height * k / count, axis)
+    knots = np.arange(-5, count + 6)
+    curve = Part.BSplineCurve()
+    curve.buildFromPolesMultsKnots(
+        [App.Vector(*pole) for pole in poles], [1] * len(knots),
+        [float(k) for k in knots], False, 5)
+    curve.segment(0.0, float(count))
+    return curve
 
 
 def make_helix(doc, name="Helix"):

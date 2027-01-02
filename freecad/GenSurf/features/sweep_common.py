@@ -54,6 +54,9 @@ def paired_stations(feature, obj, p_pts, name, what):
     return q_pts
 
 
+_INSIDE = 1e-3    # of a leg: what still belongs to it for certain
+
+
 def tangents(pts):
     """Finite-difference unit tangents along a station point list."""
     out = []
@@ -76,7 +79,28 @@ def support_face(link, what):
     return faces[0]
 
 
-def face_normal_at(face, p):
+def support_faces(link, what):
+    """All the faces of a support."""
+    faces = resolve_linksub(link).Faces
+    if not faces:
+        raise GSFeatureError(f"{what} carries no surface")
+    return faces
+
+
+def beside(leg, f, k=0):
+    """The point of rail k at f, or just inside the leg where that is its
+    end: there the next leg may belong to another face."""
+    step = _INSIDE * (leg.end - leg.start)
+    return leg.points(min(max(f, leg.start + step), leg.end - step))[k]
+
+
+def face_normal_at(face, p, near=None):
+    """The unit normal at the foot of a point, on a face or on the one of
+    several that is nearest (to the point near, if given)."""
+    if isinstance(face, list):
+        spot = Part.Vertex(near or p)
+        face = face[0] if len(face) == 1 else \
+            min(face, key=lambda f: f.distToShape(spot)[0])
     u, v = face.Surface.parameter(p)
     n = App.Vector(face.normalAt(u, v))
     if n.Length < 1e-12:

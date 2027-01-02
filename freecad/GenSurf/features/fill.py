@@ -31,6 +31,7 @@ from .registry import register
 #: how closely the plate becomes a B-spline surface
 _REACH = 0.01
 _PLATE = {"Degree": 4}
+_MISSED = 1e-4  # of the size: how close the surface is to its points
 _FITTED = {"Tol3d": 1e-4, "MaxDistance": 1e-4, "MaxSegments": 40,
            "MaxDegree": 8, "Continuity": "C2"}
 
@@ -305,7 +306,21 @@ class Fill(GSFeature):
             raise problem if isinstance(problem, GSFeatureError) \
                 else GSFeatureError(f"fill failed: {problem}")
         self._report_misses(obj, best[1])
+        self._report_points(obj, best[0], points)
         return best[0]
+
+    def _report_points(self, obj, patch, points):
+        size = patch.BoundBox.DiagonalLength
+        missed = [(patch.distToShape(Part.Vertex(p))[0], i)
+                  for i, p in enumerate(points, 1)]
+        missed = [(far, i) for far, i in missed if far > _MISSED * size]
+        if missed:
+            far = max(missed)[0]
+            self.report(obj, GenSurfError(
+                "points-missed", "the surface does not go through passing "
+                f"point {', '.join(str(i) for _f, i in missed)}, by up to "
+                f"{far:.3g} mm: it lies outside the boundary, or too close "
+                "to it", ("PassingPoints",), severity=WARNING))
 
 
 def make_fill(doc, name="Fill"):

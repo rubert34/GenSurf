@@ -4,15 +4,14 @@ Pipeline (each step optional where noted):
   1. ShapeFix on every input (invalid geometry, missing/broken pcurves,
      same-parameter repair) with the working precision set from
      MergingDistance;
-  2. sew exactly-touching boundaries into shells;
+  2. join borders up to MergingDistance apart into shells;
   3. remove edges smaller than SmallEdgeThreshold (optional);
   4. merge co-surface faces (UnifySameDomain, optional 'Simplify');
   5. encode G1/G2 regularity flags on the result's edges.
 
-Not implemented: closing real gaps larger than sewing tolerance
-(~1e-6 mm) between faces — that needs geometry deformation; use Join /
-Fill / Blend to bridge visible gaps. (The OCC FaceConnect gap-stitcher
-is exposed but crashes; not used.)
+Not implemented: closing visible gaps between faces. Use Fill or Blend to
+bridge them. (The OCC FaceConnect gap-stitcher is exposed but crashes; not
+used.)
 """
 
 import FreeCAD as App
@@ -21,6 +20,7 @@ import Part
 from .base import (GSFeature, GSFeatureError, resolve_linksublist,
                    make_feature, KERNEL_ERRORS)
 from .registry import register
+from .sewing import sew
 
 
 class Heal(GSFeature):
@@ -34,7 +34,8 @@ class Heal(GSFeature):
         ("App::PropertyLinkSubList", "Elements", "Heal",
          "Surfaces to repair", None),
         ("App::PropertyDistance", "MergingDistance", "Heal",
-         "Working precision for the repairs", "0.001 mm"),
+         "Precision of the repairs; borders closer than this become one",
+         "0.001 mm"),
         ("App::PropertyBool", "FixSmallEdges", "Heal",
          "Remove edges shorter than the threshold", False),
         ("App::PropertyDistance", "SmallEdgeThreshold", "Heal",
@@ -66,11 +67,8 @@ class Heal(GSFeature):
             except KERNEL_ERRORS:
                 healed.append(f)
 
-        # 2. sew exact-touching boundaries
-        comp = Part.makeCompound(healed)
-        comp.sewShape()
-        result = comp.Shells[0] if len(comp.Shells) == 1 and \
-            len(comp.Shells[0].Faces) == len(comp.Faces) else comp
+        # 2. join the borders that are close enough
+        result = sew(healed, prec)
 
         # 3. small-edge removal
         if obj.FixSmallEdges:

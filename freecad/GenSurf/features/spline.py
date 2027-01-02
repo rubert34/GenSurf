@@ -16,10 +16,10 @@ take by itself, laid into the face. Directions given as numbers are in
 TypedDirections, with TypedRows and TypedTensions. The task panel edits
 all of this as one table (ui/spline_panel.py, helpers at the end
 of this module). With a
-Support, the points are projected onto it (exact on planar supports; on
-curved supports the spline interpolates the projected points but is not
-constrained to the surface between them). Per-point curvature
-directions are not implemented.
+Support the spline lies on it, over joined faces too: it goes through the
+feet of the points, and what is between them is the foot of the spline that
+goes through them in space (feet.py). Per-point curvature directions are
+not implemented.
 """
 
 from collections import namedtuple
@@ -27,23 +27,27 @@ from collections import namedtuple
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, GenSurfError, INFO,
+from .base import (GSFeature, GSFeatureError, GenSurfError, INFO, WARNING,
                    resolve_linksub, resolve_linksublist,
                    direction_from_ref, make_feature, KERNEL_ERRORS)
+from .feet import laid
 from .registry import register
 from . import smooth_spline
+
+_ON = 1e-5      # mm: how closely a spline lies on its support
 
 
 class Spline(GSFeature):
     TYPE_ID = "GenSurf::Spline"
-    ALGO_VERSION = 2  # 2: the curvature is continuous at tangents and
-    #                      where a closed spline joins
+    ALGO_VERSION = 3  # 2: the curvature is continuous at tangents and
+    #                      where a closed spline joins; 3: all of it lies on
+    #                      the support, not only its points
     CUSTOM_PANEL = "spline"
     REQUIRED_LINKS = ("Points",)
     INPUT_SLOTS = (
         ("Points", "Spline points in order (2+)", ("Vertex",), False, True),
-        ("Support", "Support surface (points are projected onto it)",
-         ("Face",), True),
+        ("Support", "Support surface (the spline lies on it)",
+         ("Face", "Shell"), True),
         ("TangentDirections", "Tangent directions (row-mapped)",
          ("Edge", "Face"), True, True),
     )
@@ -53,7 +57,7 @@ class Spline(GSFeature):
         ("App::PropertyBool", "CloseSpline", "Spline",
          "Close the spline into a periodic curve", False),
         ("App::PropertyLinkSub", "Support", "Spline",
-         "Face the points are projected onto", None),
+         "Surface the spline lies on", None),
         ("App::PropertyLinkSubList", "TangentDirections", "Spline",
          "Direction references for constrained points", None),
         ("App::PropertyIntegerList", "TangentRows", "Spline",
@@ -102,11 +106,7 @@ class Spline(GSFeature):
             if not faces:
                 raise GSFeatureError("support contains no surface")
             face = faces[0]
-            proj = []
-            for p in pts:
-                u, v = face.Surface.parameter(p)
-                proj.append(App.Vector(face.Surface.value(u, v)))
-            pts = proj
+            pts = self._feet(obj, pts, faces)
 
         given = self._tangents(obj, pts)
         bs = Part.BSplineCurve()
@@ -124,7 +124,100 @@ class Spline(GSFeature):
                 bs.interpolate(Points=pts, PeriodicFlag=obj.CloseSpline)
         except KERNEL_ERRORS as err:
             raise GSFeatureError(f"spline interpolation failed ({err})")
-        return bs.toShape()
+        if face is None or self.algo_version(obj) < 3 or (
+                len(faces) == 1 and isinstance(face.Surface, Part.Plane)
+                and self._flat(bs, face)):
+            return bs.toShape()
+        return self._on_support(obj, bs, faces, pts, given)
+
+    def _feet(self, obj, pts, faces):
+        """The points, brought onto the support."""
+        out, beside = [], []
+        for number, p in enumerate(pts, 1):
+            spot = Part.Vertex(p)
+            face = faces[0]
+            if len(faces) > 1 and self.algo_version(obj) >= 3:
+                face = min(faces, key=lambda f: f.distToShape(spot)[0])
+            foot = App.Vector(face.Surface.value(*face.Surface.parameter(p)))
+            if Part.Vertex(foot).distToShape(face)[0] > 1e-4:
+                beside.append(str(number))
+            out.append(foot)
+        if beside:
+            self.report(obj, GenSurfError(
+                "beside-support", f"point {', '.join(beside)} of the spline "
+                "is not over the support, but beside it or over a hole",
+                ("Points", "Support"), severity=WARNING))
+        return out
+
+    @staticmethod
+    def _flat(curve, face):
+        normal, place = face.Surface.Axis, face.Surface.Position
+        return all(abs((p - place).dot(normal)) < 1e-7
+                   for p in curve.getPoles())
+
+    def _on_support(self, obj, curve, faces, pts, given):
+        """The spline, laid onto the support."""
+        whole = Part.Compound(faces)
+        for _ in range(4):
+            edges, feet = laid([curve.toShape()], faces, _ON, beyond=True)
+            chain = self._one_chain(edges, curve, obj.CloseSpline, feet.size)
+            if chain:
+                break
+            # too far from the support to tell where it belongs: led closer,
+            # by a place on it in the middle of each such span
+            pts, given = self._led(whole, curve, pts, given, obj.CloseSpline)
+            curve = smooth_spline.through(pts, given, obj.CloseSpline)
+        else:
+            raise GenSurfError(
+                "support-curls", "two points of the spline are too far apart "
+                "for how the support curls between them: add a point there",
+                ("Points",))
+        far = max((whole.distToShape(Part.Vertex(
+            App.Vector(*place)))[0] for _t, place in feet.left), default=0.0)
+        if far > 1e-3 and not any(
+                i.key == "beside-support" for i in self._issues):
+            self.report(obj, GenSurfError(
+                "leaves-support", "the spline leaves the support, by up to "
+                f"{far:.3g} mm", ("Points", "Support"), severity=WARNING))
+        return edges[0] if len(edges) == 1 else Part.Wire(chain)
+
+    @staticmethod
+    def _one_chain(edges, curve, closed, size):
+        """The edges in order, if they are all of the curve; or None."""
+        chains = Part.sortEdges(edges, 1e-5 * size) if edges else []
+        if len(chains) != 1 or len(chains[0]) != len(edges):
+            return None
+        if not closed:
+            ends = [edges[0].valueAt(edges[0].FirstParameter),
+                    edges[-1].valueAt(edges[-1].LastParameter)]
+            if any(a.distanceToPoint(b) > 1e-4 for a, b in zip(
+                    ends, (curve.StartPoint, curve.EndPoint))):
+                return None
+        return chains[0]
+
+    @staticmethod
+    def _led(support, curve, pts, given, closed):
+        """(points, tangents) with a place on the support more in the middle
+        of each span that is far from it."""
+        knots = curve.getKnots()
+        places = [curve.parameter(p) for p in pts]
+        if closed:
+            places.append(places[0] + knots[-1] - knots[0])
+        elif len(pts) == 2:
+            places = [knots[0], knots[-1]]
+        out, tangents = [], {}
+        for i, p in enumerate(pts):
+            if i in given:
+                tangents[len(out)] = given[i]
+            out.append(p)
+            if i + 1 == len(places):
+                break
+            a, b = places[i], places[i + 1]
+            middle = curve.value((a + b) / 2)
+            far, pairs, _info = support.distToShape(Part.Vertex(middle))
+            if far > 0.02 * (pts[(i + 1) % len(pts)] - p).Length:
+                out.append(pairs[0][0])
+        return out, tangents
 
     def _tangents(self, obj, pts):
         """{point index (0-based): derivative vector} of every point with

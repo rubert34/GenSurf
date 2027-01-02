@@ -7,13 +7,57 @@ flips the side. With MakeSolid the space between the source and the
 offset is filled instead, which gives a solid.
 """
 
-from .base import (GSFeature, GSFeatureError, GenSurfError,
-                   resolve_linksub, make_feature, KERNEL_ERRORS)
+import math
+
+from .base import (ERROR, GSFeature, GSFeatureError, GenSurfError,
+                   KERNEL_ERRORS, WARNING, make_feature, resolve_linksub)
 from .registry import register
+
+_LOOKS = 17     # places across a face, each way
+_SHORT = 1e-3   # of the distance: how much too close the offset may be
+
+
+def _tightest(shape, way):
+    """The smallest radius with which a surface bends towards its normals
+    (way 1) or away from them (way -1); inf where it does not."""
+    bend = 0.0
+    for face in shape.Faces:
+        u0, u1, v0, v1 = face.ParameterRange
+        turned = -1.0 if face.Orientation == "Reversed" else 1.0
+        for i in range(_LOOKS):
+            for j in range(_LOOKS):
+                # not on the border, where a pole may be
+                u = u0 + (u1 - u0) * (i + 0.5) / _LOOKS
+                v = v0 + (v1 - v0) * (j + 0.5) / _LOOKS
+                if not face.isPartOfDomain(u, v):
+                    continue
+                try:
+                    both = face.curvatureAt(u, v)
+                except KERNEL_ERRORS:
+                    continue
+                bend = max(bend, *(way * turned * k for k in both))
+    return 1.0 / bend if bend > 1e-9 else math.inf
+
+
+def _nearest(result, source, count=9):
+    """How near an offset comes to its source."""
+    import Part
+    out = math.inf
+    for face in result.Faces:
+        u0, u1, v0, v1 = face.ParameterRange
+        for i in range(count):
+            for j in range(count):
+                u = u0 + (u1 - u0) * (i + 0.5) / count
+                v = v0 + (v1 - v0) * (j + 0.5) / count
+                if face.isPartOfDomain(u, v):
+                    spot = Part.Vertex(face.valueAt(u, v))
+                    out = min(out, source.distToShape(spot)[0])
+    return out
 
 
 class OffsetSurface(GSFeature):
     TYPE_ID = "GenSurf::OffsetSurface"
+    ALGO_VERSION = 2    # 2: an offset that crosses itself is refused
     REQUIRED_LINKS = ("Source",)
     INPUT_SLOTS = (
         ("Source", "Surface to offset", ("Face", "Shell"), False),
@@ -50,6 +94,12 @@ class OffsetSurface(GSFeature):
                     "no-thickness", "a solid needs an offset distance",
                     ("Offset",))
             return src.copy()
+        radius = _tightest(src, 1 if offset > 0 else -1)
+        if radius < abs(offset) * (1.0 + 1e-6):
+            self._too_far(
+                obj, "the surface bends with a radius of "
+                f"{radius:.4g} mm on that side, so an offset of "
+                f"{abs(offset):g} mm would cross itself")
         if solid:
             return self._filled(src, offset)
 
@@ -61,7 +111,24 @@ class OffsetSurface(GSFeature):
                 f"at this distance ({err})")
         if result.isNull() or not result.Faces:
             raise GSFeatureError("offset produced no surface")
+        near = _nearest(result, src)
+        if near < abs(offset) * (1.0 - _SHORT) - 1e-4:
+            self._too_far(
+                obj, f"the offset comes as close as {near:.4g} mm to the "
+                f"surface instead of {abs(offset):g} mm, because another "
+                "part of the surface is in its way")
         return result
+
+    def _too_far(self, obj, why):
+        """An error; in an old file, where it was shown, a warning."""
+        issue = GenSurfError(
+            "offset-too-far", why + ": use a smaller distance",
+            ("Offset",), severity=ERROR if self.algo_version(obj) >= 2
+            else WARNING)
+        if issue.severity == ERROR:
+            raise issue
+        if not any(i.key == issue.key for i in self._issues):
+            self.report(obj, issue)
 
     @staticmethod
     def _filled(src, offset):

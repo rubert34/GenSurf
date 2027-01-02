@@ -17,34 +17,13 @@ import Part
 
 from .base import (GSFeatureError, GenSurfError, KERNEL_ERRORS)
 from .boundary_curves import free_boundary_edges
+from .known import Known
 
 #: how far from the cut a side is read, as a share of the cut's length
 _STEP = 1e-2
 
 #: below this the two shapes are taken as tangent where they meet
 _GRAZING = 1e-3
-
-
-class Known:
-    """A set of sub-shapes, compared by identity (orientation ignored)."""
-
-    def __init__(self, shapes=()):
-        self._table = {}
-        for shape in shapes:
-            self.add(shape)
-
-    def add(self, shape):
-        self._table.setdefault(shape.hashCode(), []).append(shape)
-
-    def __iter__(self):
-        return (shape for same in self._table.values() for shape in same)
-
-    def __len__(self):
-        return sum(len(same) for same in self._table.values())
-
-    def __contains__(self, shape):
-        return any(shape.isSame(s)
-                   for s in self._table.get(shape.hashCode(), ()))
 
 
 def _connected(items, links_of, cuts):

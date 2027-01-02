@@ -222,6 +222,50 @@ current names of the operators.
   code, `package.xml` and the whole test suite on FreeCAD 26.3.
 
 ### Fixed
+- A search for wrong results that nothing warned of, on shapes the tools are
+  not usually tried on:
+  - An input that is deleted, or a picked face that is gone, is an error
+    that says so. The feature used to look fine, with its last shape.
+  - Join and Heal close gaps up to the *Merging Distance*. They only closed
+    gaps of less than 0.000001 mm, whatever the distance, and said nothing.
+    Join also refuses the same surface or line twice, tells what only
+    touches, and is faster with many faces.
+  - Make Solid keeps every closed part, and holes stay holes. It kept the
+    largest part only. It takes a single round face too.
+  - Helix is right with any number of turns. Past about 40 it left its
+    cylinder by far.
+  - Curve Fillet finds the arc on moved objects and between any two curves,
+    touches both, and keeps the rest of a polyline when it trims. Curves
+    that are not in one plane are refused with the distance.
+  - Projected Curve, *Normal*: goes on over the seam of a tube, over the pole
+    of a ball and from face to face, stays closed where the curve is, and
+    takes a fraction of a second on dense surfaces.
+  - Spline with a support lies on it all along, and may cross several faces.
+    Only its points did.
+  - Offset Surface refuses a distance larger than the radius on that side,
+    and names the radius. It could make a surface that crosses itself or a
+    solid turned inside out.
+  - Extend, *Natural*, takes faces with an inside corner.
+  - Extremum finds the nearest place to a point; now and then it gave
+    another one.
+  - Intersection keeps crossings beside a piece the curves share, and
+    *Extend* reaches as far as it takes.
+  - Sweeps at an angle to a surface follow all of its faces, not only the
+    first. With two rails, a profile that misses the second one is pointed
+    out.
+  - Datum planes have no end for Nearest Piece, Intersection and Projected
+    Curve.
+  - Spine takes several faces of one object. Boundary Curves leaves the seam
+    of a tube out, and one limit is enough on an open border. Bridge Curve
+    closes a curve onto itself.
+  - Circle through two points, or around a centre through a point, goes
+    through both when no support is given. With a support, it says how far
+    the point is off its plane. Fill says which passing points it misses.
+  - Blend says where a continuity has no effect for want of a support, and
+    the panel's "at most" is measured at seven times as many places.
+  Projected Curve, Spline on a surface, Curve Fillet, Circle and Offset
+  Surface in existing files stay as they are until you right-click them and
+  choose "Upgrade to current algorithm".
 - Edge Fillet and Chamfer with *Tangency*, the usual setting, took every edge
   connected to the picked one, not only those that run on smoothly: one edge
   of a box rounded the whole box. Objects in existing files stay as they are

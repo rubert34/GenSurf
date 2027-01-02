@@ -1,7 +1,8 @@
 """Curve Fillet — an arc of given radius tangent to two curves,
 optionally trimming the inputs to the tangency points.
 
-OCC entry point: Part.ChFi2d.FilletAPI (planar fillet solver). The
+The circle is found by touching.py (algorithm 1: Part.ChFi2d.FilletAPI, a
+solver of the kernel's that can miss the curves). The
 fillet lies in the support plane (FilletPlane = Support plane, planar
 supports only) or in the common plane of the two curves (Curves' plane,
 also the fallback when no support is picked); truly non-coplanar curves
@@ -10,12 +11,20 @@ radius (one per side pairing); Solution selects one of them, in a
 stable order.
 """
 
+import math
+
+import numpy as np
+
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, resolve_linksub,
-                   plane_from_link, make_feature, KERNEL_ERRORS)
+from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
+                   make_feature, plane_from_link, resolve_linksub)
 from .registry import register
+from .touching import Plane, Seen, turned, with_radius
+
+
+_TOUCH = 1e-4   # mm: how closely the arc meets both curves
 
 
 def _single_edge(shape, other, what):
@@ -29,8 +38,34 @@ def _single_edge(shape, other, what):
     return min(edges, key=lambda e: e.distToShape(other)[0])
 
 
+def _rest(shape, used, trimmed, arc):
+    """The other edges of a curve, on the side of the fillet that is
+    kept."""
+    others = [e for e in shape.Edges if not e.isSame(used)]
+    if not others:
+        return []
+    ends = [v.Point for v in trimmed.Vertexes]
+    met = [v.Point for v in arc.Vertexes]
+    free = [p for p in ends if all(p.distanceToPoint(q) > _TOUCH
+                                   for q in met)]
+    out, grew = [], True
+    while grew:     # edge by edge, away from the fillet
+        grew = False
+        for edge in others:
+            tips = [v.Point for v in edge.Vertexes]
+            if any(p.distanceToPoint(q) < _TOUCH
+                   for p in free for q in tips):
+                out.append(edge)
+                others.remove(edge)
+                free += tips
+                grew = True
+                break
+    return out
+
+
 class CurveFillet(GSFeature):
     TYPE_ID = "GenSurf::CurveFillet"
+    ALGO_VERSION = 2    # 2: own solver
     REQUIRED_LINKS = ("Element1", "Element2")
     INPUT_SLOTS = (
         ("Element1", "First curve", ("Edge", "Wire"), False),
@@ -79,6 +114,40 @@ class CurveFillet(GSFeature):
     @staticmethod
     def _solutions(e1, e2, plane, radius):
         """Distinct (arc, trim1, trim2) solutions, stably ordered."""
+        flat = Plane(plane.Position, plane.Axis)
+        seen = [Seen(edge, flat) for edge in (e1, e2)]
+        out = []
+        for circle in with_radius(*seen, radius):
+            spokes = [curve.along(t)[0] - circle.centre
+                      for curve, t in zip(seen, circle.at)]
+            angles = [math.atan2(y, x) for x, y in spokes]
+            turn = (angles[1] - angles[0] + math.pi) % (2 * math.pi) \
+                - math.pi
+            if abs(turn) < 1e-9 or abs(turn) > math.pi - 1e-9:
+                continue    # the curves touch, or run side by side
+            whole = Part.Circle(flat.place(circle.centre), flat.normal,
+                                radius)
+            whole.XAxis = flat.place(circle.centre + np.array((1.0, 0.0))) \
+                - flat.place(circle.centre)
+            a, b = (angles[0], angles[0] + turn) if turn > 0 else \
+                (angles[1], angles[1] - turn)
+            arc = whole.toShape(a, b)
+            trims = []
+            for k, (edge, curve, t) in enumerate(zip((e1, e2), seen,
+                                                     circle.at)):
+                # the part that runs into the arc, or out of it
+                into = turned(spokes[k]) * (turn if k == 0 else -turn)
+                before = curve.along(t)[1] @ into > 0
+                a, b = (curve.first, t) if before else (t, curve.last)
+                trims.append(edge.Curve.toShape(a, b) if b - a > 1e-9 * (
+                    curve.last - curve.first) else None)
+            out.append((arc, *trims))
+        return out
+
+    @staticmethod
+    def _solutions_v1(e1, e2, plane, radius):
+        """The same with the kernel's solver (algorithm 1), which can miss
+        the curves."""
         dist, pairs, _info = e1.distToShape(e2)
         near = (pairs[0][0] + pairs[0][1]) * 0.5
         n = plane.Axis
@@ -122,18 +191,33 @@ class CurveFillet(GSFeature):
             raise GSFeatureError("radius is zero")
 
         plane = self._plane(obj, e1, e2)
-        solutions = self._solutions(e1, e2, plane, radius)
+        for name, edge in (("first", e1), ("second", e2)):
+            far = max(abs((edge.valueAt(edge.FirstParameter + f * (
+                edge.LastParameter - edge.FirstParameter)) - plane.Position)
+                .dot(plane.Axis)) for f in (0.0, 0.3, 0.7, 1.0))
+            if far > _TOUCH and self.algo_version(obj) >= 2:
+                raise GenSurfError(
+                    "curve-off-plane", f"the {name} curve leaves the plane "
+                    f"of the fillet, by up to {far:.4g} mm: an arc cannot "
+                    "touch it there", ("Element1" if name == "first" else
+                                       "Element2", "Support"))
+        solve, rest = self._solutions, _rest
+        if self.algo_version(obj) < 2:
+            solve, rest = self._solutions_v1, lambda *_any: []
+        solutions = solve(e1, e2, plane, radius)
         if not solutions:
-            raise GSFeatureError(
-                f"no fillet of radius {radius} mm fits between the "
-                "two curves")
+            raise GenSurfError(
+                "fillet-no-room", f"no fillet of radius {radius:g} mm "
+                "touches both curves", ("Radius",))
         arc, trim1, trim2 = solutions[obj.Solution % len(solutions)]
 
         parts = [arc]
         if obj.TrimElement1 and trim1 is not None and not trim1.isNull():
             parts.insert(0, trim1)
+            parts += rest(s1, e1, trim1, arc)
         if obj.TrimElement2 and trim2 is not None and not trim2.isNull():
             parts.append(trim2)
+            parts += rest(s2, e2, trim2, arc)
         if len(parts) == 1:
             return arc
         edges = [e for p in parts for e in p.Edges]

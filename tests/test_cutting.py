@@ -475,6 +475,7 @@ def test_a_refused_offset_is_explained(doc, monkeypatch):
 
     class Failing:
         ShapeType = "Face"
+        Faces = ()
 
         def __init__(self, error):
             self.error = error

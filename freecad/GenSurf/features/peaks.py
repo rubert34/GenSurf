@@ -164,8 +164,9 @@ class _FaceTop:
         tops = np.argwhere(self.values >= np.max(around, axis=0))
         if len(tops) > 60:   # level: a few stand for all
             tops = tops[np.linspace(0, len(tops) - 1, 60).astype(int)]
+        apart = np.array([np.diff(s).max() for s in stops])
         for i, j in tops:
-            at = self._climbed(np.array((stops[0][i], stops[1][j])))
+            at = self._top(np.array((stops[0][i], stops[1][j])), apart)
             if at is not None and self.skin.inside(*at, near=1e-7):
                 place = self.skin.place(*at)
                 self.found.append((float(measure(place)), place, at))
@@ -175,6 +176,36 @@ class _FaceTop:
         du, dv = (array(d) for d in self.skin.slopes.first(*at))
         way = self.measure.slope(self.skin.place(*at))
         return np.array((way @ du, way @ dv))
+
+    def _top(self, at, apart):
+        """The top near a place, whose neighbours are so far apart."""
+        near, left = self._searched(at, apart, 1.0 / 16)
+        at = self._climbed(near)
+        if at is None or float(self.measure(self.skin.place(*at))) < \
+                float(self.measure(self.skin.place(*near))) - _LEVEL:
+            # not as even as Newton's method wants it: a slower way
+            at = self._searched(near, left, 1e-9)[0]
+        return at
+
+    def _searched(self, at, apart, until):
+        """Towards the highest neighbour, with steps that get shorter down
+        to a share of what they were: (place, the last steps)."""
+        low, high = self.skin.range.T
+        best, step = float(self.measure(self.skin.place(*at))), apart
+        ways = [np.array((i, j)) for i in (-1, 0, 1) for j in (-1, 0, 1)
+                if i or j]
+        for _ in range(200):
+            if (step <= until * apart).all():
+                break
+            around = [np.clip(at + step * way, low, high) for way in ways]
+            values = self.measure(np.array(
+                [self.skin.place(*x) for x in around]))
+            k = int(np.argmax(values))
+            if values[k] > best:
+                best, at = float(values[k]), around[k]
+            else:
+                step = step / 2
+        return at, step
 
     def _climbed(self, at):
         """Newton's method for a level place, or None."""

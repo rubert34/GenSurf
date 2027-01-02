@@ -22,11 +22,10 @@ expanded to a face large enough to cover the whole element — the plane
 is infinite conceptually; its display patch size must not matter.
 """
 
-import FreeCAD as App
 import Part
 
 from .base import (WARNING, GSFeature, GSFeatureError, GenSurfError,
-                   resolve_linksub, make_feature, plane_from_link)
+                   make_feature, resolve_linksub, shape_beside)
 from .cut_extension import cut_through
 from .cutting import Cut, NotCutThrough
 from .registry import register
@@ -34,23 +33,6 @@ from .sides import Portion, SideChoice
 
 #: what algorithm 1 could cut; joined faces and edges always failed there
 _SINGLE = ("Face", "Edge", "Solid")
-
-
-def cutter_shape_for(link, element):
-    """Resolve a cutter link; planar datums become faces sized to the
-    element's bounding box."""
-    plane = plane_from_link(link)
-    linked = link[0]
-    is_datum = getattr(linked, "TypeId", "") == "App::Plane" or \
-        getattr(linked, "GSType", "") == "GenSurf::DatumPlane"
-    if plane is not None and is_datum:
-        position, normal = plane
-        bb = element.BoundBox
-        size = max(bb.DiagonalLength, 1.0) * 2.0
-        center = App.Vector(bb.Center)
-        center = center - normal * (center - position).dot(normal)
-        return Part.Plane(center, normal).toShape(-size, size, -size, size)
-    return resolve_linksub(link)
 
 
 def side_value(piece, cutter, element_start=None):
@@ -188,7 +170,7 @@ class Split(SideChoice, GSFeature):
         self.portions = ()
         element = resolve_linksub(obj.Element)
         links = one_by_one(obj.Cutters)
-        cutters = [cutter_shape_for(link, element) for link in links]
+        cutters = [shape_beside(link, element) for link in links]
         fuzzy = obj.Tolerance.getValueAs("mm").Value
         if self.algo_version(obj) < 2 and element.ShapeType in _SINGLE \
                 and len(cutters) == 1 and obj.Keep == "Picked part":

@@ -1,18 +1,22 @@
 """Make Solid — turns a closed set of surfaces into a solid.
 
-The picked surfaces are sewn into a shell; if the shell still has open
-boundaries, planar openings are capped with flat faces (optional,
-CapPlanarHoles) before solidifying. Non-planar openings cannot be capped automatically
-— close them first with a Fill or Blend surface and include it in the
-selection.
+The picked surfaces are sewn into shells. Flat openings that are left get a
+flat face (optional, CapPlanarHoles); borders in the same plane that lie
+inside each other are the two sides of one wall. Each closed shell is a
+solid of its own, and one inside another is a hollow in it. Openings that
+are not flat cannot be capped automatically: close them first with a Fill or
+Blend surface and include it in the selection.
 """
 
 import Part
 
-from .base import (GSFeature, GSFeatureError, resolve_linksublist,
-                   make_feature, KERNEL_ERRORS)
+from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
+                   WARNING, make_feature, resolve_linksublist)
+from .pieces import pieces
 from .registry import register
-from .boundary_curves import free_boundary_edges
+from .sewing import border, sew
+
+_FLAT = 1e-5    # of the size: borders that lie in the same plane
 
 
 class MakeSolid(GSFeature):
@@ -37,56 +41,97 @@ class MakeSolid(GSFeature):
         if not faces:
             raise GSFeatureError("the selection contains no surface")
 
-        comp = Part.makeCompound(faces)
-        comp.sewShape()
-        if not comp.Shells:
+        shape = sew(faces)
+        count = len(shape.Faces)
+        # a flat piece closes nothing by itself
+        parts = [part for part in pieces(shape) if part.findPlane() is None]
+        if parts:
+            shape = Part.makeCompound(parts)
+        if free := border(shape):
+            if not obj.CapPlanarHoles:
+                raise GSFeatureError(
+                    "the surfaces do not enclose a volume — there are open "
+                    "boundaries")
+            caps = _caps(free)
+            count += len(caps)
+            shape = sew(shape.Faces + caps)
+        shells = [shell for shell in shape.Shells if shell.isClosed()]
+        if not shells and len(shape.Faces) == 1 and not border(shape):
+            shells = [Part.Shell(shape.Faces)]      # a ball
+        if not shells:
             raise GSFeatureError(
-                "the surfaces do not connect into a shell — their "
-                "boundaries must touch exactly (Join them first)")
-        shell = max(comp.Shells, key=lambda s: len(s.Faces))
-
-        if not shell.isClosed():
-            free = free_boundary_edges(shell)
-            if not (free and obj.CapPlanarHoles):
-                raise GSFeatureError(
-                    "the surfaces do not enclose a volume — there are "
-                    "open boundaries")
-            sorter = getattr(Part, "sortEdges", None) or \
-                Part.__sortEdges__
-            caps = []
-            for group in sorter(free):
-                try:
-                    wire = Part.Wire(group)
-                except KERNEL_ERRORS:
-                    raise GSFeatureError(
-                        "an open boundary does not form a closed loop")
-                if not wire.isClosed():
-                    raise GSFeatureError(
-                        "an open boundary does not form a closed loop")
-                if Part.makeCompound(wire.Edges).findPlane() is None:
-                    raise GSFeatureError(
-                        "a non-planar opening cannot be capped — close "
-                        "it with a Fill surface and include it")
-                caps.append(Part.Face(wire))
-            comp = Part.makeCompound(
-                [f.copy() for f in shell.Faces] + caps)
-            comp.sewShape()
-            closed = [s for s in comp.Shells if s.isClosed()]
-            if not closed:
-                raise GSFeatureError(
-                    "capping did not close the volume — check for gaps "
-                    "between the surfaces")
-            shell = closed[0]
-
+                "capping did not close the volume — check for gaps between "
+                "the surfaces")
+        left = count - sum(len(s.Faces) for s in shells)
+        if left:
+            self.report(obj, GenSurfError(
+                "surfaces-left-out", "left out, being no part of a closed "
+                f"volume: {left} of the surfaces", ("Elements",),
+                severity=WARNING))
         try:
-            solid = Part.makeSolid(shell)
+            solids = _solids(shells)
         except KERNEL_ERRORS as err:
             raise GSFeatureError(f"solidification failed ({err})")
-        if solid.isNull() or not solid.Solids:
-            raise GSFeatureError("no solid could be built")
-        if solid.Volume < 0:
-            solid = solid.reversed()
-        return solid
+        if len(solids) > 1:
+            self.finding = f"{len(solids)} separate solids."
+        return solids[0] if len(solids) == 1 else Part.makeCompound(solids)
+
+
+def _caps(free):
+    """Flat faces that close the openings."""
+    groups = []     # [plane, its loops]
+    for edges in Part.sortEdges(free):
+        try:
+            loop = Part.Wire(edges)
+        except KERNEL_ERRORS:
+            loop = None
+        if loop is None or not loop.isClosed():
+            raise GSFeatureError(
+                "an open boundary does not form a closed loop")
+        plane = Part.makeCompound(loop.Edges).findPlane()
+        if plane is None:
+            raise GSFeatureError(
+                "a non-planar opening cannot be capped — close it with a "
+                "Fill surface and include it")
+        for other, loops in groups:
+            if _same_plane(plane, other, loop):
+                loops.append(loop)
+                break
+        else:
+            groups.append((plane, [loop]))
+    caps = []
+    for _plane, loops in groups:
+        try:
+            caps += Part.makeFace(loops, "Part::FaceMakerBullseye").Faces
+        except KERNEL_ERRORS as err:
+            raise GSFeatureError(f"an opening could not be capped ({err})")
+    return caps
+
+
+def _same_plane(plane, other, loop):
+    size = loop.BoundBox.DiagonalLength
+    return plane.Axis.cross(other.Axis).Length < _FLAT and abs(
+        (plane.Position - other.Position).dot(other.Axis)) < _FLAT * size
+
+
+def _solids(shells):
+    """A solid for each closed shell, less the shells inside it."""
+    solids = []
+    for shell in shells:
+        solid = Part.makeSolid(shell)
+        solids.append(solid.reversed() if solid.Volume < 0 else solid)
+    solids.sort(key=lambda s: -s.Volume)
+    holders = [[j for j, big in enumerate(solids[:i])
+                if big.isInside(s.Vertexes[0].Point, 1e-7, False)]
+               for i, s in enumerate(solids)]
+    out = []
+    for i, solid in enumerate(solids):
+        if len(holders[i]) % 2 == 0:
+            hollows = [solids[j] for j in range(i + 1, len(solids))
+                       if i in holders[j]
+                       and len(holders[j]) == len(holders[i]) + 1]
+            out += solid.cut(hollows).Solids if hollows else [solid]
+    return out
 
 
 def make_make_solid(doc, name="MakeSolid"):

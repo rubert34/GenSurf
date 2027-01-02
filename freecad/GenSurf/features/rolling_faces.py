@@ -15,7 +15,8 @@ import FreeCAD as App
 import Part
 
 from .base import GenSurfError, KERNEL_ERRORS
-from .cutting import Known, _connected
+from .cutting import _connected
+from .known import Known
 from .rolling_section import Arc
 from .rolling_strip import Strip
 from .skin import array

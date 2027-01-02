@@ -20,6 +20,7 @@ import Part
 from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
 from .picks import shape_of, whole_of
 from .registry import register
+from .sewing import border
 
 _PROP = ("Connected", "Whole boundary", "Tangent", "None")
 _TOL = 1e-7
@@ -30,20 +31,10 @@ def _sorter():
 
 
 def free_boundary_edges(shape):
-    """Original edge objects that belong to exactly one face."""
-    faces = shape.Faces
-    if not faces:
+    """The edges of a surface that only one of its faces has."""
+    if not shape.Faces:
         raise GSFeatureError("the picked object has no surface")
-    tallied = []
-    for f in faces:
-        for e in f.Edges:
-            for i, (e2, c) in enumerate(tallied):
-                if e.isSame(e2):
-                    tallied[i] = (e2, c + 1)
-                    break
-            else:
-                tallied.append((e, 1))
-    free = [e for e, c in tallied if c == 1]
+    free = border(shape)
     if not free:
         raise GSFeatureError("the surface has no free boundary (closed)")
     return free
@@ -224,7 +215,7 @@ class BoundaryCurves(GSFeature):
             return e
 
     @classmethod
-    def _cut_at_limits(cls, chain, picked_idx, l1, l2):
+    def _cut_at_limits(cls, chain, picked_idx, limits):
         lengths = [c[0].Length for c in chain]
         starts = [0.0]
         for ln in lengths[:-1]:
@@ -252,8 +243,13 @@ class BoundaryCurves(GSFeature):
                     best = (d, starts[i] + min(max(frac, 0), 1) * lengths[i])
             return best[1]
 
-        s1, s2 = sorted((position(l1), position(l2)))
         mid = starts[picked_idx] + lengths[picked_idx] * 0.5
+        if len(limits) == 1:    # the end that is further on, or before
+            s1 = position(limits[0])
+            s2 = total if s1 <= mid else 0.0
+            s1, s2 = min(s1, s2), max(s1, s2)
+        else:
+            s1, s2 = sorted(position(p) for p in limits)
         if s1 <= mid <= s2:
             intervals = [(s1, s2)]
         elif closed:
@@ -277,7 +273,11 @@ class BoundaryCurves(GSFeature):
         wires = [Part.Wire(g) for g in groups]
         return wires[0] if len(wires) == 1 else Part.makeCompound(wires)
 
+    #: what the last build found out, for the panel
+    finding = ""
+
     def build(self, obj):
+        self.finding = ""
         linked, subs = obj.Edge
         if not subs or not subs[0]:
             raise GSFeatureError("pick an EDGE of the surface")
@@ -305,9 +305,12 @@ class BoundaryCurves(GSFeature):
 
         l1 = self._limit_point(obj.Limit1)
         l2 = self._limit_point(obj.Limit2)
-        if mode != "Whole boundary" and l1 is not None \
-                and l2 is not None:
-            return self._cut_at_limits(chain, picked_idx, l1, l2)
+        limits = [p for p in (l1, l2) if p is not None]
+        if mode != "Whole boundary" and limits:
+            if len(limits) == 2 or not _is_closed(chain):
+                return self._cut_at_limits(chain, picked_idx, limits)
+            self.finding = "One limit does not shorten a boundary that " \
+                "closes: give a second one."
 
         edges = [c[0] for c in chain]
         groups = _sorter()(edges)

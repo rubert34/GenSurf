@@ -18,16 +18,21 @@ Not implemented: extrapolating the result along the first element.
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, resolve_linksub,
-                   make_feature, KERNEL_ERRORS)
+from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
+                   is_datum_plane, make_feature, resolve_linksub,
+                   shape_beside)
 from .registry import register
 
 
-def _extend_linear(shape, other):
-    """Extend straight edges / planar faces beyond the combined extents."""
+_ENDLESS = 1e5   # mm: half the length that stands for an endless line
+
+
+def _extend_linear(shape, other, far):
+    """Extend straight edges / planar faces beyond the combined extents, or
+    as far as it makes sense."""
     bb = shape.BoundBox
     bb.add(other.BoundBox)
-    span = max(bb.DiagonalLength, 1.0) * 2.0
+    span = _ENDLESS if far else max(bb.DiagonalLength, 1.0) * 2.0
 
     if shape.ShapeType == "Edge" and isinstance(shape.Curve, Part.Line):
         d = App.Vector(shape.Curve.Direction)
@@ -52,11 +57,25 @@ def _wires_or_compound(edges):
     return wires[0] if len(wires) == 1 else Part.makeCompound(wires)
 
 
-def _vertices_result(points, what):
+def _apart(points):
+    """The points, each place once."""
     uniq = []
     for p in points:
         if all((p - q).Length > 1e-7 for q in uniq):
             uniq.append(p)
+    return uniq
+
+
+def _ends(wire):
+    """The ends of what two curves share; a closed one has none, and gives
+    the vertex where it starts."""
+    vertexes = wire.OrderedVertexes
+    return vertexes[:1] if wire.isClosed() else \
+        [vertexes[0], vertexes[-1]]
+
+
+def _vertices_result(points, what):
+    uniq = _apart(points)
     if not uniq:
         raise GSFeatureError(f"no intersection found ({what})")
     verts = [Part.Vertex(p) for p in uniq]
@@ -98,14 +117,31 @@ class Intersection(GSFeature):
     )
 
     def build(self, obj):
-        a = resolve_linksub(obj.Element1)
-        b = resolve_linksub(obj.Element2)
+        both = obj.ExtendLinear1 and obj.ExtendLinear2
+        try:
+            return self._between(obj, *self._elements(obj))
+        except GenSurfError as err:
+            if not both or err.key != "no-intersection":
+                raise
+        # two that are extended can meet far away from both
+        return self._between(obj, *self._elements(obj, far=True))
 
+    @staticmethod
+    def _elements(obj, far=False):
+        links = obj.Element1, obj.Element2
+        # a plane without end reaches past the other one; two of them, past
+        # the place where each is
+        somewhere = Part.Vertex(App.Vector())
+        a = None if is_datum_plane(links[0]) else resolve_linksub(links[0])
+        b = shape_beside(links[1], a or somewhere)
+        a = a or shape_beside(links[0], b)
         if obj.ExtendLinear1:
-            a = _extend_linear(a, b)
+            a = _extend_linear(a, b, far)
         if obj.ExtendLinear2:
-            b = _extend_linear(b, a)
+            b = _extend_linear(b, a, far)
+        return a, b
 
+    def _between(self, obj, a, b):
         a_curve = bool(a.Edges) and not a.Faces and not a.Solids
         b_curve = bool(b.Edges) and not b.Faces and not b.Solids
 
@@ -116,16 +152,20 @@ class Intersection(GSFeature):
                 overlap = a.common(b)
             except KERNEL_ERRORS:
                 pass
-            if overlap is not None and overlap.Edges:
-                if obj.CurveResult == "Curve":
-                    return _wires_or_compound(overlap.Edges)
-                pts = []
-                for e in overlap.Edges:
-                    pts.append(e.Vertexes[0].Point)
-                    pts.append(e.Vertexes[-1].Point)
-                return _vertices_result(pts, "common-area end points")
-
             sec = a.section(b)
+            if overlap is not None and overlap.Edges:
+                crossed = [v.Point for v in sec.Vertexes
+                           if overlap.distToShape(v)[0] > 1e-6]
+                if obj.CurveResult == "Curve":
+                    shared = _wires_or_compound(overlap.Edges)
+                    return Part.makeCompound([shared, *(
+                        Part.Vertex(p) for p in _apart(crossed))]) \
+                        if crossed else shared
+                pts = [v.Point for wire in _wires_or_compound(
+                    overlap.Edges).Wires for v in _ends(wire)]
+                return _vertices_result(pts + crossed,
+                                        "common-area end points")
+
             if sec.Vertexes:
                 return _vertices_result(
                     [v.Point for v in sec.Vertexes], "curve intersection")
@@ -134,9 +174,10 @@ class Intersection(GSFeature):
                 dist, pts, _info = a.distToShape(b)
                 p1, p2 = pts[0]
                 return Part.Vertex((p1 + p2) * 0.5)
-            raise GSFeatureError(
-                "the curves do not intersect (for skew line segments, "
-                "enable 'Intersect non coplanar line segments')")
+            raise GenSurfError(
+                "no-intersection", "the curves do not intersect (for skew "
+                "line segments, enable 'Intersect non coplanar line "
+                "segments')")
 
         # -- curve x surface (either order) --------------------------------
         if a_curve or b_curve:
@@ -145,8 +186,8 @@ class Intersection(GSFeature):
             if sec.Edges:  # curve lying on the surface
                 return _wires_or_compound(sec.Edges)
             if not sec.Vertexes:
-                raise GSFeatureError(
-                    "the curve does not intersect the surface")
+                raise GenSurfError("no-intersection",
+                                   "the curve does not intersect the surface")
             return _vertices_result(
                 [v.Point for v in sec.Vertexes], "curve-surface")
 
@@ -174,7 +215,7 @@ class Intersection(GSFeature):
         if sec.Vertexes:  # touching at points only
             return _vertices_result(
                 [v.Point for v in sec.Vertexes], "surface tangency points")
-        raise GSFeatureError("the surfaces do not intersect")
+        raise GenSurfError("no-intersection", "the surfaces do not intersect")
 
 
 def make_intersection(doc, name="Intersect"):

@@ -81,7 +81,8 @@ class ExtrudedSurface(GSFeature):
         rev = obj.LengthRev.getValueAs("mm").Value
         total = fwd + rev
         if total < 1e-9:
-            raise GSFeatureError("extrusion length is zero")
+            raise GSFeatureError("the two lengths together must be larger "
+                                 "than zero")
 
         import Part
         results = []

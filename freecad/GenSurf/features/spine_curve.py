@@ -24,15 +24,14 @@ from .point import _vertex_point
 def _section_frame(entry):
     """(anchor, normal) for one Sections entry (obj, subs)."""
     linked, subs = entry
-    subs = list(subs) if subs else []
     planar = plane_from_link((linked, subs))
     if planar is not None:
         position, normal = planar
         if linked.TypeId != "App::Plane":  # which has no middle
-            position = shape_of(linked, *subs[:1]).Faces[0].CenterOfMass
+            position = shape_of(linked, *subs).Faces[0].CenterOfMass
         return App.Vector(position), App.Vector(normal)
 
-    shape = shape_of(linked, *subs[:1])
+    shape = shape_of(linked, *subs)
     edges = shape.Edges
     if not edges:
         raise GSFeatureError(
@@ -68,7 +67,8 @@ class SpineCurve(GSFeature):
     )
 
     def build(self, obj):
-        frames = [_section_frame(entry) for entry in obj.Sections]
+        frames = [_section_frame((linked, [sub] if sub else []))
+                  for linked, subs in obj.Sections for sub in subs or ("",)]
         if len(frames) < 2:
             raise GSFeatureError("a spine needs at least two sections")
 

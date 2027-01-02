@@ -20,7 +20,8 @@ import Part
 
 from .base import (WARNING, GSFeature, GSFeatureError, GenSurfError,
                    make_feature, resolve_linksub)
-from .cutting import Cut, Known, NotCutThrough
+from .cutting import Cut, NotCutThrough
+from .known import Known
 from . import fillet_rolled
 from .fillet_options import BUTTONS, ENUMS, LABELS, OPTIONS, Rounding, SIZES
 from .fillet_rolled import LINE, THREE, rolled, wants_rolling

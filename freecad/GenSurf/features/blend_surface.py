@@ -49,6 +49,14 @@ Corner = namedtuple("Corner", "side end option point border")
 _ENDS = ("Start", "End")
 
 
+def _only_meets(sides):
+    """What to say of curves with a continuity but no support."""
+    if not sides:
+        return ""
+    return f"Curve {' and '.join(sides)}: no support is given, so the " \
+        "surface only meets the curve."
+
+
 class BlendSurface(GSFeature):
     TYPE_ID = "GenSurf::BlendSurface"
     ALGO_VERSION = 3  # 2: side edges continue the supports' borders
@@ -351,10 +359,12 @@ class BlendSurface(GSFeature):
         """Algorithm version 3."""
         matched = loft_sections.match(loft_sections.prepare(
             wires, {}, [], obj.AutoOrient), obj.Matching)
-        ends = {}
+        ends, alone = {}, []
         for i, support in enumerate(supports):
             side = i + 1
             order = CONTINUITY.index(getattr(obj, f"Continuity{side}"))
+            if order and support is None:
+                alone.append(str(side))
             if order and support is not None:
                 ends[i] = loft_engine.End(
                     support, order, f"Support{side}",
@@ -367,6 +377,7 @@ class BlendSurface(GSFeature):
                 self.corners = [Corner(side, end, f"Align{end}{side}",
                                        None, None)
                                 for side in (1, 2) for end in _ENDS]
+                self.finding = _only_meets(alone)
                 return loft_sections.skin_matched(matched, True)
             loft = loft_engine.Loft(
                 matched, [], {}, ends, None, False,
@@ -383,7 +394,8 @@ class BlendSurface(GSFeature):
             for i in (0, 1) for k, end in enumerate(_ENDS)]
         for issue in loft.issues:
             self.report(obj, issue)
-        self.finding = loft.measured()
+        self.finding = "\n".join(filter(
+            None, (loft.measured(), _only_meets(alone))))
         return loft.shape()
 
     def unused(self, obj):

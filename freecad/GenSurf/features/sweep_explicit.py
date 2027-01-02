@@ -33,7 +33,8 @@ from .base import (GSFeature, GSFeatureError, GenSurfError, ERROR, WARNING,
 from .registry import register
 from .loft_sections import Section
 from .sweep_common import (paired_stations, rail_wire, rotation_between,
-                           stations, tangents, support_face, face_normal_at)
+                           stations, tangents, support_faces, beside,
+                           face_normal_at)
 from .sweep_engine import Rails, SteadyFrame, sweep
 
 _ON_SURFACE = 1e-2  # largest gap between a spine and its surface
@@ -134,6 +135,14 @@ class SweepExplicit(GSFeature):
          "Rail + direction): in a sharp edge, or rounded", None),
     )
 
+    def _tell_gap(self, obj, end, rail):
+        gap = rail.distToShape(Part.Vertex(end))[0]
+        if gap > 1e-3:
+            self.report(obj, GenSurfError(
+                "profile-off-rail", f"the profile ends {gap:.3g} mm away from "
+                "rail curve 2, so it is made larger or smaller to reach it",
+                ("Profile", "Rail2"), severity=WARNING))
+
     def _between_rails(self, obj, profile, wires):
         """Version 2: the profile itself, moved, turned and scaled so its
         ends stay on the two rails."""
@@ -145,6 +154,7 @@ class SweepExplicit(GSFeature):
         p0 = rails.paths[0].start()
         if (path.end() - p0).Length < (path.start() - p0).Length:
             path = path.reversed()  # its start goes on rail 1
+        self._tell_gap(obj, path.end(), wires[1])
         joints = path.breaks()
         curve = path.bspline([0.0] + joints + [1.0])
         start, base = path.start(), path.end() - path.start()
@@ -246,6 +256,7 @@ class SweepExplicit(GSFeature):
         if (e1 - p_pts[0]).Length > (e2 - p_pts[0]).Length:
             prof_pts.reverse()
             e1, e2 = e2, e1
+        self._tell_gap(obj, e2, rail_wire(obj.Rail2, "rail curve 2"))
         base = e2 - e1
         if base.Length < 1e-9:
             raise GSFeatureError("the profile is closed — the "
@@ -329,8 +340,9 @@ class SweepExplicit(GSFeature):
             return self._two_rails_morph(obj, profile, rail)
         else:  # 1 rail
             if obj.ReferenceSurface:
-                face = support_face(obj.ReferenceSurface,
-                                    "reference surface")
+                faces = support_faces(obj.ReferenceSurface,
+                                      "reference surface")
+                face = faces[0] if len(faces) == 1 else Part.Shell(faces)
                 # validate the curve the pipe shell actually follows
                 if spine.distToShape(face)[0] > 1e-4:
                     raise GSFeatureError(
@@ -344,7 +356,8 @@ class SweepExplicit(GSFeature):
                 ps.setSpineSupport(face)
 
                 def side(leg, fs):
-                    return [face_normal_at(face, leg.points(f)[0])
+                    return [face_normal_at(faces, leg.points(f)[0],
+                                           beside(leg, f))
                             for f in fs]
 
         if self.algo_version(obj) >= 3 and not _exact(spine):

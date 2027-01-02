@@ -36,7 +36,8 @@ from .sweep_contacts import (Between, Contact, FromRail, joined, solutions,
                              surfaces)
 from .sweep_engine import Rails, crossing, line, sweep
 from .sweep_common import (paired_stations, rail_wire, stations, tangents,
-                           support_face, face_normal_at, ruled_between)
+                           support_face, support_faces, beside,
+                           face_normal_at, ruled_between)
 
 
 BETWEEN, MIDDLE, SURFACE, DRAFT, CURVE, TOUCH, TOUCH_TWO = MODES = (
@@ -207,14 +208,14 @@ class SweepLine(GSFeature):
                 raise GSFeatureError(
                     "pick the reference surface the angle is measured "
                     "from")
-            face = support_face(obj.ReferenceSurface, "reference surface")
+            face = support_faces(obj.ReferenceSurface, "reference surface")
         elif mode == DRAFT:
             draft = self._direction(obj)
 
         def rule(leg, f):
             p, t = leg.points(f)[0], leg.tangent(f)
             if mode == "Angle to surface":
-                up = face_normal_at(face, p)
+                up = face_normal_at(face, p, beside(leg, f))
                 flat = t.cross(up)
                 if flat.Length < 1e-9:
                     raise GSFeatureError(

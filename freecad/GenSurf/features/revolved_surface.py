@@ -46,7 +46,8 @@ class RevolvedSurface(GSFeature):
         rev = obj.AngleRev.getValueAs("deg").Value
         total = min(fwd + rev, 360.0)
         if total < 1e-9:
-            raise GSFeatureError("revolution angle is zero")
+            raise GSFeatureError("the two angles together must be larger "
+                                 "than zero")
 
         import Part
         results = []

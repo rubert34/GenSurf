@@ -271,16 +271,23 @@ class GSFeature:
         self._arrangement = picks.arrangement(obj)
         self._left_behind = False
         missing = [n for n in self.required(obj) if not getattr(obj, n, None)]
+        was_empty = obj.Shape.isNull() if getattr(obj, "Shape", None) else True
         if missing:
+            labels = {slot[0]: slot[1].split(" (")[0]
+                      for slot in self.INPUT_SLOTS}
+            labels.update(getattr(self, "LABELS", {}))
+            names = ", ".join(labels.get(n, n) for n in missing)
             issue = GenSurfError(
-                "input-missing",
-                f"waiting for input(s): {', '.join(missing)}",
-                faulty_properties=missing, severity=INFO)
+                "input-missing", f"waiting for input(s): {names}" if was_empty
+                else f"input(s) gone: {names}. What is shown is the last "
+                "result", faulty_properties=missing,
+                severity=INFO if was_empty else ERROR)
             self._issues.append(issue)
             self._print(obj, issue)
-            return  # incomplete, not broken — keep an empty shape quietly
+            if was_empty:
+                return  # incomplete, not broken — keep an empty shape quietly
+            raise issue     # its input was deleted or taken out
 
-        was_empty = obj.Shape.isNull() if getattr(obj, "Shape", None) else True
         try:
             with picks.reading(obj):
                 shape = self.build(obj)
@@ -359,6 +366,28 @@ def plane_from_link(link):
             axis = axis.negative()  # true outward normal of the face
         return shape.Surface.Position, axis
     return None
+
+
+def is_datum_plane(link):
+    """Whether a plane is picked that has no end, whatever is drawn."""
+    linked = link[0]
+    return picks.datum(linked) == "Plane" or \
+        getattr(linked, "GSType", "") == "GenSurf::DatumPlane"
+
+
+def shape_beside(link, other):
+    """What a pick gives, for use with another shape: a plane without end
+    becomes a face that reaches past that one on all sides."""
+    import FreeCAD as App
+    import Part
+    if not is_datum_plane(link):
+        return resolve_linksub(link)
+    position, normal = plane_from_link(link)
+    box = other.BoundBox
+    size = 2.0 * max(box.DiagonalLength, 1.0)
+    center = App.Vector(box.Center)
+    center = center - normal * (center - position).dot(normal)
+    return Part.Plane(center, normal).toShape(-size, size, -size, size)
 
 
 def axis_from_link(link):
@@ -487,7 +516,7 @@ def resolve_linksub(link, expect=None):
     enforce ("Face", "Edge", "Wire", ...).
     """
     if not link:
-        raise GSFeatureError("required input link is empty")
+        raise GSFeatureError("an input is empty")
     obj, subs = link
     if getattr(obj, "Shape", None) is None:
         raise GSFeatureError(f"{obj.Name} carries no geometry")
@@ -499,13 +528,18 @@ def resolve_linksub(link, expect=None):
         else:
             shape = Part.makeCompound([picks.shape_of(obj, s) for s in subs])
     except Exception:
-        raise GSFeatureError(
-            f"sub-element {subs} of {obj.Name} no longer exists — "
-            "upstream geometry changed; re-pick the input")
+        raise _gone(obj, subs)
     if expect and shape.ShapeType != expect:
         raise GSFeatureError(
             f"expected a {expect}, got {shape.ShapeType} from {obj.Name}")
     return shape
+
+
+def _gone(obj, subs):
+    names = " and ".join(sub.rsplit(".", 1)[-1] for sub in subs if sub)
+    return GenSurfError(
+        "input-gone", f"{names or 'the shape'} of {obj.Label} is no longer "
+        "there, because the object has changed: pick it again")
 
 
 def resolve_linksublist(links, expect=None):
@@ -516,7 +550,10 @@ def resolve_linksublist(links, expect=None):
         obj, subs = entry
         subs = subs if subs else ("",)
         for sub in subs:
-            shape = picks.shape_of(obj, sub)
+            try:
+                shape = picks.shape_of(obj, sub)
+            except Exception:
+                raise _gone(obj, [sub])
             if expect and shape.ShapeType not in expect:
                 raise GSFeatureError(
                     f"expected {' or '.join(expect)}, got "

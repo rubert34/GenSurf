@@ -26,6 +26,7 @@ import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
+from .cutting import inward
 from .picks import shape_of, split_path, whole_of
 from .registry import register
 
@@ -43,8 +44,10 @@ def _faces_adjacent(f1, f2):
     return None
 
 
-def _faces_smooth(f1, f2, edge, tol_rad):
-    """Normals aligned across the shared edge (sampled)."""
+def joint_angle(f1, f2, edge):
+    """The largest angle (radians) by which two faces turn at an edge they
+    share: 0 where one carries on as the other, pi where it folds back."""
+    worst = 0.0
     for frac in (0.25, 0.5, 0.75):
         p = edge.valueAt(edge.FirstParameter
                          + frac * (edge.LastParameter
@@ -54,9 +57,15 @@ def _faces_smooth(f1, f2, edge, tol_rad):
             u, v = f.Surface.parameter(p)
             angs.append(App.Vector(f.normalAt(u, v)))
         ang = angs[0].getAngle(angs[1])
-        if min(ang, math.pi - ang) > tol_rad:
-            return False
-    return True
+        worst = max(worst, min(ang, math.pi - ang))
+    sides = [inward(f, edge) for f in (f1, f2)]
+    if None not in sides and sides[0][1].dot(sides[1][1]) > 0.0:
+        return math.pi - worst      # both on the same side of the edge
+    return worst
+
+
+def _faces_smooth(f1, f2, edge, tol_rad):
+    return joint_angle(f1, f2, edge) <= tol_rad
 
 
 def _edges_shared_vertex(e1, e2):
