@@ -32,6 +32,7 @@ from .loft_sections import Section
 from .parallel import Parallel, Source, smooth_pieces, wires as made_wires
 from .registry import register
 from .touching import Plane
+from .turns import on_edge
 
 _SAMPLES = 60
 _OFF = 1e-4         # mm: what still lies on the support
@@ -468,10 +469,9 @@ class OffsetCurveOnSurface(GSFeature):
         best, tan = None, None
         for e in wire.Edges:
             try:
-                t = e.Curve.parameter(on_curve)
+                t = on_edge(e, on_curve)
             except KERNEL_ERRORS:
                 continue
-            t = min(max(t, e.FirstParameter), e.LastParameter)
             q = e.valueAt(t)
             dd = (q - on_curve).Length
             if best is None or dd < best:

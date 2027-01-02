@@ -135,6 +135,7 @@ class Split(SideChoice, GSFeature):
     CUSTOM_PANEL = "cut"
     HIDE_INPUTS = ("Element",)  # the cutters stay visible
     REQUIRED_LINKS = ("Element", "Cutters")
+    ROWS = {"Cutters": ("OtherSides",)}
     INPUT_SLOTS = (
         ("Element", "Element to cut (surface or curve)",
          ("Face", "Shell", "Edge", "Wire"), False),

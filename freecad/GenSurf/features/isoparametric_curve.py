@@ -17,6 +17,7 @@ from .isolines import Lines, joined
 from .moves import length_text
 from .picks import frame, shape_of, whole_of
 from .registry import register
+from .turns import on_face
 
 PLACE, POINTS, SPREAD = WHERE = ("Position", "Points", "Evenly spread")
 _ON = 1e-3   # mm: a point this close is on the surface
@@ -96,7 +97,7 @@ class IsoparametricCurve(GSFeature):
             picked.Placement.Base)(*place))
         if face.ShapeType == "Face" and face.distToShape(
                 Part.Vertex(place))[0] < 0.02 * face.BoundBox.DiagonalLength:
-            at = np.array(face.Surface.parameter(place))
+            at = np.array(on_face(face, place))
             low, high = np.array(face.ParameterRange).reshape(2, 2).T
             obj.PositionU, obj.PositionV = (float(x) for x in np.round(
                 np.clip((at - low) / (high - low), 0, 1) * 100, 2))

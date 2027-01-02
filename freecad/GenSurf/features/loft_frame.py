@@ -20,6 +20,7 @@ import Part
 from . import loft_sections
 from .base import GenSurfError
 from .smooth import Rising, Through
+from .turns import at_length, on_stretch
 
 _END = 1e-3         # mm: a rail this close to the end of a section is on it
 _SAME = 1e-5        # cuts closer than this are one
@@ -68,8 +69,7 @@ class Walk:
                 t = a + (b - a) * part
             else:
                 size = self.section.lengths[k]
-                t = curve.parameterAtDistance(
-                    math.copysign(part * size, b - a), a)
+                t = at_length(curve, a, math.copysign(part * size, b - a))
             point, d1, d2 = map(array, curve.getD2(t))
             if self.by_parameter:
                 rate = (b - a) / span
@@ -99,8 +99,7 @@ class Walk:
             gap, pairs, _info = Part.Edge(curve, low, high).distToShape(
                 Part.Vertex(point))
             if best is None or gap < best[0] - 1e-9:
-                t = curve.parameter(pairs[0][0])
-                best = gap, k, min(max(t, low), high)
+                best = gap, k, on_stretch(curve, pairs[0][0], low, high)
         return best[1:]
 
     def position(self, k, t):

@@ -25,7 +25,7 @@ import FreeCAD as App
 import Part
 
 from freecad.GenSurf import migrations
-from . import picks
+from . import deleted, picks
 from .picks import PLACES, PLACES_PROPERTY
 
 ALGO_PROPERTY = "GenSurfAlgo"
@@ -137,6 +137,11 @@ class GSFeature:
                 "How picks inside moved containers are read")
             setattr(obj, PLACES_PROPERTY, 1 if restored else PLACES)
             obj.setEditorMode(PLACES_PROPERTY, 2)
+        if not hasattr(obj, deleted.PROPERTY):
+            obj.addProperty(
+                "App::PropertyStringList", deleted.PROPERTY,
+                "GenerativeSurfaces", "Inputs that were deleted")
+            obj.setEditorMode(deleted.PROPERTY, 2)
         legacy = migrations.legacy_defaults(self.TYPE_ID) if restored else {}
         for ptype, name, group, doc, default in self.PROPERTIES:
             if not hasattr(obj, name):
@@ -211,6 +216,61 @@ class GSFeature:
 
     # -- FreeCAD lifecycle ------------------------------------------------
 
+    #: lists with one value for each pick of an input: {input: (list, …)}
+    ROWS = {}
+    #: lists with numbers of picks of an input, what the first number is,
+    #: and the lists beside them: {input: ((list, first, (list, …)), …)}
+    NUMBERED = {}
+    #: (input, its picks that are being deleted)
+    _leaving = None
+
+    def onBeforeChange(self, obj, prop):
+        leaving = deleted.leaving(obj, prop)
+        if leaving:
+            self._leaving = prop, leaving
+
+    def onChanged(self, obj, prop):
+        if self._leaving and self._leaving[0] == prop:
+            _prop, gone = self._leaving
+            self._leaving = None
+            for row, _name in reversed(gone):
+                self.row_deleted(obj, prop, row)
+            deleted.note(obj, prop, [name for _row, name in gone])
+        elif prop in deleted.noted(obj) and getattr(obj, prop) and not (
+                obj.Document.Transacting or obj.Document.Restoring):
+            deleted.forget(obj, prop)   # something else was picked
+
+    def row_deleted(self, obj, prop, row):
+        """A pick of an input was deleted: the settings of the others stay
+        with them."""
+        deleted.drop_row(obj, self, prop, row)
+
+    def _say_deleted(self, obj):
+        """Inputs that were deleted and are not required."""
+        labels = self._labels()
+        skip = getattr(self, "unused", lambda _obj: ())(obj)
+        for prop, names in deleted.noted(obj).items():
+            if prop in skip or not hasattr(obj, prop):
+                continue
+            label = labels.get(prop, prop).split(":")[0]
+            what = f"{label}: {', '.join(names)} " \
+                f"{'was' if len(names) == 1 else 'were'} deleted"
+            if getattr(obj, prop):
+                self.report(obj, GenSurfError(
+                    "input-deleted", f"{what}; this is made from the others",
+                    [prop], severity=WARNING))
+            else:
+                raise GenSurfError(
+                    "input-deleted", f"{what}. What is shown is the last "
+                    "result. Pick something else, or open the panel and "
+                    "press OK to go on without", [prop])
+
+    def _labels(self):
+        labels = {slot[0]: slot[1].split(" (")[0]
+                  for slot in self.INPUT_SLOTS}
+        labels.update(getattr(self, "LABELS", {}))
+        return labels
+
     def report(self, obj, issue):
         """Record a non-fatal issue (a GenSurfError with severity WARNING
         or INFO) while building; execute() reports it afterwards."""
@@ -276,9 +336,7 @@ class GSFeature:
         missing = [n for n in self.required(obj) if not getattr(obj, n, None)]
         was_empty = obj.Shape.isNull() if getattr(obj, "Shape", None) else True
         if missing:
-            labels = {slot[0]: slot[1].split(" (")[0]
-                      for slot in self.INPUT_SLOTS}
-            labels.update(getattr(self, "LABELS", {}))
+            labels = self._labels()
             names = ", ".join(labels.get(n, n) for n in missing)
             issue = GenSurfError(
                 "input-missing", f"waiting for input(s): {names}" if was_empty
@@ -292,6 +350,7 @@ class GSFeature:
             raise issue     # its input was deleted or taken out
 
         try:
+            self._say_deleted(obj)
             with picks.reading(obj):
                 shape = self.build(obj)
             if shape is not None and not shape.isNull():

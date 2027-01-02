@@ -21,6 +21,7 @@ from .base import GenSurfError, KERNEL_ERRORS
 from .extract import (PROPAGATION, _edges_shared_vertex, _edges_smooth,
                       _propagate)
 from .skin import array
+from .turns import on_edge
 
 SMOOTH_TURN = math.radians(2.0)   # edges that meet like this run on
 
@@ -231,7 +232,7 @@ class Chain:
             low, high = sorted((params[max(i - 1, 0)],
                                 params[min(i + 1, 256)]))
             try:
-                at = edge.Curve.parameter(point)
+                at = on_edge(edge, point)
             except KERNEL_ERRORS:   # nothing of it is square to the point
                 at = low - 1.0
             if not low <= at <= high:

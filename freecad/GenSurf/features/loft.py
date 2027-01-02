@@ -66,6 +66,15 @@ class Loft(GSFeature):
     ENUMS = {
         "Matching": loft_sections.MATCHING,
     }
+    ROWS = {"Sections": ("SectionContinuities", "SectionDirections"),
+            "Rails": ("RailContinuities",),
+            "SectionSupports": ("SectionSupportRows",),
+            "RailSupports": ("RailSupportRows",),
+            "SeamPoints": ("SeamPointRows",)}
+    NUMBERED = {"Sections": (
+                    ("SectionSupportRows", 0, ("SectionSupports",)),
+                    ("SeamPointRows", 0, ("SeamPoints",))),
+                "Rails": (("RailSupportRows", 0, ("RailSupports",)),)}
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Sections", "Loft",
          "Ordered section curves", None),

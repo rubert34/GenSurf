@@ -21,6 +21,7 @@ from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
 from .picks import shape_of, whole_of
 from .registry import register
 from .sewing import border
+from .turns import on_edge
 
 _PROP = ("Connected", "Whole boundary", "Tangent", "None")
 _TOL = 1e-7
@@ -231,7 +232,7 @@ class BoundaryCurves(GSFeature):
                     on_e = pairs[0][0]
                     # arc-length station, not straight-line chord
                     try:
-                        t = e.Curve.parameter(on_e)
+                        t = on_edge(e, on_e)
                         arc = abs(e.Curve.length(e.FirstParameter, t))
                     except KERNEL_ERRORS:
                         arc = (on_e - e.valueAt(e.FirstParameter)).Length

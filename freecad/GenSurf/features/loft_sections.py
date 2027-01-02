@@ -42,9 +42,11 @@ the curve parameter.
 import math
 
 import FreeCAD as App
+import numpy as np
 import Part
 
 from .base import GenSurfError, WARNING
+from .turns import at_length, on_stretch
 
 _TOL = 1e-7          # coincident points and lengths
 _ALIGN_SAMPLES = 48  # points compared per section when aligning
@@ -156,8 +158,13 @@ class Section:
                 return k, self.pieces[k][2]
         if frac >= 1.0:
             return len(self.pieces) - 1, self.pieces[-1][2]
-        k, u = self._locate(frac)
-        _curve, a, b = self.pieces[k]
+        target = min(max(target, 0.0), self.length)
+        for k, length in enumerate(self.lengths):
+            if target <= length or k == len(self.pieces) - 1:
+                break
+            target -= length
+        c, a, b = self.pieces[k]
+        u = at_length(c, a, math.copysign(min(target, length), b - a))
         return k, min(max(u, min(a, b)), max(a, b))
 
     def point_at(self, frac):
@@ -233,8 +240,7 @@ class Section:
             edge = Part.Edge(c, lo, hi)
             dist, pairs, _info = edge.distToShape(Part.Vertex(point))
             near = pairs[0][0]
-            u = c.parameter(near)
-            u = min(max(u, lo), hi)
+            u = on_stretch(c, near, lo, hi)
             along = c.length(min(a, u), max(a, u))
             if best is None or dist < best[0] - _TOL:
                 best = (dist, (acc + along) / self.length)
@@ -344,6 +350,54 @@ def _concat(parts):
 # -- alignment ---------------------------------------------------------
 
 
+class _Around:
+    """The points of a section by their share of its length, from a table:
+    aligning a smooth closed section asks for thousands of them, and the
+    kernel measures the curve again for each."""
+
+    _CELLS = 256
+
+    def __init__(self, sec):
+        nodes, shares = np.polynomial.legendre.leggauss(6)
+        places, ways, steps = [], [], [0.0]
+        for c, a, b in sec.pieces:
+            low, high = min(a, b), max(a, b)
+            marks = [low, *(k for k in getattr(c, "getKnots", list)()
+                            if low + 1e-9 < k < high - 1e-9), high]
+            each = max(4, math.ceil(self._CELLS / (len(marks) - 1)))
+            ats = np.concatenate([np.linspace(u, v, each, endpoint=False)
+                                  for u, v in zip(marks, marks[1:])]
+                                 + [[high]])
+            sign = 1.0
+            if b < a:
+                ats, sign = ats[::-1], -1.0
+            for u, v in zip(ats, ats[1:]):
+                middle, half = (u + v) / 2.0, (v - u) / 2.0
+                steps.append(abs(half) * sum(
+                    w * c.getD1(middle + half * x)[1].Length
+                    for x, w in zip(nodes, shares)))
+            both = [c.getD1(u) for u in ats]
+            skip = bool(places)   # it starts where the one before ends
+            places += [tuple(p) for p, _way in both][skip:]
+            ways += [tuple(way * (sign / max(way.Length, 1e-300)))
+                     for _p, way in both][skip:]
+        self._at = np.cumsum(steps)
+        self._places, self._ways = np.array(places), np.array(ways)
+
+    def __call__(self, shares):
+        at = np.asarray(shares) * self._at[-1]
+        k = np.clip(np.searchsorted(self._at, at, "right") - 1, 0,
+                    len(self._at) - 2)
+        long = (self._at[k + 1] - self._at[k])
+        t = ((at - self._at[k]) / np.maximum(long, 1e-300))[:, None]
+        long = long[:, None]
+        back = 1.0 - t
+        return (self._places[k] * (1.0 + 2.0 * t) * back ** 2
+                + self._places[k + 1] * (3.0 - 2.0 * t) * t ** 2
+                + self._ways[k] * long * t * back ** 2
+                - self._ways[k + 1] * long * back * t ** 2)
+
+
 def _cost(ref_pts, ref_c, cand_pts, cand_c):
     total = 0.0
     for p, q in zip(ref_pts, cand_pts):
@@ -400,12 +454,19 @@ def _align(prev, sec, seam_frac):
         cand = sec.rotated(shift)
         return cand.reversed() if sign < 0 else cand
 
+    around = _Around(sec)
+    steps = sign * np.arange(n) / n
+    wanted = np.array([tuple(p - ref_c + sec_c) for p in ref])
+
+    def off(shift):
+        return float(((around((shift + steps) % 1.0) - wanted) ** 2).sum())
+
     lo, hi = (j - 1) / m, (j + 1) / m
     golden = (math.sqrt(5) - 1) / 2
     for _ in range(30):
         x1 = hi - golden * (hi - lo)
         x2 = lo + golden * (hi - lo)
-        if score(at(x1)) <= score(at(x2)):
+        if off(x1) <= off(x2):
             hi = x2
         else:
             lo = x1
@@ -794,9 +855,8 @@ def sample_matched(matched, i, n):
         elif local >= 1.0:  # the end itself, see Section.locate
             out.append(c.value(b))
         else:
-            sign = 1.0 if b >= a else -1.0
-            u = c.parameterAtDistance(sign * local * sec.lengths[k], a)
-            out.append(c.value(u))
+            out.append(c.value(at_length(c, a, math.copysign(
+                local * sec.lengths[k], b - a))))
     return out
 
 

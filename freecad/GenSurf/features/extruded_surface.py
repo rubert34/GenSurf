@@ -47,6 +47,7 @@ class ExtrudedSurface(GSFeature):
     )
 
     def onChanged(self, obj, prop):
+        super().onChanged(obj, prop)
         if "Restore" in obj.State:
             return  # property loads during restore are not user picks
         # Picking a direction reference implies you want to use it.

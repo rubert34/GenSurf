@@ -123,6 +123,7 @@ class Extract(GSFeature):
         ("Elements", "Faces / edges to extract", ("Face", "Edge"),
          False, True),
     )
+    ROWS = {"Elements": ("Propagations", "Thresholds")}
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Elements", "Extract",
          "Faces or edges to extract, one row each", None),

@@ -23,6 +23,7 @@ from .cutting import Cut, Trace, on_face
 from .extend_curve import extension
 from .extend_reach import Reach
 from .extend_surface import Extension
+from .turns import on_edge
 
 #: closer than this is the same point, in mm
 _NEAR = 1e-4
@@ -220,7 +221,7 @@ class Extender:
                     stops += [p for p, _q in pairs if gap < _NEAR
                               and (p - here).Length > _NEAR]
             if stops:
-                stops = [edge.Curve.parameter(p) for p in stops]
+                stops = [on_edge(edge, p) for p in stops]
                 stop = min(stops) if way > 0 else max(stops)
                 if abs(stop - far) > 1e-9:
                     piece = edge.Curve.toShape(*sorted((start, stop)))

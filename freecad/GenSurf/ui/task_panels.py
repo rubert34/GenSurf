@@ -19,6 +19,7 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui, QtWidgets
 
+from freecad.GenSurf.features import deleted
 from freecad.GenSurf.features.base import GSFeature
 from freecad.GenSurf.features.picks import split_path
 from freecad.GenSurf.features.pieces import pieces
@@ -345,6 +346,7 @@ class Panel:
     def accept(self):
         self._finish_typing()
         self._cleanup()
+        deleted.forget(self.obj)   # OK: go on without what was deleted
         self._recompute()
         self._confirmed()
         self.obj.Document.commitTransaction()
