@@ -54,7 +54,69 @@ def point_inside(face):
     return surface.value(*surface.parameter(best[1]))
 
 
-class Partly:
+class Rejoining:
+    """Faces put together to what shape was: a solid, or a shell."""
+
+    shape, size, room, close = None, 0.0, 0.0, True
+
+    @staticmethod
+    def failed():
+        """What to say if that does not work."""
+        raise NotImplementedError
+
+    def _joined(self, faces):
+        scale = 1.0 / self.size
+        whole = sew([f.scaled(scale) for f in faces], 1e-3)
+        open_before = len(border(self.shape))
+        if self.close and not open_before and border(whole):
+            raise self.failed()
+        whole = whole.scaled(self.size)
+        whole = self._healed(whole)
+        if not whole.isValid() or len(whole.Faces) != len(faces):
+            raise self.failed()
+        if self.shape.Solids:
+            if len(whole.Shells) != len(self.shape.Shells):
+                raise self.failed()
+            solids = solids_of(whole.Shells)
+            whole = solids[0] if len(solids) == 1 else \
+                Part.makeCompound(solids)
+            if not whole.isValid():
+                raise self.failed()
+            return whole
+        return self._facing(whole)
+
+    def _healed(self, whole):
+        """Where an arc leaves a line, they may seem to cross each other."""
+        if whole.isValid():
+            return whole
+        fixed = whole.copy()
+        fixed.fix(1e-6, 1e-6, 1e-3)
+        if fixed.isValid():
+            return fixed
+        for share in _CORNERS:
+            for face in whole.Faces:
+                if not face.isValid():
+                    face.fixTolerance(share * self.size, Part.Vertex)
+            if whole.isValid():
+                break
+        return whole
+
+    def _facing(self, whole):
+        """The same way round as before."""
+        for face in whole.Faces:
+            point = point_inside(face)
+            for old in self.shape.Faces:
+                if gap_to(old, point) > self.room:
+                    continue
+                now = face.normalAt(*face.Surface.parameter(point))
+                before = old.normalAt(*old.Surface.parameter(point))
+                if array(now) @ array(before) < 0:
+                    whole.reverse()
+                return whole
+        return whole
+
+
+class Partly(Rejoining):
     """shape, with the fillet of filleted on some stretches only.
 
     size: about that of the fillet; close: with a face at each step."""
@@ -253,6 +315,8 @@ class Partly:
     def _apart(self, face, others, careful, fuzzy):
         """The pieces of a face, between the cutters, that none of the
         others covers; and the largest tolerance."""
+        if not others:      # all of it is gone
+            return self._cut(face), 0.0
         lines = [e for other in others for e in self._new_edges(other, face)]
         pieces, off = self._divided(face, lines, careful, fuzzy)
         whole = Part.makeCompound(others)
@@ -366,57 +430,5 @@ class Partly:
             "away from corners and from other fillets, or take one that "
             "goes right across the fillet", ("Limits", "ShortAtStart",
                                              "ShortAtEnd"))
-
-    def _joined(self, faces):
-        scale = 1.0 / self.size
-        whole = sew([f.scaled(scale) for f in faces], 1e-3)
-        open_before = len(border(self.shape))
-        if self.close and not open_before and border(whole):
-            raise self.failed()
-        whole = whole.scaled(self.size)
-        whole = self._healed(whole)
-        if not whole.isValid() or len(whole.Faces) != len(faces):
-            raise self.failed()
-        if self.shape.Solids:
-            if len(whole.Shells) != len(self.shape.Shells):
-                raise self.failed()
-            solids = solids_of(whole.Shells)
-            whole = solids[0] if len(solids) == 1 else \
-                Part.makeCompound(solids)
-            if not whole.isValid():
-                raise self.failed()
-            return whole
-        return self._facing(whole)
-
-    def _healed(self, whole):
-        """Where an arc leaves a line, they may seem to cross each other."""
-        if whole.isValid():
-            return whole
-        fixed = whole.copy()
-        fixed.fix(1e-6, 1e-6, 1e-3)
-        if fixed.isValid():
-            return fixed
-        for share in _CORNERS:
-            for face in whole.Faces:
-                if not face.isValid():
-                    face.fixTolerance(share * self.size, Part.Vertex)
-            if whole.isValid():
-                break
-        return whole
-
-    def _facing(self, whole):
-        """The same way round as before."""
-        for face in whole.Faces:
-            point = point_inside(face)
-            for old in self.shape.Faces:
-                if gap_to(old, point) > self.room:
-                    continue
-                now = face.normalAt(*face.Surface.parameter(point))
-                before = old.normalAt(*old.Surface.parameter(point))
-                if array(now) @ array(before) < 0:
-                    whole.reverse()
-                return whole
-        return whole
-
 
 # -- the options ------------------------------------------------------------

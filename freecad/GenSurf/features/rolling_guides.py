@@ -14,9 +14,9 @@ import FreeCAD as App
 import Part
 
 from . import smooth_spline
-from .base import GenSurfError
+from .base import GenSurfError, curve_wires, resolve_linksub
 from .loft_sections import Section
-from .rolling import (Ball, MOST, OVER, Rolling, TURN, Touch, Track,
+from .rolling import (Ball, MOST, Rolling, TURN, Touch, Track,
                       _settled, unit)
 from .rolling_section import middle_of
 from .rolling_strip import Path
@@ -88,6 +88,15 @@ def _smoothed(pieces, closed):
             curve.interpolate(places)
         out.append((curve, curve.FirstParameter, curve.LastParameter))
     return out
+
+
+def one_wire(link, name):
+    wires = curve_wires(resolve_linksub(link))
+    if len(wires) != 1:
+        raise GenSurfError("curve-pieces", "this has to be one curve, or "
+                           f"several joined ones, not {len(wires)} apart",
+                           (name,))
+    return wires[0]
 
 
 class Guide:
@@ -277,10 +286,13 @@ class Guided(Track):
                 edge = self._edge(ball, new, before)
                 if edge is not None:
                     new, _way = edge
-                    on, step = list(before), 0.3 * step
+                    on = self.carried_on(new) if rolling.past \
+                        else list(before)
+                    step = 0.3 * step
             if not any(on[:2]):
-                over += abs(new.share - ball.share)
-                if over > OVER * new.radius:
+                if not rolling.past or not any(before[:2]):
+                    over += abs(new.share - ball.share)
+                if over > rolling.over * new.radius:
                     self.why[end] = "border"
                     out.append(new)
                     break
@@ -321,8 +333,9 @@ class Guided(Track):
                 high, found = middle, there
             if abs(high - low) < 1e-10 * self.guide.length:
                 break
-        if found is None or any(was and not still for was, still in zip(
-                before, self.carried_on(found))):
+        if found is None or not self.rolling.past and any(
+                was and not still for was, still in zip(
+                    before, self.carried_on(found))):
             return None
         return found, None
 

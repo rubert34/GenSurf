@@ -62,6 +62,11 @@ class Symmetry(Moved):
     def _together(self, obj, shapes, moved):
         if obj.Result != JOINED:
             return super()._together(obj, shapes, moved)
+        # A shape and its image name their edges and faces alike. In one
+        # compound each gets names of its own; otherwise FreeCAD draws new
+        # ones at random each time, and what was picked is lost.
+        both = Part.makeCompound(shapes + moved).SubShapes
+        shapes, moved = both[:len(shapes)], both[len(shapes):]
         halves = Part.makeCompound(shapes), Part.makeCompound(moved)
         self._check(obj, halves)
         gap = halves[0].distToShape(halves[1])[0]

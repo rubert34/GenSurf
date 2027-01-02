@@ -140,6 +140,8 @@ class Shots:
         for name in ("AlignStart1", "AlignEnd1", "AlignStart2", "AlignEnd2"):
             setattr(self.doc.getObject("Blend"), name, True)
         for obj in self.doc.Objects:
+            if hasattr(obj, "GenSurfAlgo"):     # as if made today
+                obj.GenSurfAlgo = obj.Proxy.ALGO_VERSION
             obj.touch()
         self.doc.recompute()
         self.panel = None

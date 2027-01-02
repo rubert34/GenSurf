@@ -21,14 +21,13 @@ types, properties and enumeration values), then adds any property the
 saved object lacks.
 """
 
-import re
-
 import FreeCAD as App
 import Part
 
 from freecad.GenSurf import migrations
 from . import deleted, picks
 from .picks import PLACES, PLACES_PROPERTY
+from .steady_names import steady
 
 ALGO_PROPERTY = "GenSurfAlgo"
 
@@ -394,8 +393,7 @@ class GSFeature:
                                    f"{obj.Name}: invalid shape produced")
                 self._issues.append(err)
                 raise err
-        _without_chance_names(shape)
-        obj.Shape = shape
+        obj.Shape = steady(shape, obj.Shape)
         # First successful build: make sure the result is actually shown,
         # even if the object was toggled invisible while it had no shape.
         if was_empty and App.GuiUp and obj.ViewObject:
@@ -410,20 +408,6 @@ class GSFeature:
 
 
 # -- helpers shared by features ------------------------------------------
-
-#: how FreeCAD tells two parts of a shape apart that have the same name
-_BY_CHANCE = re.compile(r";D[0-9a-f]+(;|$)")
-
-
-def _without_chance_names(shape):
-    """FreeCAD names the edges and faces of a shape, and what was picked is
-    found again by its name. Where faces were sewn, the names are those of
-    before, and the double ones have a random number in them, a new one each
-    time: what was picked would be lost at every change. Without names it is
-    found by its place in the list."""
-    if shape.ElementMapSize and any(
-            _BY_CHANCE.search(str(name)) for name in shape.ElementMap):
-        shape.ElementMap = {}
 
 
 def plane_from_link(link):
@@ -667,8 +651,9 @@ def make_feature(doc, proxy_cls, name, into_active=True):
     obj = doc.addObject("Part::FeaturePython", name)
     proxy_cls(obj)
     if App.GuiUp:
-        from freecad.GenSurf.ui.view_provider import provider_of
+        from freecad.GenSurf.ui.view_provider import draw_finely, provider_of
         provider_of(obj)(obj.ViewObject)
+        draw_finely(obj.ViewObject)
     if into_active:
         insert_into_active_set(obj)
     return obj

@@ -78,7 +78,7 @@ def _whole(faces):
     return sewn
 
 
-def _united(faces, width):
+def united(faces, width):
     """The faces with borders up to width apart counted as the same, or
     None where a face does not stay in one piece."""
     try:
@@ -147,7 +147,7 @@ def sew(faces, tolerance=USUAL):
     if len(at) < 2:
         return sewn
     for width in (min(1.5 * gap + CLOSE, tolerance), tolerance):
-        parts = _united([faces[i] for i in at], width)
+        parts = united([faces[i] for i in at], width)
         if parts is None:
             continue
         joined = list(faces)
