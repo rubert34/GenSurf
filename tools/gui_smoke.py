@@ -1091,8 +1091,8 @@ def rolled_fillet():
 
 
 def untouched_edge():
-    """Edge Fillet: what it would run over is named; a click on that edge,
-    and it ends there."""
+    """Edge Fillet: a click picks an untouched edge; once the fillet is wide
+    enough, it ends there."""
     from freecad.GenSurf.features import make_edge_fillet
     from freecad.GenSurf.ui.view_provider import open_feature_dialog
     doc = App.newDocument("SmokeUntouched")
@@ -1107,18 +1107,20 @@ def untouched_edge():
                     abs(v.Y - y) + abs(v.Z - 10) < 1e-6 for v in e.Vertexes))
         fillet = make_edge_fillet(doc)
         fillet.Edges = [(step, [name(0)])]
-        fillet.Radius = 5
+        fillet.Radius = 2
         doc.recompute()
         open_feature_dialog(fillet)
         panel = _active_panel()
-        if fillet.isValid() or "untouched edge" not in panel.notes.text():
-            raise RuntimeError(f"too wide: {panel.notes.text()!r}")
         panel._arm("Untouched")
         Gui.Selection.addSelection(doc.Name, step.Name, name(3))
         _pump()
-        if not fillet.isValid() or "Ends on one untouched edge" not in \
-                panel.notes.text():
+        if "does not get as far" not in panel.notes.text():
             raise RuntimeError(f"untouched: {panel.notes.text()!r}")
+        fillet.Radius = 5
+        doc.recompute()
+        if not fillet.isValid() or \
+                "Ends on one untouched edge" not in fillet.Proxy.finding:
+            raise RuntimeError(f"wider: {fillet.Proxy.finding!r}")
         panel.accept()
         return fillet.Proxy.finding.replace("\n", " ")
     finally:
