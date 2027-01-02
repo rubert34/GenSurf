@@ -1090,6 +1090,41 @@ def rolled_fillet():
     return "three supports, a contact line, a spine"
 
 
+def untouched_edge():
+    """Edge Fillet: what it would run over is named; a click on that edge,
+    and it ends there."""
+    from freecad.GenSurf.features import make_edge_fillet
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
+    doc = App.newDocument("SmokeUntouched")
+    try:
+        step = doc.addObject("Part::Feature", "Step")
+        step.Shape = Part.makeBox(40, 20, 10).fuse(Part.makeBox(
+            40, 17, 10, App.Vector(0, 3, 10))).removeSplitter()
+
+        def name(y):
+            return next(f"Edge{i + 1}" for i, e in enumerate(
+                step.Shape.Edges) if e.BoundBox.YLength < 1e-6 and all(
+                    abs(v.Y - y) + abs(v.Z - 10) < 1e-6 for v in e.Vertexes))
+        fillet = make_edge_fillet(doc)
+        fillet.Edges = [(step, [name(0)])]
+        fillet.Radius = 5
+        doc.recompute()
+        open_feature_dialog(fillet)
+        panel = _active_panel()
+        if fillet.isValid() or "untouched edge" not in panel.notes.text():
+            raise RuntimeError(f"too wide: {panel.notes.text()!r}")
+        panel._arm("Untouched")
+        Gui.Selection.addSelection(doc.Name, step.Name, name(3))
+        _pump()
+        if not fillet.isValid() or "Ends on one untouched edge" not in \
+                panel.notes.text():
+            raise RuntimeError(f"untouched: {panel.notes.text()!r}")
+        panel.accept()
+        return fillet.Proxy.finding.replace("\n", " ")
+    finally:
+        App.closeDocument(doc.Name)
+
+
 def changing_sweep():
     """Sweep Ruled: a length that changes shows its end and its places in
     between, with marks; a click on the rail or on the sweep adds a place;
@@ -2007,6 +2042,7 @@ def run():
         check("fill panel", fill_panel)
         check("smooth fillet", smooth_fillet)
         check("rolled fillet", rolled_fillet)
+        check("untouched edge", untouched_edge)
         check("changing fillet", changing_fillet)
         check("changing sweep", changing_sweep)
         check("new sketch", new_sketch)

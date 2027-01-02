@@ -11,13 +11,13 @@ kernel has no answer to.
 
 import numpy as np
 
-from .base import (GenSurfError, WARNING, curve_wires, resolve_linksub)
+from .base import GenSurfError, WARNING
 from .fillet_options import (CHANGING, CONIC, RADIUS, RADIUS_OF, SECTION,
                              SECTIONS, STRAIGHT, TANGENT, WIDTH, _mm, _range)
 from .fillet_radii import Course
 from .rolling import Rolling, Wall
 from .rolling_faces import ENDS, RolledFillet, SMOOTH, Strand
-from .rolling_guides import Run, held_tracks, tracks
+from .rolling_guides import Run, held_tracks, one_wire, tracks
 from .rolling_section import Arc, Conic, Eased
 
 TWO, THREE = TOUCHING = ("Two supports", "Three supports")
@@ -75,15 +75,6 @@ def unused(obj):
     return out
 
 
-def _wire(link, name):
-    wires = curve_wires(resolve_linksub(link))
-    if len(wires) != 1:
-        raise GenSurfError("curve-pieces", "this has to be one curve, or "
-                           f"several joined ones, not {len(wires)} apart",
-                           (name,))
-    return wires[0]
-
-
 class Rolled:
     """One recompute of a Surface Fillet with the rolling ball."""
 
@@ -99,7 +90,7 @@ class Rolled:
             self.section = Conic(obj.ConicParameter)
         else:
             self.section = Arc()
-        self.spine = _wire(obj.Spine, "Spine") if obj.Spine else None
+        self.spine = one_wire(obj.Spine, "Spine") if obj.Spine else None
         # the fillet lies on the side of a support where the other one stays
         self.sides = tuple(-1 if flip else 1 for flip in (
             obj.ReverseSide2, obj.ReverseSide1))
@@ -121,7 +112,7 @@ class Rolled:
         if self.three:
             return [self._one_of_three()]
         if obj.Size == LINE:
-            found = held_tracks(self.walls, _wire(
+            found = held_tracks(self.walls, one_wire(
                 obj.ContactLine, "ContactLine"), self.spine)
             return [Run(track) for track in self._on_my_side(found, None)]
         stops = self.feature.stops(obj)
