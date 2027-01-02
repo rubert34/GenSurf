@@ -272,6 +272,9 @@ def test_curves_that_only_run_one_way(doc):
     lines = [line((0, y, 0), (60, y, 0)) for y in (0, 20, 40)]
     key, text = error(network(doc, lines, good=False))
     assert key == "network-one-way" and "Loft" in text
+    lines.append(line((20, 0, 0), (20, 40, 0)))
+    key, text = error(network(doc, lines, good=False))
+    assert key == "network-one-way" and "only one curve runs across" in text
 
 
 def test_a_corner_in_a_curve_is_refused(doc):

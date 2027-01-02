@@ -289,10 +289,14 @@ class Grid:
                       if self.strands[i].section is not None]
             for k, i in enumerate(members):
                 self.strands[i].name = f"{kind} {k + 1}"
-            if len(members) < 2 or not curves:
+            if not curves:
                 _fail("network-one-way", "these curves only run one way; a "
                       "network needs at least two curves each way that "
                       "cross each other. Loft joins curves that do not")
+            if len(members) < 2:
+                _fail("network-one-way", "only one curve runs "
+                      f"{kind.lower()}, {self.strands[members[0]].label}; a "
+                      "network needs at least two each way")
         self._closed(families)
         self._complete(*families)
         self._order(families)
