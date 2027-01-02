@@ -221,6 +221,11 @@ _FEATURES = (
      QT_TRANSLATE_NOOP("GenSurf_Circle",
                        "Circle or arc: around a center or an axis, through "
                        "points, touching one, two or three curves")),
+    ("GenSurf_Polyline", "GenSurf::Polyline",
+     QT_TRANSLATE_NOOP("GenSurf_Polyline", "Polyline GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Polyline",
+                       "Straight lines from point to point, with a radius at "
+                       "the corners if wanted")),
     ("GenSurf_Spline", "GenSurf::Spline",
      QT_TRANSLATE_NOOP("GenSurf_Spline", "Spline"),
      QT_TRANSLATE_NOOP("GenSurf_Spline",
@@ -230,11 +235,16 @@ _FEATURES = (
      QT_TRANSLATE_NOOP("GenSurf_Helix", "Helix GS"),
      QT_TRANSLATE_NOOP("GenSurf_Helix",
                        "Helix around an axis from a starting point")),
+    ("GenSurf_Spiral", "GenSurf::Spiral",
+     QT_TRANSLATE_NOOP("GenSurf_Spiral", "Spiral GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Spiral",
+                       "Flat curve that winds around a point while its radius "
+                       "grows or shrinks")),
     ("GenSurf_Spine", "GenSurf::SpineCurve",
      QT_TRANSLATE_NOOP("GenSurf_Spine", "Spine"),
      QT_TRANSLATE_NOOP("GenSurf_Spine",
-                       "Curve crossing ordered section planes at right "
-                       "angles")),
+                       "Curve midway between two rails, or crossing ordered "
+                       "section planes at right angles")),
     ("GenSurf_CurveFillet", "GenSurf::CurveFillet",
      QT_TRANSLATE_NOOP("GenSurf_CurveFillet", "Curve Fillet"),
      QT_TRANSLATE_NOOP("GenSurf_CurveFillet",
@@ -279,6 +289,11 @@ _FEATURES = (
      QT_TRANSLATE_NOOP("GenSurf_Projection", "Projection"),
      QT_TRANSLATE_NOOP("GenSurf_Projection",
                        "Project a curve onto a support surface")),
+    ("GenSurf_TwoViewCurve", "GenSurf::TwoViewCurve",
+     QT_TRANSLATE_NOOP("GenSurf_TwoViewCurve", "Two-View Curve"),
+     QT_TRANSLATE_NOOP("GenSurf_TwoViewCurve",
+                       "Curve in space from its two views: it looks like one "
+                       "curve from one side, and like another from another")),
     # -- surfaces
     ("GenSurf_Extrude", "GenSurf::ExtrudedSurface",
      QT_TRANSLATE_NOOP("GenSurf_Extrude", "Extrude GS"),
@@ -472,9 +487,10 @@ _GROUPS = {
     "GenSurf_Group_CurveShapes": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_CurveShapes", "Curve shapes"),
         QT_TRANSLATE_NOOP("GenSurf_Group_CurveShapes",
-                          "Circle GS, Spline, Helix GS and Spine"),
-        ["GenSurf_Circle", "GenSurf_Spline", "GenSurf_Helix",
-         "GenSurf_Spine"]),
+                          "Circle GS, Polyline GS, Spline, Helix GS, Spiral "
+                          "GS and Spine"),
+        ["GenSurf_Circle", "GenSurf_Polyline", "GenSurf_Spline",
+         "GenSurf_Helix", "GenSurf_Spiral", "GenSurf_Spine"]),
     "GenSurf_Group_CurveFilletBridge": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_CurveFilletBridge",
                           "Curve fillet, bridge & smooth"),
@@ -491,11 +507,12 @@ _GROUPS = {
         QT_TRANSLATE_NOOP("GenSurf_Group_DeriveCurves", "Derive curves"),
         QT_TRANSLATE_NOOP("GenSurf_Group_DeriveCurves",
                           "Extract, Boundary Curves, Isoparametric Curve, "
-                          "Intersection GS, Projection, Extremum and "
-                          "Nearest Piece"),
+                          "Intersection GS, Projection, Two-View Curve, "
+                          "Extremum and Nearest Piece"),
         ["GenSurf_Extract", "GenSurf_BoundaryCurves",
          "GenSurf_IsoparametricCurve", "GenSurf_Intersection",
-         "GenSurf_Projection", "GenSurf_Extremum", "GenSurf_NearestPiece"]),
+         "GenSurf_Projection", "GenSurf_TwoViewCurve", "GenSurf_Extremum",
+         "GenSurf_NearestPiece"]),
     "GenSurf_Group_BasicSurfaces": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_BasicSurfaces", "Basic surfaces"),
         QT_TRANSLATE_NOOP("GenSurf_Group_BasicSurfaces",

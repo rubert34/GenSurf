@@ -65,7 +65,9 @@ so.
 | Term | Meaning |
 |---|---|
 | **Point, Line, Plane, Circle, Spline, Helix** | The classic construction elements, each with several ways to define it. |
+| **Polyline** | Straight lines through points in order, open or closed. One **radius** rounds all corners; a corner can have its own instead (0 keeps it sharp). |
 | **Ratio, Length, Straight, Direction** | In Point, how a place on a curve is measured: by a share of its length, by a length along it, by the straight distance, or by the distance in a direction. |
+| **Spiral** | A flat curve that winds around a center. *Pitch* is the distance from one turn to the next. *Growth* says how the radius grows: *Even* (the same amount each turn), *Smooth* (gently at both ends, so that it continues a circle without a jump in curvature) or *Proportional* (by the same factor each turn). |
 | **Curve Fillet** | An arc of given radius tangent to two curves, optionally trimming them. |
 | **Bridge Curve** | A curve joining the ends of two curves with chosen continuity (G0 / G1 / G2) and tension at each end. |
 | **Smooth Curve** | Takes breaks out of a curve without going further from it than a largest deviation. *Around breaks* replaces a short stretch on both sides of each break and leaves everything else exactly as it was; *Whole curve* puts one smooth curve from corner to corner. |
@@ -77,6 +79,7 @@ so.
 | **Extract** | Faces or edges pulled out of a shape as their own feature, with propagation. |
 | **Boundary Curves** | The free boundary of a surface as a curve. |
 | **Intersection, Projection** | The common geometry of two elements; a curve projected onto a surface. |
+| **Two-View Curve** | The curve in space that looks like one given curve from one side, and like another from another side. It is exact where it can be: with a straight view, and where two circles or splines match. The two directions are square to the curves' planes, unless others are picked. |
 | **Isoparametric curve** | One of a surface's own lines, where one of its two parameters, U or V, stays the same. |
 | **Extremum** | Where something is largest or smallest: height along a direction, distance, or angle around an axis. *Level*: all at the same height, like the top line of a lying tube. |
 | **Piece** | A part of a result that does not hang together with the rest. **Nearest Piece** keeps one. |

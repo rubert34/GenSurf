@@ -141,6 +141,14 @@ ICONS["Circle"] = (
     dot(32, 34, 4.5)
 )
 
+ICONS["Polyline"] = (
+    bcurve("M6 56 L 16 10 L 46 46 L 60 8", w=2.4, dash="5 4", color=CON) +
+    rcurve("M6 56 L 12.5 26 Q 16 10 26 22 L 38 36.4 Q 46 46 50 35 L 60 8",
+           w=4.6) +
+    dot(6, 56, 5) + dot(60, 8, 5) + dot(16, 10, 4, "#fff", "#3465a4") +
+    dot(46, 46, 4, "#fff", "#3465a4")
+)
+
 ICONS["Spline"] = (
     bcurve("M4 56 L 18 14 L 44 52 L 60 8", w=2.4, dash="5 4", color=CON) +
     rcurve("M4 56 C 14 22 32 62 60 8", w=4.6) +
@@ -156,6 +164,23 @@ ICONS["Helix"] = (
     rcurve("M9 56 Q 32 46 55 47", w=4.4) +
     rcurve("M9 38 Q 32 28 55 29", w=4.4) +
     rcurve("M9 20 Q 32 10 55 11", w=4.4)
+)
+
+def _spiral(turns=2.7, start=3.0, end=28.0, steps=27):
+    """Rounded through the corners of a polygon that winds outwards."""
+    pts = []
+    for k in range(steps + 1):
+        a, r = 2 * math.pi * turns * k / steps, start + (end - start) * k / steps
+        pts.append((31 + r * math.cos(a), 33 - r * math.sin(a)))
+    d = f"M{_pt(pts[0])}"
+    for p, q in zip(pts[1:], pts[2:]):
+        d += f" Q {_pt(p)} {_pt(((p[0] + q[0]) / 2, (p[1] + q[1]) / 2))}"
+    return d
+
+ICONS["Spiral"] = (
+    bcurve("M31 33 L 62 33", w=2.6, dash="6 4") +
+    rcurve(_spiral(), w=4.2) +
+    dot(31, 33, 4.5)
 )
 
 ICONS["CurveFillet"] = (
@@ -204,6 +229,14 @@ ICONS["Projection"] = (
     arrow(46, 16, 46, 32, w=4, hw=10, hl=8) +
     surf("M2 54 L 20 38 L 62 38 L 44 54 Z") +
     bcurve("M12 50 Q 32 42 52 46", w=3.8, color="#a40000")
+)
+
+ICONS["TwoViewCurve"] = (
+    surf("M4 40 L 22 30 L 62 46 L 40 61 Z", "bV2", sw=2.2) +
+    surf("M4 40 L 4 6 L 22 2 L 22 30 Z", "gV", sw=2.2) +
+    bcurve("M16 40 Q 34 40 46 50", w=3.6, color="#16437e") +
+    bcurve("M9 32 Q 8 16 18 10", w=3.6, color="#8f5902") +
+    rcurve("M24 34 C 34 34 44 26 56 10", w=4.6)
 )
 
 ICONS["BoundaryCurves"] = (

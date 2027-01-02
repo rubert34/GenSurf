@@ -1606,6 +1606,132 @@ def spline_points_and_tangents():
             "direction, along a face, cancel")
 
 
+def polyline_corners():
+    """Points go in after the chosen row, a radius typed in the list holds
+    for one corner, and it can be given back."""
+    from freecad.GenSurf.features import make_polyline
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
+    doc = App.ActiveDocument
+    made = [doc.addObject("Part::Feature", f"SmokeCorner{k}")
+            for k in range(4)]
+    for obj, place in zip(made, ((0, 0, 0), (20, 0, 0), (20, 20, 0),
+                                 (0, 20, 0))):
+        obj.Shape = Part.Vertex(App.Vector(*place))
+    line = make_polyline(doc)
+    line.Radius = 2
+    doc.recompute()
+    open_feature_dialog(line, created=False)
+    QtWidgets.QApplication.processEvents()
+    panel, table = _active_panel(), _active_panel().table
+
+    def pick(obj):
+        Gui.Selection.addSelection(obj, "Vertex1")
+        QtWidgets.QApplication.processEvents()
+    for k in (0, 1, 3):
+        pick(made[k])
+    table.selectRow(1)
+    pick(made[2])
+    names = [table.item(r, 0).text().split(".")[0]
+             for r in range(table.rowCount())]
+    if names != [obj.Label for obj in made]:
+        raise RuntimeError(f"order: {names}")
+    table.cellWidget(1, 1).setProperty("rawValue", 5.0)
+    QtWidgets.QApplication.processEvents()
+
+    def radii():
+        return [round(e.Curve.Radius, 6) for e in line.Shape.Edges
+                if isinstance(e.Curve, Part.Circle)]
+    own = radii()
+    table.selectRow(1)
+    panel._as_all()
+    QtWidgets.QApplication.processEvents()
+    same = radii()
+    line.Closed = True
+    panel._changed("Closed")
+    panel._recompute()
+    closed = radii()
+    table.selectRow(0)
+    panel._remove()
+    QtWidgets.QApplication.processEvents()
+    left = table.rowCount()
+    width = panel.form.minimumSizeHint().width()
+    panel.reject()
+    if line.Points:
+        raise RuntimeError("Cancel did not restore the Polyline")
+    for obj in [line, *made]:
+        doc.removeObject(obj.Name)
+    if own != [5, 2] or same != [2, 2] or closed != [2] * 4 or left != 3 \
+            or width > 440:
+        raise RuntimeError(f"{own}, {same}, {closed}, {left}, {width}")
+
+
+def spiral_modes():
+    """Another mode shows its own options and keeps the spiral."""
+    from freecad.GenSurf.features import make_spiral
+    from freecad.GenSurf.ui import task_panels
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
+    doc = App.ActiveDocument
+    center = doc.addObject("Part::Feature", "SmokeCenter")
+    center.Shape = Part.Vertex(App.Vector(1, 2, 3))
+    spiral = make_spiral(doc)
+    doc.recompute()
+    open_feature_dialog(spiral, created=False)
+    QtWidgets.QApplication.processEvents()
+    panel = _active_panel()
+    Gui.Selection.addSelection(center, "Vertex1")
+    QtWidgets.QApplication.processEvents()
+    before, told = spiral.Shape.Length, panel.notes.text()
+    lengths = []
+    for mode in ("Pitch and length", "End radius and length",
+                 "Pitch and turns", "End radius and turns"):
+        task_panels.choose(spiral, "Mode", mode)
+        panel._recompute()
+        panel._changed("Mode")
+        lengths.append(spiral.Shape.Length)
+    panel.reject()
+    for obj in (spiral, center):
+        doc.removeObject(obj.Name)
+    if "turn to turn" not in told or any(
+            abs(length - before) > 1e-3 for length in lengths):
+        raise RuntimeError(f"{told!r}, {before}, {lengths}")
+    return told
+
+
+def two_view_curve():
+    """Two circles picked first: the panel opens with them, tells of both
+    solutions, and shows the options for them only then."""
+    from freecad.GenSurf.ui import commands
+    doc = App.ActiveDocument
+    made = [doc.addObject("Part::Feature", f"SmokeView{k}") for k in (1, 2)]
+    for obj, radius, way in zip(made, (10, 6), ((0, 0, 1), (0, 1, 0))):
+        obj.Shape = Part.makeCircle(radius, App.Vector(), App.Vector(*way))
+    doc.recompute()
+    Gui.Selection.clearSelection()
+    for obj in made:
+        Gui.Selection.addSelection(obj, "Edge1")
+    commands._COMMANDS["GenSurf_TwoViewCurve"].Activated()
+    QtWidgets.QApplication.processEvents()
+    panel = _active_panel()
+    curve = panel.obj
+    panel._recompute()
+    panel._tell()
+    panel._hide_unused()
+    told, filled = panel.notes.text(), curve.Curve1 and curve.Curve2
+    offered = "Solution" not in curve.Proxy.unused(curve)
+    curve.AllSolutions = True
+    panel._recompute()
+    panel._changed("AllSolutions")
+    both, one_piece = len(curve.Shape.Wires), not panel.one_piece.isHidden()
+    panel.reject()
+    for obj in made:
+        doc.removeObject(obj.Name)
+    if not filled or "2 solutions" not in told or not offered or \
+            both != 2 or not one_piece:
+        raise RuntimeError(f"{filled}, {told!r}, {offered}, {both}, "
+                           f"{one_piece}")
+    return told.replace("\n", ", ")
+
+
 def construction_sets():
     from freecad.GenSurf.containers import get_active_set, make_construction_set
     from freecad.GenSurf.ui import commands
@@ -1723,6 +1849,9 @@ def run():
         check("construction sets", construction_sets)
         check("loft seams and directions", loft_seams_and_directions)
         check("spline points and tangents", spline_points_and_tangents)
+        check("polyline corners", polyline_corners)
+        check("spiral sizes", spiral_modes)
+        check("curve from two views", two_view_curve)
         check("sweep ruled mode and length", sweep_ruled_mode_and_length)
         check("sweep that touches a surface", sweep_that_touches)
         check("line where the surface is clicked", line_where_clicked)
