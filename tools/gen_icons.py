@@ -295,6 +295,16 @@ ICONS["Loft"] = (
     rcurve("M3 11 Q 32 23 61 11", w=4)
 )
 
+ICONS["Network"] = (
+    surf("M4 48 Q 30 60 60 46 L 58 12 Q 34 2 6 14 Z") +
+    rcurve("M4 48 Q 30 60 60 46", w=3.4, cw=5.4) +
+    rcurve("M5 31 Q 32 32 59 29", w=3.4, cw=5.4) +
+    rcurve("M6 14 Q 34 2 58 12", w=3.4, cw=5.4) +
+    rcurve("M5 31 L 6 14 M 4 48 L 5 31", w=3.4, cw=5.4) +
+    rcurve("M32 53 Q 29 30 33 7", w=3.4, cw=5.4) +
+    rcurve("M60 46 L 58 12", w=3.4, cw=5.4)
+)
+
 ICONS["Blend"] = (
     surf("M2 4 L 26 4 L 26 20 L 2 20 Z", "gV") +
     surf("M38 44 L 62 44 L 62 60 L 38 60 Z", "gV") +

@@ -93,6 +93,10 @@ so.
 | **Join with surface** (sweeps) | Cuts the surface off along the line where the sweep touches it, and joins the part that carries on smoothly. |
 | **Conic parameter** | The fullness of a conic section: 0.5 is a parabola, below is an ellipse, above a hyperbola. |
 | **Loft** | A surface through ordered sections, optionally following any number of rails, with optional continuity to supports at the end sections and along the rails at its borders. |
+| **Network** | One surface through a grid of crossing curves, with optional continuity to supports on its borders. The curves of both directions count the same: the surface goes through all of them. |
+| **Along, Across** (Network) | The two directions of a grid of curves. A curve of one crosses every curve of the other, and none of its own. *Along* is the direction of the curve that was picked first. *First along*, *Last across* and so on are the curves on the borders. |
+| **Gap** (Network) | How far two curves that should cross miss each other. Up to the *largest gap* the surface runs half-way between them, or stays on those of one direction. |
+| **Unevenness** (Network) | How differently the curves of one direction are divided by those of the other, in percent of their length. The higher it is, the more the surface between the curves is a guess. |
 | **Fill** | An n-sided patch bounded by a closed loop of curves, with per-edge continuity and optional passing points. |
 | **Blend** | A surface between two curves with chosen continuity to the supports on each side. |
 | **Cut, Trim** | Cut (Split until 0.34) cuts one element by one or more others and keeps the picked part, the rest, or all parts. Trim cuts two or more elements by each other and joins what is kept, so each has to be cut through. The picked part is remembered as its *side* of each cutter, not as a place, so it stays the same part when the model changes. |
