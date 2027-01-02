@@ -11,6 +11,8 @@ import pytest
 
 from conftest import assert_recomputes
 from freecad.GenSurf.features import make_network
+from freecad.GenSurf.features.loft_sections import Section
+from freecad.GenSurf.features.network_curves import Strand, crossings
 
 V = App.Vector
 POSITION, TANGENT, CURVATURE = "G0 Position", "G1 Tangent", "G2 Curvature"
@@ -541,6 +543,20 @@ def test_a_tube(doc, flip):
     across, lengthwise = ("Across", "Along") if flip else ("Along", "Across")
     assert f"First{lengthwise}Support" in hidden
     assert f"First{across}Support" not in hidden
+
+
+def test_a_closed_curve_may_start_right_after_a_crossing():
+    """The search for the crossing must not stop at the start."""
+    curve = Part.BSplineCurve()
+    curve.interpolate(Points=[V(*ring(0, b)) for b in np.linspace(
+        0, 2 * math.pi, 97)[:-1]], PeriodicFlag=True)
+    circle = Strand("", Section.from_wire(Part.Wire(curve.toShape())))
+    for before in np.linspace(0.001, 0.06, 60):
+        arc = Part.Arc(*(V(*ring(a, -before)) for a in (-0.1, 0.3, 0.7)))
+        other = Strand("", Section.from_wire(Part.Wire(arc.toShape())))
+        for pair in ((circle, other), (other, circle)):
+            (met,) = crossings(*pair, 0.02)
+            assert met.gap < 1e-3
 
 
 def test_a_tube_goes_on_from_a_tube(doc):

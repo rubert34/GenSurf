@@ -156,13 +156,13 @@ def crossings(one, two, limit):
             valley &= away <= wide[i:i + n, j:j + m]
     low |= valley & (away <= limit + one.step + two.step)
     found = sorted(zip(away[low], *np.nonzero(low)))[:_TRIES]
-    out = []
-    for _gap, i, j in found:
-        met = _meet(one, two, one.places[i], two.places[j])
-        if not any(np.linalg.norm(met.a - c.a) <= 2 * max(limit, c.gap)
-                   + 1e-6 * (one.step + two.step) for c in out):
-            out.append(met)
-    out.sort(key=lambda c: c.gap)
+    met = sorted((_meet(one, two, one.places[i], two.places[j])
+                  for _gap, i, j in found), key=lambda c: c.gap)
+    out = []    # the nearest first: a search can end at the end of a curve
+    for c in met:
+        if not any(np.linalg.norm(c.a - o.a) <= 2 * max(limit, o.gap)
+                   + 1e-6 * (one.step + two.step) for o in out):
+            out.append(c)
     return [c for c in out if c.gap <= limit] or out[:1]
 
 
