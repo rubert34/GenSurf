@@ -888,9 +888,10 @@ class SmoothFillet(RoundFillet, Outcome):
         are the same one by their distance in millimetres, whatever the
         size of the faces: so they are joined at the size where the ball
         has a radius of 1. Should a patch still be joined to the wrong
-        edge, or a loose one, which shows, another order does it. Where two strips are so
-        flat that this cuts them once more, sewing does it after all, at a
-        size where its own tolerance is as large."""
+        edge, or with a wide tolerance, another order may do it: the closest
+        one counts. Where two strips are so flat that this cuts them once
+        more, sewing does it after all, at a size where its own tolerance
+        is as large."""
         small = [face.scaled(1.0 / self.ball) for face in faces]
         patches = [small[i] for i in self.corners]
         others = [f for i, f in enumerate(small) if i not in self.corners]
