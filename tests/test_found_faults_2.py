@@ -217,3 +217,20 @@ def test_what_is_kept_beside_a_gap(doc, change, gap, keep):
     kept = source.Shape.getElement(keep)
     for point in [kept.Point] if keep[0] == "V" else kept.discretize(20):
         assert out.Shape.distToShape(Part.Vertex(point))[0] < 1e-7
+
+
+def test_the_length_is_not_measured_at_each_place(monkeypatch):
+    """It took nine tenths of the time: a square with Whole curve and all
+    angles smoothed stopped FreeCAD for more than a minute."""
+    from freecad.GenSurf.features.curve_chain import Piece, apart
+    runs = []
+    for bulge in (1.0, 1.01):
+        curve = Part.BSplineCurve()
+        curve.interpolate([V(), V(10, bulge, 0), V(20, -bulge, 0)])
+        runs.append([Piece(curve, 0.0, curve.LastParameter)])
+    measured, before = [], Piece.before
+    monkeypatch.setattr(Piece, "before", lambda self, t: (
+        measured.append(t), before(self, t))[1])
+    off, _where = apart(*runs, 200)
+    assert 0.009 < off < 0.02
+    assert len(measured) < 10
