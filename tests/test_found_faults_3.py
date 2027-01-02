@@ -173,6 +173,26 @@ def test_the_border_goes_on_where_a_gap_was_joined(doc, gap):
     assert out.Length == pytest.approx(20, abs=0.02)
 
 
+def test_the_border_goes_on_over_several_joined_gaps(doc):
+    """The kernel makes a wire of what it can connect, without the rest."""
+    turned = App.Placement(V(7, 3, 2), App.Rotation(V(1, 2, 1), 33))
+    plates, x = [], 0
+    for width, gap in ((60, 0.03), (35, 0.01), (80, 0.04), (50, 0)):
+        plate = Part.makePlane(width, 50, V(x, 0, 0))
+        plate.Placement = turned.multiply(plate.Placement)
+        plates.append((_put(doc, plate), ""))
+        x += width + gap
+    joined = _make(doc, "join", Elements=plates, MergingDistance="0.05 mm")
+    free = [i for i, e in enumerate(joined.Shape.Edges, 1)
+            if len(joined.Shape.ancestorsOfType(e, Part.Face)) == 1]
+    for i in free:
+        out = _make(doc, "boundary_curves", Edge=(joined, [f"Edge{i}"]),
+                    Propagation="Whole boundary").Shape
+        assert out.ShapeType == "Wire" and out.isClosed()
+        assert len(out.Edges) == 10 and out.isValid()
+        assert out.Length == pytest.approx(550, abs=0.2)
+
+
 # -- what the panel is told --------------------------------------------------
 
 def test_join_tells_which_input_it_left_out(doc):
@@ -314,7 +334,8 @@ def _revolved(doc, profile, angle="360 deg"):
 
 @pytest.mark.parametrize("profile", (
     _line((-3, 0, 0), (5, 0, 8)), _line((-3, 0, 0), (5, 0, 0)),
-    _path((-3, 0, 0), (0, 0, 3), (5, 0, 8)), Part.makeCircle(5, V(2, 0, 0), Y)))
+    _path((-3, 0, 0), (0, 0, 3), (5, 0, 8)),
+    Part.makeCircle(5, V(2, 0, 0), Y)))
 def test_a_profile_that_crosses_its_axis_is_told(doc, profile):
     for angle in ("360 deg", "90 deg"):
         out = _revolved(doc, profile, angle)
@@ -326,6 +347,9 @@ def test_a_profile_that_touches_its_axis_is_turned(doc):
     assert not _keys(out) and len(out.Shape.Faces) == 2
     assert out.Shape.Area == pytest.approx(
         5 * math.pi * (math.hypot(5, 3) + math.hypot(5, 5)))
+    # one part of it on the axis, which gives nothing
+    out = _revolved(doc, _path((5, 0, 0), (0, 0, 3), (0, 0, 6), (5, 0, 8)))
+    assert not _keys(out) and len(out.Shape.Faces) == 2
     assert _keys(_revolved(doc, _line((0, 0, 0), (0, 0, 3)))) == [
         "profile-on-axis"]
 
