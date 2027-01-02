@@ -11,6 +11,7 @@ import FreeCADGui as Gui
 import Part
 from PySide import QtCore, QtWidgets
 
+from freecad.GenSurf.ui import look
 from freecad.GenSurf.ui.overlay import BLUE, GREY, Overlay, Recomputed
 from freecad.GenSurf.ui.picking import from_observer, place_of
 from freecad.GenSurf.ui.task_panels import FeatureTaskPanel
@@ -28,16 +29,17 @@ class CutTaskPanel(FeatureTaskPanel):
 
     def _add_rows(self, layout):
         box = QtWidgets.QGroupBox("Part to keep")
-        row = QtWidgets.QHBoxLayout(box)
+        row = look.narrow(QtWidgets.QHBoxLayout(box))
         self.count = QtWidgets.QLabel("")
         row.addWidget(self.count, 1)
         self.steps = []
         for text, step in (("Previous", -1), ("Next", 1)):
-            button = QtWidgets.QPushButton(text)
-            button.setToolTip("You can also click the part in the 3D view")
-            button.clicked.connect(lambda _=False, s=step: self._step(s))
+            button = look.button(
+                text, "You can also click the part in the 3D view",
+                lambda s=step: self._step(s))
             row.addWidget(button)
             self.steps.append(button)
+        look.same_width(self.steps)
         layout.addWidget(box)
 
     def _step(self, step):
@@ -48,14 +50,14 @@ class CutTaskPanel(FeatureTaskPanel):
         super()._arm(prop)
         if self._is_multi(prop) and len(self.obj.Proxy.portions) > 1:
             self.hint.setText("Click the part to keep in the 3D view, or "
-                              "another element to cut with")
+                              "another element to cut with.")
 
     def refresh(self):
         """Say which part is kept, here and in the 3D view."""
         found, now = self.obj.Proxy.choices(self.obj)
         several = len(found) > 1
         self.count.setText(
-            "" if not found else f"{now + 1} / {len(found)}" if now >= 0
+            "" if not found else f"{now + 1} of {len(found)}" if now >= 0
             else f"none of {len(found)}")
         for button in self.steps:
             button.setEnabled(several or (now < 0 and bool(found)))

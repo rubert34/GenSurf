@@ -22,36 +22,20 @@ from PySide import QtGui, QtWidgets
 
 from freecad.GenSurf.features import spline as model
 from freecad.GenSurf.features.picks import shape_of
+from freecad.GenSurf.ui import look
 from freecad.GenSurf.ui.numbers import number_field
 from freecad.GenSurf.ui.picking import from_observer, label_of
 from freecad.GenSurf.ui.task_panels import Panel, error_text, issues_text
 
 AFTER, BEFORE, REPLACE = "after", "before", "replace"
 AXES = (("X", (1, 0, 0)), ("Y", (0, 1, 0)), ("Z", (0, 0, 1)))
-# FreeCAD's themes make every button at least 50 to 90 wide, which makes
-# the panel wider than a narrow task pane: here a button fits its text
-_COMPACT = "QPushButton { min-width: 0px; padding: 3px 8px; }"
-# a chosen option must read at a glance: accent fill
-_CHOICE = ("QPushButton:checked { background: palette(highlight); "
-           "color: palette(highlighted-text); }")
 # "none" in the Tangent column is muted
 _MUTED_ROLE = QtGui.QPalette.ColorRole.PlaceholderText
 
 _PROMPTS = {
-    "point": "Pick points in order: vertices or points.",
+    "point": "Click points in order: corners of a shape, or points.",
     "support": "Pick the surface the spline is to lie on.",
 }
-
-
-def _button(text, tip, clicked, choice=False):
-    """A push button; `choice`: one that stays lit while it is on."""
-    b = QtWidgets.QPushButton(text)
-    b.setToolTip(tip)
-    if choice:
-        b.setCheckable(True)
-    b.setStyleSheet(_COMPACT + (_CHOICE if choice else ""))
-    b.clicked.connect(clicked)
-    return b
 
 
 class SplineTaskPanel(Panel):
@@ -62,28 +46,9 @@ class SplineTaskPanel(Panel):
         self.tangent_row = None  # the row a tangent pick goes to
         self.placement = AFTER
 
-        self.form = QtWidgets.QWidget()
-        self.form.setWindowTitle(obj.Label or obj.Name)
-        layout = QtWidgets.QVBoxLayout(self.form)
-        layout.setContentsMargins(6, 5, 6, 2)
-        layout.setSpacing(6)
-
-        self.table = QtWidgets.QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(["Point", "Tangent", "Tension"])
-        self.table.horizontalHeader().setStyleSheet(
-            "QHeaderView::section { background: palette(button); "
-            "color: palette(button-text); padding: 2px; }")
-        self.table.verticalHeader().setStyleSheet(
-            "QHeaderView::section { background: palette(button); "
-            "color: palette(button-text); }")
-        header = self.table.horizontalHeader()
-        header.setSectionResizeMode(0, QtWidgets.QHeaderView.Stretch)
-        header.setSectionResizeMode(1, QtWidgets.QHeaderView.Stretch)
-        header.setSectionResizeMode(2, QtWidgets.QHeaderView.ResizeToContents)
+        self.form, layout = look.panel_form(obj)
+        self.table = look.table(("Point", "Tangent", "Tension"), (0, 1))
         self.table.verticalHeader().setDefaultSectionSize(24)
-        self.table.setSelectionBehavior(QtWidgets.QTableWidget.SelectRows)
-        self.table.setSelectionMode(QtWidgets.QTableWidget.SingleSelection)
-        self.table.setEditTriggers(QtWidgets.QTableWidget.NoEditTriggers)
         self.table.cellDoubleClicked.connect(self._cell_double_clicked)
         layout.addWidget(self.table)
 
@@ -100,9 +65,8 @@ class SplineTaskPanel(Panel):
         layout.addLayout(grid)
 
         self.closed = QtWidgets.QCheckBox("Closed loop")
-        self.closed.setToolTip(
-            "Join the last point back to the first with a smooth "
-            "(periodic) curve.")
+        self.closed.setToolTip(look.tip(
+            "Go on smoothly from the last point back to the first."))
         self.closed.setChecked(bool(obj.CloseSpline))
         self.closed.toggled.connect(self._set_closed)
         line = QtWidgets.QHBoxLayout()
@@ -110,9 +74,9 @@ class SplineTaskPanel(Panel):
         line.addSpacing(8)
         line.addWidget(QtWidgets.QLabel("Lies on"))
         self.support_label = QtWidgets.QLabel("")
-        self.support_label.setToolTip(
+        self.support_label.setToolTip(look.tip(
             "The spline lies on this surface (optional), and the points "
-            "are moved onto it.")
+            "are moved onto it."))
         self.support_label.setSizePolicy(QtWidgets.QSizePolicy.Ignored,
                                          QtWidgets.QSizePolicy.Preferred)
         self.support_label.setMinimumWidth(34)  # "none"; a name may be cut
@@ -122,7 +86,7 @@ class SplineTaskPanel(Panel):
                  "lie on.", self._arm_support),
                 ("Clear", "Keep the points where they are.",
                  self._clear_support)):
-            line.addWidget(_button(text, tip, cb))
+            line.addWidget(look.button(text, tip, cb))
         layout.addLayout(line)
 
         self.hint = QtWidgets.QLabel("")
@@ -147,14 +111,14 @@ class SplineTaskPanel(Panel):
                  "selected row."),
                 (REPLACE, "Replace", "A picked point takes the place of "
                  "the selected row's point; its tangent stays.")):
-            b = _button(text, tip, lambda _=False, k=key:
+            b = look.button(text, tip, lambda k=key:
                         self._set_placement(k), choice=True)
             b.setChecked(key == self.placement)
             group.addButton(b)
             line.addWidget(b)
             self.placement_buttons[key] = b
         line.addStretch()
-        line.addWidget(_button(
+        line.addWidget(look.button(
             "Remove", "Remove the selected point and its tangent.",
             self._remove_point))
         return line
@@ -164,24 +128,24 @@ class SplineTaskPanel(Panel):
         or three typed numbers."""
         line = QtWidgets.QHBoxLayout()
         line.setSpacing(5)
-        line.addWidget(_button(
+        line.addWidget(look.button(
             "Pick", "Then pick a line, a curve or a face for the selected "
             "point's tangent (or double-click its Tangent cell).",
             self._arm_tangent))
         self.axis_buttons = {}
         for name, axis in AXES:
-            b = _button(name, "The selected point's tangent runs along "
-                        f"{name}.", lambda _=False, a=axis:
+            b = look.button(name, "The selected point's tangent runs along "
+                        f"{name}.", lambda a=axis:
                         self._set_direction(App.Vector(*a)), choice=True)
             line.addWidget(b)
             self.axis_buttons[axis] = b
         self.direction = QtWidgets.QLineEdit()
         self.direction.setPlaceholderText("x, y, z")
         self.direction.setMinimumWidth(70)
-        self.direction.setToolTip(
+        self.direction.setToolTip(look.tip(
             "Type the selected point's tangent as three numbers, such as "
             "1, 0.5, 0, and press Return. Only the direction counts; its "
-            "strength is the Tension.")
+            "strength is the Tension."))
         self.direction.editingFinished.connect(self._direction_typed)
         line.addWidget(self.direction, 1)
         return line
@@ -191,15 +155,15 @@ class SplineTaskPanel(Panel):
         space is kept, so nothing moves when it appears."""
         line = QtWidgets.QHBoxLayout()
         line.setSpacing(5)
-        line.addWidget(_button("Reverse", "Flip the selected point's "
+        line.addWidget(look.button("Reverse", "Flip the selected point's "
                                "tangent.", self._reverse_tangent))
-        line.addWidget(_button("Clear", "Remove the selected point's "
+        line.addWidget(look.button("Clear", "Remove the selected point's "
                                "tangent.", self._clear_tangent))
-        self.along = _button(
+        self.along = look.button(
             "Along face", "On: the spline runs along the face, in the "
             "direction closest to the one it takes by itself. Off: it "
             "leaves at a right angle to the face.",
-            self._set_along, choice=True)
+            lambda: self._set_along(self.along.isChecked()), choice=True)
         policy = self.along.sizePolicy()
         policy.setRetainSizeWhenHidden(True)
         self.along.setSizePolicy(policy)
@@ -273,8 +237,7 @@ class SplineTaskPanel(Panel):
         tangents = model.tangent_entries(self.obj)
         self.table.setRowCount(len(points))
         for r, (linked, sub) in enumerate(points):
-            self.table.setItem(r, 0, QtWidgets.QTableWidgetItem(
-                label_of(linked, sub)))
+            self.table.setItem(r, 0, look.cell(label_of(linked, sub)))
             tangent = tangents.get(r)
             if tangent is None:
                 item = QtWidgets.QTableWidgetItem("none")
@@ -289,7 +252,7 @@ class SplineTaskPanel(Panel):
                 text += " (along)"
             if tension < 0:
                 text += " (reversed)"
-            self.table.setItem(r, 1, QtWidgets.QTableWidgetItem(text))
+            self.table.setItem(r, 1, look.cell(text))
             spin = number_field(
                 abs(tension), lambda v, row=r: self._set_tension(row, v),
                 lowest=0.05, highest=20.0, step=0.1)
@@ -304,17 +267,10 @@ class SplineTaskPanel(Panel):
                 label_of(sup[0], subs[0] if subs else ""))
         else:
             self.support_label.setText("none")
-        self._fit_table()
+        # a task pane is short, and an empty table would push the buttons
+        # out of it
+        look.fit(self.table, least=4, most=8)
         self._sync_row()
-
-    def _fit_table(self):
-        """As high as its rows, from 4 to 8 of them: a task pane is
-        short, and an empty table would push the buttons out of it."""
-        rows = min(max(self.table.rowCount(), 4), 8)
-        self.table.setFixedHeight(
-            self.table.horizontalHeader().sizeHint().height()
-            + rows * self.table.verticalHeader().defaultSectionSize()
-            + 2 * self.table.frameWidth() + 2)
 
     def _cell_double_clicked(self, row, column):
         if column == 1:
@@ -444,7 +400,8 @@ class SplineTaskPanel(Panel):
 
         # a point
         if shape.ShapeType != "Vertex" and len(shape.Vertexes) != 1:
-            self._show_hint("Pick a vertex or a point.")
+            self._show_hint("That is not a point. Click a corner of a "
+                            "shape, or a point.")
             return
         r = self._selected_row()
         count = self.table.rowCount()

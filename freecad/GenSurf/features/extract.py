@@ -124,6 +124,7 @@ class Extract(GSFeature):
          False, True),
     )
     ROWS = {"Elements": ("Propagations", "Thresholds")}
+    LABELS = {"Complementary": "All except these"}
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Elements", "Extract",
          "Faces or edges to extract, one row each", None),
@@ -134,7 +135,8 @@ class Extract(GSFeature):
          "Per-row tangency threshold in degrees (Tangent propagation)",
          None),
         ("App::PropertyBool", "Complementary", "Extract",
-         "Keep everything EXCEPT the captured elements", False),
+         "Take everything else of the shape, and leave out what is in the "
+         "list", False),
     )
 
     @staticmethod

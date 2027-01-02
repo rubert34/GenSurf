@@ -2,8 +2,9 @@
 
 Two tables:
   * Sections: Section | Support | Continuity | Seam | Direction (support
-    and continuity act on the first and last rows only: tangency applies
-    to the end sections);
+    and continuity act on the first and last rows only, so only these have
+    the buttons for it; Seam and Direction show when a section is closed
+    or reversed);
   * Rails:    Rail | Support | Continuity (every row; a support works on
     a rail along the border).
 
@@ -12,38 +13,37 @@ across it decide which points of the rails belong together.
 
 Workflow: press "Add" under a table, then click curves in the 3D view —
 each pick appends a row. Select a row and press "Set support", then pick
-a face. Continuity combos live inside the table. For a closed section,
-"Set seam" takes a picked vertex or point as the seam point and "Auto
-seam" matches it to the previous section again; "Reverse" flips the
-selected section's direction. Everything recomputes live; warnings
+a face. Continuity is chosen inside the table. For a closed section,
+"Set seam" takes a picked vertex or point as the seam point and
+"Automatic seam" matches it to the previous section again; "Reverse"
+flips the selected section's direction. Everything recomputes live; warnings
 (sections turning or running in opposite directions) show below.
 """
 
 import Part
 from PySide import QtWidgets
 
-from freecad.GenSurf.features.base import CONTINUITY
 from freecad.GenSurf.features.picks import shape_of
+from freecad.GenSurf.ui import look
 from freecad.GenSurf.ui.picking import from_observer, label_of
 from freecad.GenSurf.ui.task_panels import (
     Panel, build_params_box, error_text, issues_text)
 
 
 _PROMPTS = {
-    "section": "Click a section curve — then its support FACE "
-               "(or the next curve to skip the support).",
-    "rail": "Click a rail curve — then its support FACE (or "
-             "the next curve to skip the support).",
-    "sup_section": "Pick the support FACE for this section — or "
-                   "click the next section curve to skip.",
-    "sup_rail": "Pick the support FACE for this rail — or "
-                 "click the next rail curve to skip.",
-    "spine": "Pick a curve that runs along the loft.",
-    "seam": "Pick the seam point of the selected closed section: "
-            "one of its vertices, or a point.",
-    "match": "Click vertices or points on the sections that belong "
-             "together, as many on each section.",
+    "section": "Click a section: a curve, an edge or a sketch.",
+    "rail": "Click a rail: a curve, an edge or a sketch.",
+    "sup_section": "Click the surface that this section continues, or go on "
+                   "with the next section.",
+    "sup_rail": "Click the surface that this rail continues, or go on with "
+                "the next rail.",
+    "spine": "Click a curve that runs along the loft.",
+    "seam": "Click where the chosen closed section starts: a corner of it, "
+            "or a point.",
+    "match": "Click corners or points on the sections that belong together, "
+             "as many on each section.",
 }
+_NO_CURVE = "That is not a curve. Click a curve, an edge or a sketch."
 
 
 class LoftTaskPanel(Panel):
@@ -54,30 +54,41 @@ class LoftTaskPanel(Panel):
         # "spine" | "match"
         self.mode = None
 
-        self.form = QtWidgets.QWidget()
-        self.form.setWindowTitle(obj.Label or obj.Name)
-        layout = QtWidgets.QVBoxLayout(self.form)
+        self.form, layout = look.panel_form(obj)
 
         self.sec_table = self._make_table(
-            "Sections", layout, self._sec_buttons,
-            extra=("Seam", "Direction"), more=self._seam_buttons)
+            "Sections", layout, self._sec_buttons(),
+            extra=("Seam", "Direction"), more=self._seam_buttons())
         self.match_name = self._make_line(
-            "Matching points (optional)", "none", layout,
-            (("Add", lambda: self._set_mode("match")),
-             ("Undo last", self._drop_match), ("Clear", self._clear_match)))
+            "Matching points", "optional", layout, (
+                ("Add", "Then click corners or points on the sections that "
+                 "belong together: the surface runs from one to the next",
+                 lambda: self._set_mode("match")),
+                ("Undo last", "Take out the last one", self._drop_match),
+                ("Clear", "Take out all of them", self._clear_match)))
         self.gui_table = self._make_table("Rails", layout,
-                                          self._gui_buttons)
+                                          self._gui_buttons())
         self.spine_name = self._make_line(
-            "Spine (optional)", "automatic, from section to section", layout,
-            (("Select", lambda: self._set_mode("spine")),
-             ("Reset", self._reset_spine)))
+            "Spine", "optional (else from section to section)", layout, (
+                ("Select", "Then click a curve along the loft: the planes "
+                 "across it decide which points of the rails belong "
+                 "together", lambda: self._set_mode("spine")),
+                ("Clear", "Go without a spine", self._reset_spine)))
 
         self.hint = QtWidgets.QLabel("")
         self.hint.setWordWrap(True)
 
-        self.params = build_params_box(
-            obj, set(), lambda m: self.hint.setText(m))
+        folded = set(obj.Proxy.ADVANCED)
+        names = {spec[1] for spec in obj.Proxy.PROPERTIES}
+        self.params, self.advanced = (
+            build_params_box(obj, skipped, lambda m: self.hint.setText(m),
+                             lambda _name: self._show_hint(), title)
+            for skipped, title in ((folded, "Parameters"),
+                                   (names - folded, "")))
         layout.addWidget(self.params)
+        layout.addWidget(look.Folded(
+            "Advanced", self.advanced, "Rarely needed: the usual values "
+            "suit most shapes"))
         layout.addWidget(self.hint)
         layout.addStretch()
 
@@ -87,41 +98,24 @@ class LoftTaskPanel(Panel):
 
     # -- UI scaffolding ----------------------------------------------------
 
-    def _make_table(self, title, layout, buttons_fn, extra=(),
-                    more=None):
+    @staticmethod
+    def _make_table(title, layout, buttons, extra=(), more=()):
+        """A group with a table and its buttons; `more`: a second row of
+        them, for closed sections only."""
         box = QtWidgets.QGroupBox(title)
-        v = QtWidgets.QVBoxLayout(box)
-        table = QtWidgets.QTableWidget(0, 3 + len(extra))
-        table.setHorizontalHeaderLabels(
-            [title[:-1], "Support", "Continuity", *extra])
-        table.horizontalHeader().setStyleSheet(
-            "QHeaderView::section { background: palette(button); "
-            "color: palette(button-text); padding: 2px; }")
-        table.verticalHeader().setStyleSheet(
-            "QHeaderView::section { background: palette(button); "
-            "color: palette(button-text); }")
-        table.horizontalHeader().setSectionResizeMode(
-            0, QtWidgets.QHeaderView.Stretch)
-        table.horizontalHeader().setSectionResizeMode(
-            1, QtWidgets.QHeaderView.Stretch)
-        for column in range(2, table.columnCount()):
-            table.horizontalHeader().setSectionResizeMode(
-                column, QtWidgets.QHeaderView.ResizeToContents)
-        table.setSelectionBehavior(QtWidgets.QTableWidget.SelectRows)
-        table.setSelectionMode(QtWidgets.QTableWidget.SingleSelection)
-        table.setEditTriggers(QtWidgets.QTableWidget.NoEditTriggers)
-        table.setMinimumHeight(96)
-        table.setMaximumHeight(150)
-        v.addWidget(table)
-        for fn in (buttons_fn, more):
-            if fn is None:
-                continue
-            row = QtWidgets.QHBoxLayout()
-            for label, cb in fn():
-                b = QtWidgets.QPushButton(label)
-                b.clicked.connect(cb)
-                row.addWidget(b)
-            v.addLayout(row)
+        column = look.narrow(QtWidgets.QVBoxLayout(box))
+        table = look.table((title[:-1], "Support", "Continuity", *extra),
+                           (0, 1))
+        look.as_wide_as(table, 2, "".join(look.ORDERS))
+        column.addWidget(table)
+        for number, labels in enumerate((buttons, more)):
+            if labels:
+                holder, row = look.button_row(6)
+                for label, hover, call in labels:
+                    row.addWidget(look.button(label, hover, call), 1)
+                column.addWidget(holder)
+                if number:
+                    table.more = holder
         layout.addWidget(box)
         return table
 
@@ -129,15 +123,14 @@ class LoftTaskPanel(Panel):
     def _make_line(title, empty, layout, buttons):
         """A group with one line of text and its buttons."""
         box = QtWidgets.QGroupBox(title)
-        row = QtWidgets.QHBoxLayout(box)
+        row = look.narrow(QtWidgets.QHBoxLayout(box))
         name = QtWidgets.QLineEdit()
         name.setReadOnly(True)
         name.setPlaceholderText(empty)
+        name.setToolTip(look.tip(empty))
         row.addWidget(name, 1)
-        for label, call in buttons:
-            button = QtWidgets.QPushButton(label)
-            button.clicked.connect(call)
-            row.addWidget(button)
+        for label, hover, call in buttons:
+            row.addWidget(look.button(label, hover, call))
         layout.addWidget(box)
         return name
 
@@ -160,19 +153,29 @@ class LoftTaskPanel(Panel):
         self.refresh()
 
     def _sec_buttons(self):
-        return (("Add", lambda: self._set_mode("section")),
-                ("Remove", self._remove_section),
-                ("Set support", lambda: self._set_mode("sup_section")))
+        return (("Add", "Then click the sections, in order",
+                 lambda: self._set_mode("section")),
+                ("Remove", "Take out the chosen section",
+                 self._remove_section),
+                ("Set support", "Then click the surface that the chosen "
+                 "section continues. Only the first and the last section "
+                 "can", lambda: self._set_mode("sup_section")),
+                ("Reverse", "The chosen section runs the other way, when "
+                 "the surface folds through itself", self._reverse_section))
 
     def _seam_buttons(self):
-        return (("Set seam", lambda: self._set_mode("seam")),
-                ("Auto seam", self._auto_seam),
-                ("Reverse", self._reverse_section))
+        return (("Set seam", "Then click where the chosen closed section "
+                 "starts: seams are joined, so they set how the surface "
+                 "turns", lambda: self._set_mode("seam")),
+                ("Automatic seam", "The chosen closed section starts "
+                 "nearest to the one before again", self._auto_seam))
 
     def _gui_buttons(self):
-        return (("Add", lambda: self._set_mode("rail")),
-                ("Remove", self._remove_rail),
-                ("Set support", lambda: self._set_mode("sup_rail")))
+        return (("Add", "Then click curves that the surface follows from "
+                 "section to section", lambda: self._set_mode("rail")),
+                ("Remove", "Take out the chosen rail", self._remove_rail),
+                ("Set support", "Then click the surface that the chosen "
+                 "rail continues", lambda: self._set_mode("sup_rail")))
 
     def _set_mode(self, mode):
         self.mode = mode
@@ -181,7 +184,8 @@ class LoftTaskPanel(Panel):
     def _show_hint(self):
         """The current prompt, then the feature's warnings; and only the
         options that matter now."""
-        self.params.hide_unused()
+        for box in (self.params, self.advanced):
+            box.hide_unused()
         parts = (_PROMPTS.get(self.mode, ""), issues_text(self.obj),
                  self.obj.Proxy.measured)
         self.hint.setText("\n".join(p for p in parts if p))
@@ -205,38 +209,34 @@ class LoftTaskPanel(Panel):
                                         "SectionSupportRows")
         seam_map = self._support_map("SeamPoints", "SeamPointRows")
         directions = list(obj.SectionDirections or [])
+        closed = [self._is_closed_row(entry) for entry in secs]
         self.sec_table.setRowCount(len(secs))
         for r, (linked, sub) in enumerate(secs):
-            self.sec_table.setItem(r, 0, QtWidgets.QTableWidgetItem(
-                label_of(linked, sub)))
-            text = ""
-            if r in sec_sup_map:
-                s_linked, s_sub = sec_sup_map[r]
-                text = label_of(s_linked, s_sub)
-            self.sec_table.setItem(r, 1, QtWidgets.QTableWidgetItem(text))
-            combo = QtWidgets.QComboBox()
-            combo.addItems(list(CONTINUITY))
-            combo.setCurrentIndex(sec_conts[r] if r < len(sec_conts)
-                                  else 0)
-            combo.currentIndexChanged.connect(
-                lambda v, row=r: self._set_row_cont(
-                    "SectionContinuities", self.sec_table, row, v))
-            self._place(self.sec_table, r, combo)
-            seam = ""
-            if r in seam_map:
-                s_linked, s_sub = seam_map[r]
-                seam = label_of(s_linked, s_sub)
-            elif self._is_closed_row(secs[r]):
-                seam = "auto"
-            self.sec_table.setItem(r, 3, QtWidgets.QTableWidgetItem(seam))
-            reverse = r < len(directions) and directions[r]
-            self.sec_table.setItem(r, 4, QtWidgets.QTableWidgetItem(
-                "reversed" if reverse else ""))
+            self.sec_table.setItem(r, 0, look.cell(label_of(linked, sub)))
+            self.sec_table.setItem(r, 1, look.cell(
+                label_of(*sec_sup_map[r]) if r in sec_sup_map else ""))
+            if r in (0, len(secs) - 1):   # the others have no neighbour
+                self._place(self.sec_table, r, look.order_buttons(
+                    sec_conts[r] if r < len(sec_conts) else 0,
+                    lambda v, row=r: self._set_row_cont(
+                        "SectionContinuities", self.sec_table, row, v))[0])
+            else:
+                self._place(self.sec_table, r, None)
+            self.sec_table.setItem(r, 3, look.cell(
+                label_of(*seam_map[r]) if r in seam_map
+                else "auto" if closed[r] else ""))
+            self.sec_table.setItem(r, 4, look.cell(
+                "reversed" if r < len(directions) and directions[r]
+                else ""))
+        self.sec_table.setColumnHidden(3, not any(closed))
+        self.sec_table.setColumnHidden(4, not any(directions))
+        self.sec_table.more.setVisible(any(closed))
+        look.fit(self.sec_table, least=2)
 
         names = [label_of(*pick)
                  for pick in self._entries(obj.MatchingPoints)]
         self.match_name.setText(f"{len(names)} picked" if names else "")
-        self.match_name.setToolTip("\n".join(names))
+        self.match_name.setToolTip("\n".join(names) or "optional")
         spine = self._entries([obj.Spine] if obj.Spine else [])
         self.spine_name.setText(label_of(*spine[0]) if spine else "")
 
@@ -245,26 +245,22 @@ class LoftTaskPanel(Panel):
         self.gui_table.setRowCount(len(gds))
         sup_map = self._rail_support_map()
         for r, (linked, sub) in enumerate(gds):
-            self.gui_table.setItem(r, 0, QtWidgets.QTableWidgetItem(
-                label_of(linked, sub)))
-            text = ""
-            if r in sup_map:
-                s_linked, s_sub = sup_map[r]
-                text = label_of(s_linked, s_sub)
-            self.gui_table.setItem(r, 1, QtWidgets.QTableWidgetItem(text))
-            combo = QtWidgets.QComboBox()
-            combo.addItems(list(CONTINUITY))
-            combo.setCurrentIndex(conts[r] if r < len(conts) else 0)
-            combo.currentIndexChanged.connect(
-                lambda v, row=r: self._set_rail_cont(row, v))
-            self._place(self.gui_table, r, combo)
+            self.gui_table.setItem(r, 0, look.cell(label_of(linked, sub)))
+            self.gui_table.setItem(r, 1, look.cell(
+                label_of(*sup_map[r]) if r in sup_map else ""))
+            self._place(self.gui_table, r, look.order_buttons(
+                conts[r] if r < len(conts) else 0,
+                lambda v, row=r: self._set_rail_cont(row, v))[0])
+        look.fit(self.gui_table)
 
     @staticmethod
-    def _place(table, row, combo):
+    def _place(table, row, buttons):
         before = table.cellWidget(row, 2)
         if before is not None:   # it stays on screen until it is deleted
             before.hide()
-        table.setCellWidget(row, 2, combo)
+            table.removeCellWidget(row, 2)
+        if buttons is not None:
+            table.setCellWidget(row, 2, buttons)
 
     def _support_map(self, entries_prop, rows_prop):
         rows = list(getattr(self.obj, rows_prop) or [])
@@ -306,7 +302,7 @@ class LoftTaskPanel(Panel):
     def _selected_section(self):
         r = self.sec_table.currentRow()
         if r < 0 or r >= self.sec_table.rowCount():
-            self.hint.setText("select a section row first")
+            self.hint.setText("Choose a section in the list first.")
             return None
         return r
 
@@ -438,7 +434,8 @@ class LoftTaskPanel(Panel):
             if r is None:
                 return
             if not self._is_point(picked, sub):
-                self.hint.setText("pick a VERTEX or a point")
+                self.hint.setText("That is not a point. Click a corner "
+                                  "of the section, or a point.")
                 return
             seam_map = self._support_map("SeamPoints", "SeamPointRows")
             seam_map[r] = (picked, sub)
@@ -452,8 +449,8 @@ class LoftTaskPanel(Panel):
         if self.mode == "match":
             if not self._is_point(picked, sub):
                 self.hint.setText(
-                    "pick a VERTEX or a point (Point makes one anywhere on "
-                    "a section)")
+                    "That is not a point. Click a corner of a section, or a "
+                    "point; Point GS makes one anywhere on a section.")
                 return
             picks = self._entries(self.obj.MatchingPoints)
             pick = picked, sub or ""
@@ -465,7 +462,7 @@ class LoftTaskPanel(Panel):
             return
         if self.mode == "spine":
             if not self._is_curveish(picked, sub):
-                self.hint.setText("pick a CURVE (edge, wire or sketch)")
+                self.hint.setText(_NO_CURVE)
                 return
             self.obj.Spine = (picked, [sub] if sub else [""])
             self.mode = None
@@ -475,7 +472,7 @@ class LoftTaskPanel(Panel):
         if self.mode in ("section", "rail"):
             prop = "Sections" if self.mode == "section" else "Rails"
             if not self._is_curveish(picked, sub):
-                self.hint.setText("pick a CURVE (edge, wire or sketch)")
+                self.hint.setText(_NO_CURVE)
                 return
             self._append_row(prop, picked, sub)
             self._recompute()
@@ -497,7 +494,8 @@ class LoftTaskPanel(Panel):
                 return
             if not self._is_faceish(picked, sub):
                 self.hint.setText(
-                    "pick a support FACE, or the next curve to skip")
+                    "That is not a face. Click the surface to continue, or "
+                    "the next curve.")
                 return
             shape = self._shape_of(picked, sub)
             if shape.ShapeType != "Face" and len(shape.Faces) == 1:
@@ -505,7 +503,8 @@ class LoftTaskPanel(Panel):
             if self.mode == "sup_section":
                 r = self.sec_table.currentRow()
                 if r < 0:
-                    self.hint.setText("select a section row first")
+                    self.hint.setText("Choose a section in the list "
+                                      "first.")
                     return
                 sup_map = self._support_map("SectionSupports",
                                             "SectionSupportRows")
@@ -515,7 +514,7 @@ class LoftTaskPanel(Panel):
             else:
                 r = self.gui_table.currentRow()
                 if r < 0:
-                    self.hint.setText("select a rail row first")
+                    self.hint.setText("Choose a rail in the list first.")
                     return
                 sup_map = self._rail_support_map()
                 sup_map[r] = (picked, sub)

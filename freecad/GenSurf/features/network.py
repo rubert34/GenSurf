@@ -56,7 +56,8 @@ class NetworkSurface(GSFeature):
     ENUMS = {"WhereMissed": MEETING}
     ENUMS.update({f"{name}Continuity": CONTINUITY
                   for _kind, _end, name in BORDERS})
-    LABELS = {"LargestGap": "Largest gap", "WhereMissed": "Where curves miss"}
+    LABELS = {"LargestGap": "Accept gaps up to",
+              "WhereMissed": "Where curves miss"}
     LABELS.update({f"{name}Continuity": _said(name)
                    for _kind, _end, name in BORDERS})
     SEGMENTED = ("WhereMissed",)

@@ -4,8 +4,7 @@ while other tools are used; the Zebra button takes them away."""
 import FreeCADGui as Gui
 from PySide import QtCore, QtWidgets
 
-from freecad.GenSurf.ui import zebra
-from freecad.GenSurf.ui.task_panels import _button_row
+from freecad.GenSurf.ui import look, zebra
 
 _HOW = ("Where two surfaces meet, stripes that are offset mean an angle "
         "between them; stripes that meet but have a kink mean tangent; "
@@ -25,7 +24,7 @@ class ZebraPanel:
         self.form.setWindowTitle("Zebra")
         layout = QtWidgets.QVBoxLayout(self.form)
         box = QtWidgets.QGroupBox(self._scope())
-        self.rows = QtWidgets.QFormLayout(box)
+        self.rows = look.narrow(QtWidgets.QFormLayout(box))
         self.rows.setFieldGrowthPolicy(
             QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
         self.rows.addRow("Stripes", self._choice(
@@ -43,8 +42,9 @@ class ZebraPanel:
             10, 90, "dark", "How much of it is black"))
         edges = QtWidgets.QCheckBox()
         edges.setChecked(self.settings.edges)
-        edges.setToolTip("Without them it is easier to see whether the "
-                         "stripes flow on from one surface to the next")
+        edges.setToolTip(look.tip(
+            "Without them it is easier to see whether the stripes flow on "
+            "from one surface to the next"))
         edges.toggled.connect(self._set_edges)
         self.rows.addRow("Show edges", edges)
         layout.addWidget(box)
@@ -62,16 +62,14 @@ class ZebraPanel:
 
     @staticmethod
     def _choice(values, now, chosen, tips=None):
-        holder, row = _button_row()
+        holder, row = look.button_row()
         group = QtWidgets.QButtonGroup(holder)
         for value in values:
-            button = QtWidgets.QPushButton(value)
-            button.setCheckable(True)
+            button = look.button(value, (tips or {}).get(value, ""),
+                                 lambda v=value: chosen(v), choice=True)
             button.setChecked(value == now)
-            button.setToolTip((tips or {}).get(value, ""))
-            button.clicked.connect(lambda _=False, v=value: chosen(v))
             group.addButton(button)
-            row.addWidget(button)
+            row.addWidget(button, 1)
         return holder
 
     def _slider(self, least, most, name, tip):
@@ -79,7 +77,7 @@ class ZebraPanel:
         slider.setObjectName(name)
         slider.setRange(least, most)
         slider.setValue(getattr(self.settings, name))
-        slider.setToolTip(tip)
+        slider.setToolTip(look.tip(tip))
         slider.valueChanged.connect(lambda v: self._set(name, v))
         return slider
 

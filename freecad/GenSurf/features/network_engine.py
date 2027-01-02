@@ -367,7 +367,7 @@ class Network(loft_engine.Loft):
         out = [f"{n} along, {m} across, {n * m} crossings. Largest gap "
                f"{text(gap)}" + (f" ({one} with {two})." if gap > 1e-6
                                  else "."),
-               f"Surface to curves: at most {text(self.furthest[0])}.",
+               f"Surface to curves: {text(self.furthest[0])}.",
                "Unevenness of the crossings: "
                f"{100 * self.unevenness():.0f} %."]
         closely = self.check.closely() if self.supports else {}

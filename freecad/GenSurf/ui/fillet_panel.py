@@ -8,6 +8,7 @@ import FreeCADGui as Gui
 from PySide import QtCore, QtWidgets
 
 from freecad.GenSurf.features.picks import frame, shape_of
+from freecad.GenSurf.ui import look
 from freecad.GenSurf.ui.numbers import number_field
 from freecad.GenSurf.ui.overlay import BLUE, Overlay, Recomputed
 from freecad.GenSurf.ui.picking import from_observer, kind_of, place_of
@@ -58,29 +59,16 @@ class FilletTaskPanel(MarkedTaskPanel):
         self._list()
 
     def _add_rows(self, _layout):
-        self.stops = QtWidgets.QGroupBox("In between")
-        column = QtWidgets.QVBoxLayout(self.stops)
-        self.table = QtWidgets.QTableWidget(0, 2)
-        header = self.table.horizontalHeader()
-        header.setStyleSheet(
-            "QHeaderView::section { background: palette(button); "
-            "color: palette(button-text); padding: 2px; }")
-        header.setSectionResizeMode(QtWidgets.QHeaderView.Stretch)
-        self.table.verticalHeader().setVisible(False)
-        self.table.setSelectionBehavior(QtWidgets.QTableWidget.SelectRows)
-        self.table.setSelectionMode(QtWidgets.QTableWidget.SingleSelection)
-        self.table.setEditTriggers(QtWidgets.QTableWidget.NoEditTriggers)
-        self.table.setMaximumHeight(160)
+        self.stops = QtWidgets.QGroupBox()
+        column = look.narrow(QtWidgets.QVBoxLayout(self.stops))
+        self.table = look.table(("Place (%)", ""), numbered=False)
         column.addWidget(self.table)
         row = QtWidgets.QHBoxLayout()
         for text, action, tip in (
                 ("Add", self._add, "Add a place in the widest gap. Or click "
                  "on the edge, or on the fillet, where it goes"),
                 ("Remove", self._remove, "Remove the chosen place")):
-            button = QtWidgets.QPushButton(text)
-            button.setToolTip(tip)
-            button.clicked.connect(lambda _=False, a=action: a())
-            row.addWidget(button)
+            row.addWidget(look.button(text, tip, action), 1)
         column.addLayout(row)
 
     # -- the list --------------------------------------------------------
@@ -99,6 +87,7 @@ class FilletTaskPanel(MarkedTaskPanel):
 
     def _list(self):
         rows = self._rows()
+        self.stops.setTitle(f"{self.obj.Size} in between")
         self.table.setHorizontalHeaderLabels(
             ["Place (%)", self.obj.Size])
         self.table.setRowCount(len(rows))
@@ -109,6 +98,8 @@ class FilletTaskPanel(MarkedTaskPanel):
                     value, lambda new, r=number, c=column:
                     self._enter(r, c, new), lowest=0.001,
                     highest=1e9 if column else 99.99))
+        self.table.setVisible(bool(rows))
+        look.fit(self.table)
 
     def _enter(self, number, column, value):
         rows = [list(row) for row in self._rows()]
@@ -177,9 +168,9 @@ class FilletTaskPanel(MarkedTaskPanel):
         changing = self._changing()
         self.stops.setVisible(changing)
         for label in self._params.findChildren(QtWidgets.QLabel):
-            size = label.text().removeprefix("Start ")
+            size = label.text().removesuffix(" at the start")
             if size in ("Radius", "Width"):   # not at the end, then
-                label.setText(f"Start {size}" if changing else size)
+                label.setText(f"{size} at the start" if changing else size)
 
     def _changed(self, name):
         super()._changed(name)

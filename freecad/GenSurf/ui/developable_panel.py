@@ -15,6 +15,7 @@ from PySide import QtWidgets
 
 from freecad.GenSurf.features.developable import WARN
 from freecad.GenSurf.features.flat_shape import flat_shape_of, make_flat_shape
+from freecad.GenSurf.ui import look
 from freecad.GenSurf.ui.overlay import BLUE, RED, Overlay, Recomputed
 from freecad.GenSurf.ui.picking import place_of
 from freecad.GenSurf.ui.task_panels import FeatureTaskPanel, issues_text
@@ -29,8 +30,9 @@ class DevelopableTaskPanel(FeatureTaskPanel):
         super().__init__(obj, created)
         layout = self.form.layout()
         self.flat = QtWidgets.QCheckBox("Flat shape, ready to cut")
-        self.flat.setToolTip("The panel unrolled, as an object of its own "
-                             "that follows every change")
+        self.flat.setToolTip(look.tip(
+            "The panel unrolled, as an object of its own that follows every "
+            "change"))
         self.verdict = QtWidgets.QLabel("")
         self.details = QtWidgets.QLabel("")
         bold = self.verdict.font()

@@ -59,11 +59,16 @@ class Loft(GSFeature):
     CUSTOM_PANEL = "loft"
     REQUIRED_LINKS = ("Sections",)
     INPUT_SLOTS = (
-        ("Sections", "Section curves (2 or more, in order)",
+        ("Sections", "Sections, in order",
          ("Edge", "Wire"), False, True),
-        ("Rails", "Rail curves (optional)",
+        ("Rails", "Rails (optional)",
          ("Edge", "Wire"), True, True),
     )
+    ADVANCED = ("TwistLimit", "AutoOrient", "Samples", "Stations")
+    LABELS = {"TwistLimit": "Warn of twist above",
+              "AutoOrient": "Match directions",
+              "Samples": "Points on each section",
+              "Stations": "Sections in between"}
     ENUMS = {
         "Matching": loft_sections.MATCHING,
     }
@@ -115,8 +120,8 @@ class Loft(GSFeature):
          "Per-section direction: 0 = as aligned automatically (or as "
          "drawn when AutoOrient is off), 1 = reversed", None),
         ("App::PropertyAngle", "TwistLimit", "Loft",
-         "Warn when consecutive sections turn by more than this angle "
-         "around the loft (0 = no warning)", 45.0),
+         "Say so when the surface turns around the loft by more than this "
+         "angle from one section to the next; 0: never", 45.0),
         ("App::PropertyEnumeration", "Matching", "Loft",
          "How points on consecutive sections pair up: by length, by "
          "parameter, or segment by segment between vertices, tangent "
@@ -127,16 +132,20 @@ class Loft(GSFeature):
          "surface runs from one to the next. Each belongs to the section it "
          "lies on", None),
         ("App::PropertyBool", "Ruled", "Loft",
-         "Straight (ruled) transitions between sections", False),
+         "Straight lines from each section to the next", False),
         ("App::PropertyBool", "AutoOrient", "Loft",
-         "Match each section's seam point and direction to the previous "
-         "section automatically", True),
+         "Each section starts and runs as the one before it does. Off: as it "
+         "was drawn", True),
         ("App::PropertyInteger", "Samples", "Loft",
-         "Points per section (with rails or end supports); with rails "
-         "more are taken where a section needs them", 24),
+         "With rails or supports: how many points of each section the "
+         "surface is fitted to. More follow a detailed section more closely, "
+         "and take longer. With rails more are taken by themselves where a "
+         "section needs them", 24),
         ("App::PropertyInteger", "Stations", "Loft",
-         "Intermediate stations per span (with rails or end supports); "
-         "more are added where the surface would leave a rail", 8),
+         "With rails or supports: how many sections are worked out between "
+         "one that was picked and the next. More follow a winding rail more "
+         "closely. More are added by themselves where the surface would "
+         "leave a rail", 8),
     )
 
     def unused(self, obj):
@@ -144,9 +153,12 @@ class Loft(GSFeature):
         rows = list(obj.SectionSupportRows or [])
         conts = list(obj.SectionContinuities or [])
         ends = {0, len(self._entries_flat(obj.Sections)) - 1}
-        return set() if any(
-            row in ends and row < len(conts) and conts[row]
-            for row in rows) else {"AlignSides"}
+        if any(row in ends and row < len(conts) and conts[row]
+               for row in rows):
+            return set()
+        fitted = obj.Rails or self.algo_version(obj) < 3
+        return {"AlignSides"} if fitted else {
+            "AlignSides", "Samples", "Stations"}
 
     @staticmethod
     def _without_support(obj):
@@ -703,7 +715,7 @@ class Loft(GSFeature):
                 raise GenSurfError(
                     "seam-not-a-point",
                     f"the seam point of section {row + 1} must be a "
-                    "vertex or a point", ["SeamPoints"])
+                    "corner or a point", ["SeamPoints"])
             seams[row] = shape.Vertexes[0].Point
         return seams
 
@@ -717,7 +729,7 @@ class Loft(GSFeature):
             if len(shape.Vertexes) != 1 or shape.Edges:
                 raise GenSurfError(
                     "matching-point-off",
-                    f"{name} is not a vertex or a point", ["MatchingPoints"])
+                    f"{name} is not a corner or a point", ["MatchingPoints"])
             out.append((name, shape.Vertexes[0].Point))
         return out
 
