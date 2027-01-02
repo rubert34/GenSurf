@@ -73,7 +73,7 @@ class SpineCurve(GSFeature):
     ALGO_VERSION = 2  # the curvature is continuous at the planes
     REQUIRED_LINKS = ("Sections",)
     INPUT_SLOTS = (
-        ("Sections", "Planes or flat curves, in order (2+)",
+        ("Sections", "Planes or flat curves, in order",
          ("Face", "Edge", "Wire"), False, True),
         ("StartPoint", "Start point (else the middle of the first)",
          ("Vertex",), True),
