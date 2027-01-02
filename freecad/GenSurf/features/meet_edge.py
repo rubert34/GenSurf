@@ -370,9 +370,9 @@ class MeetEdge(GSFeature):
 
     # -- what there is to say -------------------------------------------------
 
-    def _rows(self, meeting, scale, after=True):
+    def _rows(self, meeting, scale):
         """[(what, before, after)] of an edge."""
-        states = [meeting.before] + [meeting.after] * after
+        states = meeting.before, meeting.after
         rows = [("Distance", *(length_text(float(s.gaps.max()) / scale)
                                for s in states))]
         if meeting.target.supported:
@@ -390,9 +390,8 @@ class MeetEdge(GSFeature):
                     f"tangent within {_angle_text(float(found.angles.max()))}",
                     "curvature continuous within "
                     + _part_text(m.part_of(float(found.bends.max()))))
-            parts.append(f"{name}: already {word[m.order]}. Nothing was "
-                         "changed.")
-        self.finding = "\n".join(parts)
+            parts.append(f"{name}: already {word[m.order]}.")
+        self.finding = "\n".join(parts + ["Nothing was changed."])
         self.report(obj, GenSurfError(
             "meet-already", "the surface meets its target as asked. Nothing "
             "was changed", severity=INFO))

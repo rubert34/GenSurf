@@ -11,6 +11,7 @@ import pytest
 
 from conftest import assert_recomputes
 from freecad.GenSurf.features import make_meet_edge
+from freecad.GenSurf.features.meet_edge_sheet import split_spans
 
 V = App.Vector
 POSITION, TANGENT, CURVATURE = "G0 Position", "G1 Tangent", "G2 Curvature"
@@ -520,3 +521,27 @@ def test_a_bezier_surface_and_its_own_edge(doc):
     obj.Target = [(obj.Edge[0], obj.Edge[1][0])]
     doc.recompute()
     assert error(obj)[0] == "meet-itself"
+
+
+def test_what_it_warns_of(doc):
+    """Turned back over the target; joined neighbours; folded."""
+    plate = moved(Part.makePlane(100, 50).Faces[0], (0, 0, 2))
+    under = Part.makePlane(100, 50).Faces[0]
+    obj = meet(doc, plate, (50, 0, 2), under, (50, 0, 0))
+    assert "meet-over-target" in keys(obj)
+    pair = plate.fuse(moved(plate, (100, 0, 0)))
+    floor = moved(under, (0, -50, 0))
+    obj = meet(doc, pair, (50, 0, 2), floor, (50, 0, 0))
+    assert keys(obj) == ["meet-sides"] and "2 mm" in said(obj, "meet-sides")
+    assert obj.Proxy.hides(obj) == ()     # the other face would go too
+    beyond = moved(floor, (0, 80, 0))
+    obj = meet(doc, under, (50, 0, 0), beyond, (50, 80, 0), good=False)
+    assert error(obj)[0] == "meet-folds"
+
+
+def test_knots_next_to_each_other_stay_of_similar_width():
+    stops = np.array([0.0, 0.25, 0.5, 0.75, 1.0])
+    new = split_spans(stops, {(0.75, 1.0): 16}, 1e-4)
+    width = np.diff(np.union1d(stops, new))
+    assert (width[1:] / width[:-1]).min() > 0.39
+    assert width[-1] == pytest.approx(1 / 64) and width[0] > 0.1
