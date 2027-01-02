@@ -67,26 +67,37 @@ class Join(GSFeature):
     HIDE_INPUTS = ("Elements",)
     REQUIRED_LINKS = ("Elements",)
     INPUT_SLOTS = (
-        ("Elements", "Surfaces / curves to join (2+)",
+        ("Elements", "Surfaces or curves to join",
          ("Face", "Shell", "Edge", "Wire"), False, True),
     )
+    ADVANCED = ("CheckManifold", "IgnoreErroneous")
+    LABELS = {"MergingDistance": "Close gaps up to",
+              "CheckConnectivity": "Has to be in one piece",
+              "CheckTangency": "Has to be smooth",
+              "AngularThreshold": "Smooth up to",
+              "Simplify": "Merge faces that are one",
+              "CheckManifold": "Two faces at an edge at most",
+              "IgnoreErroneous": "Leave out what is broken"}
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Elements", "Join",
          "Elements to assemble", None),
         ("App::PropertyDistance", "MergingDistance", "Join",
-         "Elements closer than this count as connected", "0.001 mm"),
+         "Borders or ends this close to each other are joined", "0.001 mm"),
         ("App::PropertyBool", "CheckConnectivity", "Join",
-         "Fail when the result is not one connected set", True),
+         "Say so, and join nothing, when the elements do not all hang "
+         "together", True),
         ("App::PropertyBool", "CheckManifold", "Join",
-         "Fail when more than two faces share an edge", True),
+         "Say so, and join nothing, when more than two faces meet at one edge",
+         True),
         ("App::PropertyBool", "CheckTangency", "Join",
-         "Fail when faces meet sharper than AngularThreshold", False),
+         "Say so, and join nothing, when faces meet at a larger angle than "
+         "the one below", False),
         ("App::PropertyAngle", "AngularThreshold", "Join",
-         "Tangency check threshold", "0.5 deg"),
+         "Faces that meet at up to this angle are smooth", "0.5 deg"),
         ("App::PropertyBool", "Simplify", "Join",
-         "Remove redundant internal edges from the result", False),
+         "Take out edges between faces that lie on the same surface", False),
         ("App::PropertyBool", "IgnoreErroneous", "Join",
-         "Skip inputs that fail to resolve", False),
+         "Go on without elements that cannot be read", False),
     )
 
     def unused(self, obj):

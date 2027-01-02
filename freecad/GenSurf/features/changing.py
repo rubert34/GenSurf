@@ -67,8 +67,8 @@ class Options:
                 p["turns"]: "Turns added at the end"})
         self.slots = tuple(slot for p, title in named for slot in (
             (p["curve"], f"{title}: drawn curve", ("Edge", "Wire"), False),
-            (p["line"], f"{title}: line under the curve (blank: horizontal "
-             "axis of its sketch)", ("Edge",), True)))
+            (p["line"], f"{title}: line under the curve (else the axis of "
+             "its sketch)", ("Edge",), True)))
 
     def into(self, properties):
         """properties, each value followed by what makes it change."""

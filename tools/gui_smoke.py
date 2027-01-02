@@ -347,7 +347,7 @@ def extend_several_edges():
         areas.append(round(ex.Shape.Area, 3))
         if areas != [900.0, 1600.0]:
             raise RuntimeError(f"areas {areas}")
-        panel._reset_multi("Boundary")
+        panel._clear("Boundary")
         edge = next(f"Edge{i}" for i, e in enumerate(plate.Shape.Edges, 1)
                     if e.CenterOfMass.x > 19)
         Gui.Selection.addSelection(doc.Name, plate.Name, edge)
@@ -400,7 +400,7 @@ def untrim_face_and_edges():
         if areas != [full, full - 18.0, round(full - hole, 3)]:
             raise RuntimeError(f"areas {areas}")
         hidden = [press["Extend edges"].isVisibleTo(panel.form)]
-        panel._reset_multi("Elements")
+        panel._clear("Elements")
         edge = min(range(len(plate.Shape.Edges)), key=lambda i: plate.Shape
                    .Edges[i].CenterOfMass.distanceToPoint(
                        App.Vector(17, 17)))
@@ -614,7 +614,7 @@ def cut_by_clicking():
                 QtWidgets.QApplication.processEvents()
         if areas != [4000, 1800, 4200] or len(cut.Cutters) != 2:
             raise RuntimeError(f"{areas}, {len(cut.Cutters)} cutters")
-        if panel.count.text() != "3 / 3":
+        if panel.count.text() != "3 of 3":
             raise RuntimeError(f"count: {panel.count.text()}")
         panel.steps[1].click()
         if round(cut.Shape.Area) != 4000:
@@ -1040,7 +1040,7 @@ def smooth_fillet():
         panel = _active_panel()
         labels = {w.text(): w for w in panel.form.findChildren(
             QtWidgets.QLabel)}
-        extra = [labels[n] for n in ("Lead In", "Radius Of")]
+        extra = [labels[n] for n in ("Lead-in", "Radius of")]
         press = {b.text(): b for b in panel.form.findChildren(
             QtWidgets.QPushButton)}
         if any(w.isVisibleTo(panel.form) for w in extra):
@@ -1425,7 +1425,7 @@ def lines_by_clicking():
                 sides() != [True, False]:
             raise RuntimeError(f"{line.LineType}: {sides()}")
         if panel.another.isHidden() or \
-                panel.another.text() != "Another Solution (1 of 4)":
+                panel.another.text() != "Another solution (1 of 4)":
             raise RuntimeError(panel.another.text())
         seen = {tuple(sides())}
         for _ in range(3):

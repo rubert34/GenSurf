@@ -23,15 +23,18 @@ class Translate(Moved):
     PLACED = True
     INPUT_SLOTS = (
         ("Elements", "Elements to translate", None, False, True),
-        ("DirectionRef", "Direction: straight edge, axis, flat face or "
-         "plane (optional)", ("Edge", "Face"), True),
-        ("From", "From (a point)", ("Vertex",), False),
-        ("Onto", "To (a point)", ("Vertex",), False),
-        ("Axes", "Axes: coordinate system or datum plane (optional)", None,
+        ("DirectionRef",
+         "Direction: straight edge, axis or flat face (optional)",
+         ("Edge", "Face"), True),
+        ("From", "From: a point", ("Vertex",), False),
+        ("Onto", "To: a point", ("Vertex",), False),
+        ("Axes", "Axes: coordinate system or plane (else X, Y and Z)", None,
          True),
     )
     ENUMS = {"Mode": ("Direction", "Points", "X Y Z"),
              "Spacing": SPACINGS, "Result": ("Moved", ORIGINAL)}
+    FIRST = ("Mode",)
+    LABELS = {"Mode": "Move by"}
     SEGMENTED = ("Mode", "Spacing", "Result")
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Elements", "Translate",

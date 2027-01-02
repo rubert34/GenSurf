@@ -9,11 +9,11 @@ from PySide import QtCore, QtWidgets
 
 from freecad.GenSurf.features.changing import parts
 from freecad.GenSurf.features.picks import frame, shape_of
+from freecad.GenSurf.ui import look
 from freecad.GenSurf.ui.fillet_panel import MarkedTaskPanel
 from freecad.GenSurf.ui.numbers import number_field
 from freecad.GenSurf.ui.picking import from_observer, kind_of, place_of
 
-_SEEN = 6    # places that are shown before the list scrolls
 _ON = 1e-5   # of its size: an edge this close is part of the rail
 
 
@@ -25,28 +25,15 @@ class Places(QtWidgets.QGroupBox):
         self.panel, self.obj = panel, panel.obj
         self.name, self.title, self.parts = name, title, parts(name)
         self.unit = getattr(getattr(self.obj, name), "Unit", None)
-        column = QtWidgets.QVBoxLayout(self)
-        self.table = QtWidgets.QTableWidget(0, 2)
-        header = self.table.horizontalHeader()
-        header.setStyleSheet(
-            "QHeaderView::section { background: palette(button); "
-            "color: palette(button-text); padding: 2px; }")
-        header.setSectionResizeMode(QtWidgets.QHeaderView.Stretch)
-        self.table.setHorizontalHeaderLabels(["Place (%)", title])
-        self.table.verticalHeader().setVisible(False)
-        self.table.setSelectionBehavior(QtWidgets.QTableWidget.SelectRows)
-        self.table.setSelectionMode(QtWidgets.QTableWidget.SingleSelection)
-        self.table.setEditTriggers(QtWidgets.QTableWidget.NoEditTriggers)
+        column = look.narrow(QtWidgets.QVBoxLayout(self))
+        self.table = look.table(("Place (%)", title), numbered=False)
         column.addWidget(self.table)
         row = QtWidgets.QHBoxLayout()
         for text, action, tip in (
                 ("Add", self.add, "Add a place in the widest gap. Or click "
                  "on the rail, or on the sweep, where it goes"),
                 ("Remove", self.remove, "Remove the chosen place")):
-            button = QtWidgets.QPushButton(text)
-            button.setToolTip(tip)
-            button.clicked.connect(lambda _=False, a=action: a())
-            row.addWidget(button)
+            row.addWidget(look.button(text, tip, action), 1)
         column.addLayout(row)
         self.list()
 
@@ -63,7 +50,7 @@ class Places(QtWidgets.QGroupBox):
             QtCore.QTimer.singleShot(0, self.list)
 
     def list(self):
-        rows, header = self.rows(), self.table.horizontalHeader()
+        rows = self.rows()
         self.table.setRowCount(len(rows))
         for number, (at, value) in enumerate(rows):
             if self.unit is not None:
@@ -74,10 +61,8 @@ class Places(QtWidgets.QGroupBox):
                 self.table.setCellWidget(number, column, number_field(
                     shown, lambda new, r=number, c=column:
                     self._enter(r, c, new), **limits))
-        # as high as it has to be
         self.table.setVisible(bool(rows))
-        self.table.setFixedHeight(4 + header.sizeHint().height() + sum(
-            self.table.rowHeight(i) for i in range(min(len(rows), _SEEN))))
+        look.fit(self.table)
 
     def _enter(self, number, column, value):
         rows = [list(row) for row in self.rows()]
@@ -176,4 +161,4 @@ class ChangingTaskPanel(MarkedTaskPanel):
         for value, places in self.places.items():
             if name == places.parts["change"]:
                 self.latest = value
-                self._params.show_values()   # it may bring its end value
+                self._show_values()   # it may bring its end value

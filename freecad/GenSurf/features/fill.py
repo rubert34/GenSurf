@@ -56,10 +56,10 @@ class Fill(GSFeature):
     REQUIRED_LINKS = ()  # the ring may be in any of the three slots
     CUSTOM_PANEL = "fill"
     INPUT_SLOTS = (
-        ("Boundary", "Edges, Position", ("Edge", "Wire"), True, True),
-        ("BoundaryTangent", "Edges, Tangent", ("Edge",), True, True),
-        ("BoundaryCurvature", "Edges, Curvature", ("Edge",), True, True),
-        ("Supports", "Neighbours (only if an edge does not show its own)",
+        ("Boundary", "Edges as Position", ("Edge", "Wire"), True, True),
+        ("BoundaryTangent", "Edges as Tangent", ("Edge",), True, True),
+        ("BoundaryCurvature", "Edges as Curvature", ("Edge",), True, True),
+        ("Supports", "Neighbours (else each edge's own surface)",
          ("Face",), True, True),
         ("PassingPoints", "Points inside (optional)", ("Vertex",), True,
          True),

@@ -30,9 +30,10 @@ class Trim(SideChoice, GSFeature):
     HIDE_INPUTS = ("Elements",)
     REQUIRED_LINKS = ("Elements",)
     INPUT_SLOTS = (
-        ("Elements", "Elements to trim with each other (two or more)",
+        ("Elements", "Elements to trim with each other",
          ("Face", "Shell", "Edge", "Wire"), False, True),
     )
+    ADVANCED = ("Tolerance",)
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Elements", "Trim",
          "Elements that cut each other", None),
@@ -44,7 +45,8 @@ class Trim(SideChoice, GSFeature):
          "Carry a cut that stops short on to the border of the element",
          True),
         ("App::PropertyDistance", "Tolerance", "Trim",
-         "Extra boolean tolerance for near-touching geometry (fuzzy)",
+         "Elements this close to each other count as touching. Raise it only "
+         "if a cut fails where they almost touch",
          "0 mm"),
     )
 

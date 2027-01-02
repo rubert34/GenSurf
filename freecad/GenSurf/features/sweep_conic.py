@@ -95,7 +95,7 @@ _RAILS = {THREE: ("Rail1", "Rail2", "Rail5"),
           FIVE: ("Rail1", "Rail2", "Rail3", "Rail4", "Rail5")}
 
 
-CHANGE = Options({"Angle1": "Angle at rail 1", "Angle2": "Angle at last rail",
+CHANGE = Options({"Angle1": "First angle", "Angle2": "Last angle",
                   "Parameter": "Conic parameter"})
 
 
@@ -105,21 +105,20 @@ class SweepConic(Changeable, GSFeature):
     ALGO_VERSION = 3
     REQUIRED_LINKS = ("Rail1",)
     INPUT_SLOTS = (
-        ("Rail1", "Rail curve 1", ("Edge", "Wire"), False),
-        ("Rail2", "Rail curve 2", ("Edge", "Wire"), True),
-        ("Rail3", "Rail curve 3", ("Edge", "Wire"), True),
-        ("Rail4", "Rail curve 4", ("Edge", "Wire"), True),
-        ("Rail5", "Last rail curve", ("Edge", "Wire"), True),
-        ("TangentSurface1", "Tangent surface at rail 1", ("Face",), True),
-        ("TangentSurface2", "Tangent surface at the last rail", ("Face",),
+        ("Rail1", "Rail 1", ("Edge", "Wire"), False),
+        ("Rail2", "Rail 2", ("Edge", "Wire"), True),
+        ("Rail3", "Rail 3", ("Edge", "Wire"), True),
+        ("Rail4", "Rail 4", ("Edge", "Wire"), True),
+        ("Rail5", "Last rail", ("Edge", "Wire"), True),
+        ("TangentSurface1", "Surface to touch at rail 1", ("Face",), True),
+        ("TangentSurface2", "Surface to touch at the last rail", ("Face",),
          True),
     ) + CHANGE.slots
     CHANGE = CHANGE
     FIRST = ("Mode",)
     ENUMS = {"Mode": MODES, **CHANGE.enums}
     SEGMENTED = CHANGE.buttons
-    LABELS = {"Angle1": "Angle at rail 1", "Angle2": "Angle at last rail",
-              **CHANGE.labels}
+    LABELS = {"Mode": "Type", **CHANGE.titles, **CHANGE.labels}
     PROPERTIES = CHANGE.into((
         ("App::PropertyEnumeration", "Mode", "Sweep",
          "How the conic section is constrained", None),
@@ -138,11 +137,12 @@ class SweepConic(Changeable, GSFeature):
         ("App::PropertyLinkSub", "TangentSurface2", "Sweep",
          "Tangent surface at the last rail", None),
         ("App::PropertyAngle", "Angle1", "Sweep",
-         "Tangent angle from tangent surface 1", "0 deg"),
+         "Angle to the surface at rail 1; 0: smooth", "0 deg"),
         ("App::PropertyAngle", "Angle2", "Sweep",
-         "Tangent angle from tangent surface 2", "0 deg"),
+         "Angle to the surface at the last rail; 0: smooth", "0 deg"),
         ("App::PropertyFloat", "Parameter", "Sweep",
-         "Conic parameter: <0.5 ellipse, 0.5 parabola, >0.5 hyperbola",
+         "How full the section is: 0.5 is a parabola, less an ellipse, more "
+         "a hyperbola",
          0.5),
     ))
 

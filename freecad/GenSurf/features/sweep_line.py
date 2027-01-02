@@ -60,11 +60,13 @@ class SweepLine(Changeable, GSFeature):
     ALGO_VERSION = 2  # 2: smooth, exact sections (see sweep_engine)
     REQUIRED_LINKS = ("Rail1",)
     INPUT_SLOTS = (
-        ("Rail1", "Rail curve 1", ("Edge", "Wire"), False),
-        ("Rail2", "Rail curve 2 / middle / reference curve",
+        ("Rail1", "Rail 1", ("Edge", "Wire"), False),
+        ("Rail2", "Rail 2",
          ("Edge", "Wire"), True),
-        ("ReferenceSurface", "Reference surface", ("Face",), True),
-        ("Direction", "Draft direction (edge / planar face)",
+        ("ReferenceSurface", "Surface that the angle is measured from",
+         ("Face",), True),
+        ("Direction",
+         "Direction: straight edge, axis or flat face (else X Y Z below)",
          ("Edge", "Face"), True),
         ("TangentSurface1", "Surface to touch", ("Face",), True),
         ("TangentSurface2", "Second surface to touch", ("Face",), True),
@@ -73,7 +75,8 @@ class SweepLine(Changeable, GSFeature):
     FIRST = ("Mode",)
     ENUMS = {"Mode": MODES, **CHANGE.enums}
     SEGMENTED = CHANGE.buttons
-    LABELS = {"Join1": "Join with surface", "Length1": "Length 1",
+    LABELS = {"Mode": "Type", "DirectionVector": "Direction",
+              "Join1": "Join with surface", "Length1": "Length 1",
               "Join2": "Join with second surface", "Length2": "Length 2",
               **CHANGE.labels}
     PROPERTIES = CHANGE.into((
@@ -116,6 +119,11 @@ class SweepLine(Changeable, GSFeature):
                  TOUCH: ("TangentSurface1",),
                  TOUCH_TWO: ("TangentSurface1", "TangentSurface2")}
         return ("Rail1",) + names.get(obj.Mode, ()) + self.drawn(obj)
+
+    def called(self, obj, prop):
+        """What an input is called in this mode."""
+        return {(MIDDLE, "Rail2"): "Middle rail", (CURVE, "Rail2"):
+                "Curve that the angle is measured from"}.get((obj.Mode, prop))
 
     def unused(self, obj):
         used = {
@@ -163,7 +171,7 @@ class SweepLine(Changeable, GSFeature):
         else:
             d = App.Vector(obj.DirectionVector)
         if d.Length < 1e-12:
-            raise GSFeatureError("draft direction is null")
+            raise GSFeatureError("the direction is 0, 0, 0")
         d.normalize()
         return d
 
@@ -178,7 +186,7 @@ class SweepLine(Changeable, GSFeature):
         if mode in ("Between rails", "Rail 2 as middle"):
             if not obj.Rail2:
                 raise GSFeatureError(
-                    f"'{mode}' needs a second rail curve")
+                    f"'{mode}' needs a second rail")
             rails = Rails(wires + [rail_wire(obj.Rail2, "rail curve 2")])
             at = self.along(obj, rails)
             self.finding = self.found()
@@ -217,10 +225,12 @@ class SweepLine(Changeable, GSFeature):
         if not self.changes(obj, *_LENGTHS) and all(
                 getattr(obj, name).getValueAs("mm").Value < 1e-9
                 for name in _LENGTHS):
-            raise GSFeatureError("set Length 1 (and/or Length 2)")
+            raise GSFeatureError("both lengths are zero: enter Length 1, "
+                                 "Length 2 or both")
         if mode == CURVE:
             if not obj.Rail2:
-                raise GSFeatureError("pick the reference curve as rail 2")
+                raise GSFeatureError("pick the curve that the angle is "
+                                     "measured from")
             wires.append(rail_wire(obj.Rail2, "reference curve"))
         rails = Rails(wires)
         at = self.along(obj, rails)
@@ -231,8 +241,7 @@ class SweepLine(Changeable, GSFeature):
         if mode == "Angle to surface":
             if not obj.ReferenceSurface:
                 raise GSFeatureError(
-                    "pick the reference surface the angle is measured "
-                    "from")
+                    "pick the surface that the angle is measured from")
             face = support_faces(obj.ReferenceSurface, "reference surface")
         elif mode == DRAFT:
             draft = self._direction(obj)
@@ -244,7 +253,8 @@ class SweepLine(Changeable, GSFeature):
                 flat = t.cross(up)
                 if flat.Length < 1e-9:
                     raise GSFeatureError(
-                        "rail tangent is parallel to the surface normal")
+                        "the rail stands square to the surface somewhere, so "
+                        "no angle can be measured there")
                 flat.normalize()
             elif mode == CURVE:  # from the way to the curve
                 flat = crossing(leg, 1, f, p, t) - p
@@ -258,7 +268,8 @@ class SweepLine(Changeable, GSFeature):
                 flat = draft - t * draft.dot(t)
                 if flat.Length < 1e-9:
                     raise GSFeatureError(
-                        "rail tangent is parallel to the draft direction")
+                        "the rail runs along the direction somewhere, so no "
+                        "angle can be measured there")
                 flat.normalize()
                 up = t.cross(flat)
             ang = math.radians(at("Angle", leg, f))
@@ -330,7 +341,7 @@ class SweepLine(Changeable, GSFeature):
         if mode in ("Between rails", "Rail 2 as middle"):
             if not obj.Rail2:
                 raise GSFeatureError(
-                    f"'{mode}' needs a second rail curve")
+                    f"'{mode}' needs a second rail")
             q_pts = paired_stations(self, obj, p_pts, "Rail2",
                                     "rail curve 2")
             a_pts, b_pts = [], []
@@ -355,7 +366,8 @@ class SweepLine(Changeable, GSFeature):
 
         # angle-driven modes need a length
         if l1 < 1e-9 and l2 < 1e-9:
-            raise GSFeatureError("set Length 1 (and/or Length 2)")
+            raise GSFeatureError("both lengths are zero: enter Length 1, "
+                                 "Length 2 or both")
         ang = math.radians(obj.Angle.getValueAs("deg").Value)
         tg = tangents(p_pts)
 
@@ -371,7 +383,8 @@ class SweepLine(Changeable, GSFeature):
                 w = t.cross(n)
                 if w.Length < 1e-9:
                     raise GSFeatureError(
-                        "rail tangent is parallel to the surface normal")
+                        "the rail stands square to the surface somewhere, so "
+                        "no angle can be measured there")
                 w.normalize()
                 d = w * math.cos(ang) + n * math.sin(ang)
                 a_pts.append(p - d * l2)
@@ -384,7 +397,8 @@ class SweepLine(Changeable, GSFeature):
             d_p = dd - t * dd.dot(t)
             if d_p.Length < 1e-9:
                 raise GSFeatureError(
-                    "rail tangent is parallel to the draft direction")
+                    "the rail runs along the direction somewhere, so no "
+                    "angle can be measured there")
             d_p.normalize()
             e = t.cross(d_p)
             d = d_p * math.cos(ang) + e * math.sin(ang)

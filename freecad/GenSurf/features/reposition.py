@@ -16,9 +16,10 @@ class Reposition(Moved):
     REQUIRED_LINKS = ("Elements", "Onto")
     INPUT_SLOTS = (
         ("Elements", "Elements to reposition", None, False, True),
-        ("From", "From: coordinate system or datum plane (optional)", None,
+        ("From", "From: coordinate system or plane (else the document's)",
+         None,
          True),
-        ("Onto", "To: coordinate system or datum plane", None, False),
+        ("Onto", "To: coordinate system or plane", None, False),
     )
     ENUMS = {"Result": ("Moved", ORIGINAL)}
     SEGMENTED = ("Result",)

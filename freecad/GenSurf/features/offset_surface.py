@@ -63,11 +63,13 @@ class OffsetSurface(GSFeature):
     INPUT_SLOTS = (
         ("Source", "Surface to offset", ("Face", "Shell"), False),
     )
+    LABELS = {"Offset": "Distance", "Reverse": "Other side"}
     PROPERTIES = (
         ("App::PropertyLinkSub", "Source", "Offset",
          "Face or shell to offset", None),
         ("App::PropertyDistance", "Offset", "Offset",
-         "Offset distance along the surface normal", "1 mm"),
+         "Distance from the surface, at a right angle to it everywhere",
+         "1 mm"),
         ("App::PropertyBool", "Reverse", "Offset",
          "Offset to the other side", False),
         ("App::PropertyBool", "MakeSolid", "Offset",

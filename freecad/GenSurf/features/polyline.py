@@ -72,7 +72,7 @@ class Polyline(GSFeature):
     CUSTOM_PANEL = "polyline"
     REQUIRED_LINKS = ("Points",)
     INPUT_SLOTS = (
-        ("Points", "Points in order (2+)", ("Vertex",), False, True),)
+        ("Points", "Points, in order", ("Vertex",), False, True),)
     NUMBERED = {"Points": (("OwnCorners", 1, ("OwnRadii",)),)}
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Points", "Polyline",

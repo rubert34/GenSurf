@@ -23,19 +23,23 @@ from freecad.GenSurf.features import deleted
 from freecad.GenSurf.features.base import GSFeature
 from freecad.GenSurf.features.picks import split_path
 from freecad.GenSurf.features.pieces import pieces
+from freecad.GenSurf.ui import look
 from freecad.GenSurf.ui.numbers import count_field, property_field, show
 from freecad.GenSurf.ui.picking import (
     from_observer, kind_of, label_of, on_one_object, watch)
 from freecad.GenSurf.ui.qt_compat import is_apply, standard_buttons  # noqa: F401
 
+#: what a kind of shape is called
+KINDS = {"Vertex": "a point", "Edge": "an edge", "Wire": "a curve",
+         "Face": "a face", "Shell": "a surface of several faces",
+         "Solid": "a solid", "Compound": "an object of several parts",
+         "": "an object without a shape"}
 _LENGTH_TYPES = ("App::PropertyDistance", "App::PropertyLength")
 
 
 def error_text(err):
-    """Message for the panel's hint line; GenSurf issues also name the
-    inputs at fault."""
-    describe = getattr(err, "describe", None)
-    return describe() if describe else str(err)
+    """Message for the panel's hint line."""
+    return look.sentence(str(err))
 
 
 def issues_text(obj):
@@ -44,18 +48,26 @@ def issues_text(obj):
     from freecad.GenSurf.features.base import ERROR, WARNING
     proxy = getattr(obj, "Proxy", None)
     issues = proxy.issues() if hasattr(proxy, "issues") else []
-    return "\n".join(i.describe() for i in issues
+    return "\n".join(_told(proxy, i) for i in issues
                      if i.severity in (ERROR, WARNING))
 
 
-def _camel_label(name):
-    """LengthFwd -> 'Length Fwd'."""
-    out = []
-    for ch in name:
-        if ch.isupper() and out:
-            out.append(" ")
-        out.append(ch)
-    return "".join(out)
+def _told(proxy, issue):
+    """An issue in words: the message, and the inputs at fault that it does
+    not name itself, as the panel calls them."""
+    text, titles = look.sentence(issue.message), _titles(proxy)
+    names = dict.fromkeys(titles.get(name) or look.plain_label(name)
+                          for name in issue.faulty_properties)
+    missing = [name for name in names if name.lower() not in text.lower()]
+    return f"{text} See: {', '.join(missing)}." if missing else text
+
+
+def _titles(proxy):
+    """{property: what the panel calls it}, in short."""
+    titles = {slot[0]: look.input_words(slot[1])[0].split(":")[0]
+              for slot in _norm_slots(proxy)}
+    titles.update(getattr(proxy, "LABELS", {}))
+    return titles
 
 
 def _norm_slots(proxy):
@@ -81,20 +93,9 @@ def choose(obj, name, value):
         hook(obj)
 
 
-def _button_row():
-    holder = QtWidgets.QWidget()
-    row = QtWidgets.QHBoxLayout(holder)
-    row.setContentsMargins(0, 0, 0, 0)
-    row.setSpacing(2)
-    holder.setStyleSheet(  # what is on stands out in every theme
-        "QPushButton:checked { background: palette(highlight); "
-        "color: palette(highlighted-text); }")
-    return holder, row
-
-
 def _toggles(obj, options, error_cb):
     """Several on/off options as buttons side by side."""
-    holder, row = _button_row()
+    holder, row = look.button_row()
 
     def switch(name, on):
         try:
@@ -103,27 +104,31 @@ def _toggles(obj, options, error_cb):
         except Exception as err:
             error_cb(error_text(err))
     for name, text in options:
-        button = QtWidgets.QPushButton(text)
+        button = look.button(text, _doc(obj.Proxy, name), choice=True)
         button.setObjectName(name)
-        button.setCheckable(True)
         button.setChecked(bool(getattr(obj, name)))
         button.toggled.connect(lambda on, n=name: switch(n, on))
-        row.addWidget(button)
+        row.addWidget(button, 1)
     return holder
+
+
+def _doc(proxy, name):
+    """The hover text of an input or option."""
+    return next((spec[3] for spec in proxy.PROPERTIES if spec[1] == name),
+                "")
 
 
 def _buttons(obj, name, chosen):
     """A choice between few values, as buttons side by side."""
-    holder, row = _button_row()
+    holder, row = look.button_row()
     group = QtWidgets.QButtonGroup(holder)
     group.setExclusive(True)
     for value in obj.getEnumerationsOfProperty(name) or []:
-        button = QtWidgets.QPushButton(value)
-        button.setCheckable(True)
+        button = look.button(look.said(value), "",
+                             lambda v=value: chosen(v), choice=True)
         button.setChecked(value == getattr(obj, name))
-        button.clicked.connect(lambda _=False, v=value: chosen(v))
         group.addButton(button)
-        row.addWidget(button)
+        row.addWidget(button, 1)
     return holder
 
 
@@ -131,7 +136,7 @@ def _with_sign(field, texts, signed):
     """A number field with a button for what each sign does, such as
     Extend and Shorten. signed() is the value now; the buttons follow it,
     and turn it round."""
-    holder, row = _button_row()
+    holder, row = look.button_row()
     row.addWidget(field)
     group = QtWidgets.QButtonGroup(holder)
     buttons = [QtWidgets.QPushButton(text) for text in texts]
@@ -212,17 +217,17 @@ def make_param_widget(obj, ptype, name, error_cb, changed=None):
         cb.toggled.connect(commit(lambda v: setattr(obj, name, v)))
         return cb
 
-    if ptype == "App::PropertyEnumeration" and \
-            name in getattr(obj.Proxy, "SEGMENTED", ()):
-        return _buttons(obj, name, commit(lambda v: choose(obj, name, v)))
-
     if ptype == "App::PropertyEnumeration":
-        combo = QtWidgets.QComboBox()
         values = obj.getEnumerationsOfProperty(name) or []
-        combo.addItems(list(values))
-        combo.setCurrentText(str(getattr(obj, name)))
-        combo.currentTextChanged.connect(
-            commit(lambda v: choose(obj, name, v)))
+        if name in getattr(obj.Proxy, "SEGMENTED", ()) or \
+                look.as_buttons(values):
+            return _buttons(obj, name, commit(
+                lambda v: choose(obj, name, v)))
+        combo = QtWidgets.QComboBox()
+        combo.addItems([look.said(value) for value in values])
+        combo.setCurrentIndex(values.index(getattr(obj, name)))
+        combo.currentIndexChanged.connect(
+            commit(lambda number: choose(obj, name, values[number])))
         return combo
 
     if ptype == "App::PropertyVector":
@@ -234,13 +239,15 @@ def make_param_widget(obj, ptype, name, error_cb, changed=None):
             vector = App.Vector(getattr(obj, name))
             setattr(vector, axis, value)
             setattr(obj, name, vector)
+        row.setSpacing(4)
         for axis in "xyz":
-            row.addWidget(QtWidgets.QLabel(axis))
+            row.addWidget(QtWidgets.QLabel(axis.upper()))
             field = number(f"{name}.{axis}",
                            float(getattr(getattr(obj, name), axis)),
                            lambda v, a=axis: setter(a, v))
-            field.setMaximumWidth(70)
-            row.addWidget(field)
+            field.setMaximumWidth(74)
+            row.addWidget(field, 1)
+        row.addStretch()
         return holder
 
     return None  # unsupported types stay in the Property View only
@@ -254,7 +261,8 @@ def unused(obj):
     return hook(obj) if hook is not None else set()
 
 
-def build_params_box(obj, skip_names, error_cb, changed=None):
+def build_params_box(obj, skip_names, error_cb, changed=None,
+                     title="Parameters"):
     """Parameter group box for every non-link property of a feature.
     Shared by the declarative panel and custom (table) panels.
     changed(name) is called after an option was changed here."""
@@ -286,27 +294,29 @@ def build_params_box(obj, skip_names, error_cb, changed=None):
     def show_lengths(*_):
         for name, spin in lengths.items():
             show(spin, getattr(obj, name))
-    if hasattr(obj.Proxy, "mode_chosen"):
-        for name, _doc, w in rows:
-            if name == "Mode":
-                w.currentTextChanged.connect(show_lengths)
-    box = QtWidgets.QGroupBox("Parameters")
-    form = QtWidgets.QFormLayout(box)
+    box = QtWidgets.QGroupBox(title)
+    form = look.narrow(QtWidgets.QFormLayout(box))
     form.setRowWrapPolicy(QtWidgets.QFormLayout.WrapLongRows)
     form.setFieldGrowthPolicy(QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
     for name, doc, w in rows:
-        w.setToolTip(doc)
-        form.addRow(labels.get(name) or _camel_label(name), w)
+        form.addRow(labels.get(name) or look.plain_label(name), w)
+        doc = look.tip(doc, obj.getEnumerationsOfProperty(name) or ()
+                       if name in obj.Proxy.ENUMS else ())
+        for part in (w, form.labelForField(w)):
+            part.setToolTip(doc)
 
     def hide_unused():
         names = unused(obj)
         for name, _doc, w in rows:
             form.setRowVisible(w, name not in names)
+        box.in_use = any(name not in names for name, _doc, _w in rows)
+
     def show_values():
         for name, _doc, w in rows:
             if w.property("rawValue") is not None or isinstance(
                     w, QtWidgets.QAbstractSpinBox):
                 show(w, getattr(obj, name))
+
     box.hide_unused, box.show_lengths = hide_unused, show_lengths
     box.show_values = show_values
     hide_unused()
@@ -378,69 +388,97 @@ class FeatureTaskPanel(Panel):
         self.armed = None
         self._widgets = {}
         self._boxes = {}
+        self._clears = {}
 
-        self.form = QtWidgets.QWidget()
-        self.form.setWindowTitle(obj.Label or obj.Name)
-        layout = QtWidgets.QVBoxLayout(self.form)
-
-        first = getattr(obj.Proxy, "FIRST", ())
-        self._choice = build_params_box(
-            obj, {spec[1] for spec in obj.Proxy.PROPERTIES} - set(first),
-            lambda m: self.hint.setText(m), self._changed) if first else None
-        if self._choice is not None:   # it decides what comes below it
-            self._choice.setTitle("Definition")
+        self.form, layout = look.panel_form(obj)
+        first = set(getattr(obj.Proxy, "FIRST", ()))
+        folded = set(getattr(obj.Proxy, "ADVANCED", ()))
+        # what comes first decides what comes below it
+        self._choice = self._options(first, "Definition")
+        if self._choice is not None:
             layout.addWidget(self._choice)
 
-        for prop, label, expect, optional, multiple in self.slots:
-            box = QtWidgets.QGroupBox(label)
-            row = QtWidgets.QHBoxLayout(box)
-            field = QtWidgets.QLineEdit(self._describe(prop))
+        for prop, _label, _expect, _optional, _multiple in self.slots:
+            box = QtWidgets.QGroupBox()
+            box.setToolTip(look.tip(_doc(obj.Proxy, prop)))
+            row = look.narrow(QtWidgets.QHBoxLayout(box))
+            field = QtWidgets.QLineEdit()
             field.setReadOnly(True)
-            btn = QtWidgets.QPushButton("Select")
-            btn.setCheckable(True)
-            btn.clicked.connect(lambda _=False, p=prop: self._arm(p))
             row.addWidget(field)
-            row.addWidget(btn)
-            if multiple:
-                reset = QtWidgets.QPushButton("Reset")
-                reset.clicked.connect(
-                    lambda _=False, p=prop: self._reset_multi(p))
-                row.addWidget(reset)
+            btn = look.button("Select", "Then click it in the 3D view or in "
+                              "the model tree", lambda p=prop: self._arm(p),
+                              choice=True)
+            buttons = [btn]
+            self._clears[prop] = look.button(
+                "Clear", "Take out what was picked",
+                lambda p=prop: self._clear(p))
+            buttons.append(self._clears[prop])
+            look.same_width(buttons)
+            for each in buttons:
+                row.addWidget(each)
             layout.addWidget(box)
             self._widgets[prop] = (field, btn)
             self._boxes[prop] = box
+            self._show_pick(prop)
 
         self._add_rows(layout)
 
         self.hint = QtWidgets.QLabel("")
         self.hint.setWordWrap(True)
 
-        slot_props = {s[0] for s in self.slots} | set(first)
-        self._params = build_params_box(
-            self.obj, slot_props, lambda m: self.hint.setText(m),
-            self._changed)
+        self._params = self._options(
+            {spec[1] for spec in obj.Proxy.PROPERTIES}
+            - {s[0] for s in self.slots} - first - folded, "Parameters")
         if self._params is not None:
             layout.addWidget(self._params)
+        self._advanced = self._options(folded, "")
+        self._fold = None
+        if self._advanced is not None:
+            self._fold = look.Folded(
+                "Advanced", self._advanced, "Rarely needed: the usual "
+                "values suit most shapes", self._differs(folded))
+            layout.addWidget(self._fold)
 
         self.notes = QtWidgets.QLabel("")
         self.notes.setWordWrap(True)
         layout.addWidget(self.notes)
-        self.one_piece = QtWidgets.QPushButton("Keep One Piece")
-        self.one_piece.setToolTip("Press OK here, and go on with Nearest "
-                                  "Piece to choose which piece to keep")
-        self.one_piece.clicked.connect(self._keep_one)
-        layout.addWidget(self.one_piece)
-        self.another = QtWidgets.QPushButton()
-        self.another.setToolTip("Several results fit. The first one is the "
-                                "nearest to where the curves were clicked")
-        self.another.clicked.connect(self._take_another)
-        layout.addWidget(self.another)
+        self.one_piece = look.button(
+            "Keep one piece", "Press OK here, and go on with Nearest Piece "
+            "to choose which piece to keep", self._keep_one)
+        self.another = look.button(
+            "", "Several results fit. The first one is the nearest to where "
+            "the curves were clicked", self._take_another)
+        for each in (self.one_piece, self.another):
+            each.setVisible(False)   # until there is something to choose
+            layout.addWidget(each)
         layout.addWidget(self.hint)
         layout.addStretch()
 
         self._hide_unused()
         self._tell()
         self._arm_first_empty()
+
+    def _options(self, names, title):
+        """The box with these options; None if there are none."""
+        return build_params_box(
+            self.obj, {spec[1] for spec in self.obj.Proxy.PROPERTIES}
+            - set(names), lambda m: self.hint.setText(m), self._changed,
+            title)
+
+    def _differs(self, names):
+        """Is one of these options not as it is at first?"""
+        proxy = self.obj.Proxy
+        for _type, name, _group, _doc_text, usual in proxy.PROPERTIES:
+            if name in names and hasattr(self.obj, name):
+                value = getattr(self.obj, name)
+                if name in proxy.ENUMS:
+                    usual = proxy.ENUMS[name][0]
+                elif hasattr(value, "Value"):
+                    value, usual = value.Value, App.Units.Quantity(
+                        usual or 0).Value
+                if usual is not None and value != usual:
+                    return True
+        return False
 
     def _add_rows(self, layout):
         """Rows of its own that a panel puts below the inputs."""
@@ -449,9 +487,13 @@ class FeatureTaskPanel(Panel):
         names = unused(self.obj)
         for prop, box in self._boxes.items():
             box.setVisible(prop not in names)
-        for box in (self._choice, self._params):
+            self._show_pick(prop)   # a mode may call it something else
+        for box, shown in ((self._choice, self._choice),
+                           (self._params, self._params),
+                           (self._advanced, self._fold)):
             if box is not None:
                 box.hide_unused()
+                shown.setVisible(box.in_use)
 
     def _tell(self):
         """What the last recompute measured, and what was wrong."""
@@ -463,7 +505,7 @@ class FeatureTaskPanel(Panel):
         self.one_piece.setVisible(self._in_pieces())
         count = getattr(self.obj.Proxy, "fitting", 0)
         self.another.setVisible(count > 1 and self.obj.isValid())
-        self.another.setText("Another Solution ({} of {})".format(
+        self.another.setText("Another solution ({} of {})".format(
             getattr(self.obj.Proxy, "taken", 0) + 1, count))
 
     def _in_pieces(self):
@@ -493,7 +535,7 @@ class FeatureTaskPanel(Panel):
         if name == "Mode" and self._params is not None:
             self._params.show_lengths()   # a mode may bring its own
         elif hasattr(self.obj.Proxy, "option_chosen"):
-            self._params.show_values()
+            self._show_values()
         before = {p for p, box in self._boxes.items() if not box.isHidden()}
         self._hide_unused()
         after = {p for p, box in self._boxes.items() if not box.isHidden()}
@@ -505,35 +547,57 @@ class FeatureTaskPanel(Panel):
     def _is_multi(self, prop):
         return next(m for p, _l, _e, _o, m in self.slots if p == prop)
 
-    def _describe(self, prop):
+    def _names(self, prop):
+        """What was picked for an input, by name."""
         link = getattr(self.obj, prop, None)
-        if not link:
-            return ""
-        if self._is_multi(prop):
-            links = link if isinstance(link, list) else [link]
-            n = sum(max(len(subs), 1) for _o, subs in links)
-            return f"{n} picked"
-        linked, subs = link
-        return label_of(linked, subs[0] if subs else "")
+        links = link if isinstance(link, list) else [link] if link else []
+        return [label_of(linked, sub) for linked, subs in links
+                for sub in subs or ("",)]
 
-    def _reset_multi(self, prop):
-        Gui.Selection.clearSelection()  # so that the same can be picked again
-        setattr(self.obj, prop, None if on_one_object(self.obj, prop) else [])
+    def _words(self, prop):
+        """(title, what the empty field says) of an input; a feature can
+        call it after its mode with a ``called`` hook."""
+        label = next(lbl for p, lbl, _e, _o, _m in self.slots if p == prop)
+        called = getattr(self.obj.Proxy, "called", None)
+        return look.input_words(called(self.obj, prop) or label
+                                if called is not None else label)
+
+    def _show_pick(self, prop):
+        """The title of an input and what was picked for it."""
         field, _btn = self._widgets[prop]
-        field.setText("")
+        names, (title, empty) = self._names(prop), self._words(prop)
+        self._boxes[prop].setTitle(title)
+        field.setText(names[0] if len(names) == 1 else
+                      f"{len(names)} picked" if names else "")
+        field.setPlaceholderText(empty)
+        field.setToolTip("\n".join(names) or look.tip(empty))
+        optional, multiple = next(s[3:] for s in self.slots if s[0] == prop)
+        self._clears[prop].setVisible(bool(empty or optional or multiple))
+
+    def _clear(self, prop):
+        """Take out what was picked for an input."""
+        Gui.Selection.clearSelection()  # so that the same can be picked again
+        setattr(self.obj, prop, [] if self._is_multi(prop)
+                and not on_one_object(self.obj, prop) else None)
+        self._show_pick(prop)
         self.obj.Document.recompute()
         self._tell()
+        self._hide_unused()
         self._arm(prop)
+
+    def _show_values(self):
+        for box in (self._params, self._advanced):
+            if box is not None:
+                box.show_values()
 
     def _arm(self, prop):
         self.armed = prop
         for p, (field, btn) in self._widgets.items():
             btn.setChecked(p == prop)
-        label = next(lbl for pp, lbl, _e, _o, _m in self.slots
-                     if pp == prop)
-        extra = " (click several, in order)" if self._is_multi(prop) else ""
+        title, _empty = self._words(prop)
+        several = ". You can click several" if self._is_multi(prop) else ""
         self.hint.setText(
-            f"Click in the 3D view or the model tree: {label}{extra}")
+            f"Click in the 3D view or the model tree: {title}{several}.")
 
     def _arm_first_empty(self):
         hidden, proxy = unused(self.obj), self.obj.Proxy
@@ -548,12 +612,12 @@ class FeatureTaskPanel(Panel):
         self.armed = None
         for _field, btn in self._widgets.values():
             btn.setChecked(False)
-        self.hint.setText("All required inputs set — press OK to finish.")
+        self.hint.setText("Everything needed is picked. Press OK to finish.")
 
     def _clicked_again(self):
         """Something picked before was clicked at another place."""
         Gui.Selection.clearSelection()   # so that it can be clicked again
-        self._params.show_values()
+        self._show_values()
         self.obj.Document.recompute()
         self._tell()
 
@@ -588,7 +652,8 @@ class FeatureTaskPanel(Panel):
             kind = kind_of(picked, sub)
             if kind not in expect:
                 self.hint.setText(
-                    f"That is a {kind} — expected: {' or '.join(expect)}")
+                    f"That is {KINDS.get(kind, kind)}. Needed here: "
+                    f"{' or '.join(KINDS[k] for k in expect)}.")
                 return
         if self.armed in getattr(self.obj.Proxy, "WHOLE", ()):
             sub = split_path(sub)[0]   # the object, wherever it is clicked
@@ -612,7 +677,7 @@ class FeatureTaskPanel(Panel):
                 if any(o is picked and sub in (ss or [""])
                        for o, ss in current):
                     self.hint.setText(
-                        f"{label_of(picked, sub)} is picked already")
+                        f"{label_of(picked, sub)} is picked already.")
                     return
                 current.append((picked, [sub] if sub else [""]))
                 setattr(self.obj, self.armed, current)
@@ -622,12 +687,11 @@ class FeatureTaskPanel(Panel):
         except Exception as err:
             self.hint.setText(error_text(err))
             return
-        field, _btn = self._widgets[self.armed]
-        field.setText(self._describe(self.armed))
+        self._show_pick(self.armed)
         self.obj.Proxy.filled(self.obj, self.armed)
         if clicked is not None:
             Gui.Selection.clearSelection()   # to be clicked again
-        self._params.show_values()
+        self._show_values()
         self.obj.Document.recompute()  # live preview
         self._tell()
         self._hide_unused()

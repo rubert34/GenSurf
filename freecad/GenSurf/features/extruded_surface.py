@@ -28,27 +28,37 @@ class ExtrudedSurface(GSFeature):
     REQUIRED_LINKS = ("Profile",)
     INPUT_SLOTS = (
         ("Profile", "Profile curve or sketch", ("Edge", "Wire"), False),
-        ("DirectionRef", "Direction reference (optional)",
+        ("DirectionRef",
+         "Direction: straight edge, axis or flat face (optional)",
          ("Edge", "Face"), True),
     )
     ENUMS = {
         "DirectionMode": ("Auto", "Reference", "Vector"),
     }
+    LABELS = {"DirectionMode": "Direction", "Direction": "Along",
+              "LengthFwd": "Length", "LengthRev": "Length, other way"}
     PROPERTIES = (
         ("App::PropertyLinkSub", "Profile", "Extrude",
          "Edge or wire profile to sweep linearly", None),
         ("App::PropertyEnumeration", "DirectionMode", "Extrude",
-         "Auto: profile plane normal; Reference: from DirectionRef; "
-         "Vector: explicit Direction", None),
+         "Auto: at a right angle to the plane of the profile. Reference: "
+         "along what is picked. Vector: along three numbers", None),
         ("App::PropertyLinkSub", "DirectionRef", "Extrude",
-         "Straight edge or planar face defining the direction", None),
+         "Straight edge or axis to go along, or flat face to go away from at "
+         "a right angle", None),
         ("App::PropertyVector", "Direction", "Extrude",
-         "Extrusion direction (Vector mode)", App.Vector(0, 0, 1)),
+         "Direction as three numbers; only their proportion counts",
+         App.Vector(0, 0, 1)),
         ("App::PropertyDistance", "LengthFwd", "Extrude",
-         "Length along Direction", "10 mm"),
+         "How far it goes in the direction", "10 mm"),
         ("App::PropertyDistance", "LengthRev", "Extrude",
-         "Length against Direction", "0 mm"),
+         "How far it goes the opposite way from the profile", "0 mm"),
     )
+
+    def unused(self, obj):
+        needed = obj.DirectionMode == "Vector" or \
+            obj.DirectionMode == "Auto" and getattr(self, "finding", "")
+        return set() if needed else {"Direction"}
 
     def onChanged(self, obj, prop):
         super().onChanged(obj, prop)
@@ -64,14 +74,15 @@ class ExtrudedSurface(GSFeature):
         if mode == "Reference":
             if not obj.DirectionRef:
                 raise GSFeatureError(
-                    "DirectionMode is Reference but no DirectionRef is set")
+                    "pick what gives the direction: a straight edge, an axis "
+                    "or a flat face")
             return App.Vector(direction_from_link(obj.DirectionRef))
         if mode == "Auto":
             normal = profile_plane_normal(wires)
             if normal is not None:
                 return App.Vector(normal)
             self.finding = "The profile is straight or not flat, so it has " \
-                "no normal: Direction ({:g}, {:g}, {:g}) is used".format(
+                "no normal: Along ({:g}, {:g}, {:g}) is used".format(
                     *obj.Direction)
         return App.Vector(obj.Direction)
 
@@ -81,7 +92,8 @@ class ExtrudedSurface(GSFeature):
 
         d = self._direction(obj, wires)
         if d.Length < 1e-12:
-            raise GSFeatureError("Direction vector is null")
+            raise GSFeatureError("the direction is 0, 0, 0: at least one of "
+                                 "the three numbers has to be something else")
         d.normalize()
 
         fwd = obj.LengthFwd.getValueAs("mm").Value

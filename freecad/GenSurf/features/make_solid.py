@@ -24,14 +24,15 @@ class MakeSolid(GSFeature):
     TYPE_ID = "GenSurf::MakeSolid"
     REQUIRED_LINKS = ("Elements",)
     INPUT_SLOTS = (
-        ("Elements", "Surfaces forming a closed volume",
+        ("Elements", "Surfaces that enclose the solid",
          ("Face", "Shell"), False, True),
     )
+    LABELS = {"CapPlanarHoles": "Close flat openings"}
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Elements", "Make Solid",
          "Surfaces to solidify", None),
         ("App::PropertyBool", "CapPlanarHoles", "Make Solid",
-         "Close remaining planar openings with flat faces", True),
+         "Close openings whose border is flat with a face", True),
     )
 
     def build(self, obj):
@@ -87,12 +88,12 @@ def _caps(free):
             loop = None
         if loop is None or not loop.isClosed():
             raise GSFeatureError(
-                "an open boundary does not form a closed loop")
+                "the border of an opening does not close")
         plane = Part.makeCompound(loop.Edges).findPlane()
         if plane is None:
             raise GSFeatureError(
-                "a non-planar opening cannot be capped — close it with a "
-                "Fill surface and include it")
+                "an opening is not flat: close it with Fill, and add that "
+                "surface")
         for other, loops in groups:
             if _same_plane(plane, other, loop):
                 loops.append(loop)

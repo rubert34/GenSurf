@@ -1,6 +1,6 @@
 """Extract table panel.
 
-One table: Element | Propagation | Threshold. "Add" arms picking:
+One table: Element | Propagation | Up to angle. "Add" arms picking:
 every 3D click appends a row — and because FreeCAD's native box element
 selection (Edit > Box element selection) emits one selection event per
 captured element, sweeping a box while Add is armed bulk-fills the
@@ -10,10 +10,11 @@ and is not implemented yet.
 
 import FreeCAD as App
 import FreeCADGui as Gui
-from PySide import QtWidgets
+from PySide import QtCore, QtWidgets
 
 from freecad.GenSurf.features.extract import PROPAGATION
 from freecad.GenSurf.features.picks import shape_of
+from freecad.GenSurf.ui import look
 from freecad.GenSurf.ui.numbers import number_field
 from freecad.GenSurf.ui.picking import from_observer, label_of
 from freecad.GenSurf.ui.task_panels import (
@@ -26,36 +27,22 @@ class ExtractTaskPanel(Panel):
         self.created = created
         self.adding = False
 
-        self.form = QtWidgets.QWidget()
-        self.form.setWindowTitle(obj.Label or obj.Name)
-        layout = QtWidgets.QVBoxLayout(self.form)
-
+        self.form, layout = look.panel_form(obj)
         box = QtWidgets.QGroupBox("Elements to extract")
-        v = QtWidgets.QVBoxLayout(box)
-        self.table = QtWidgets.QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(
-            ["Element", "Propagation", "Threshold"])
-        self.table.horizontalHeader().setStyleSheet(
-            "QHeaderView::section { background: palette(button); "
-            "color: palette(button-text); padding: 2px; }")
-        self.table.verticalHeader().setStyleSheet(
-            "QHeaderView::section { background: palette(button); "
-            "color: palette(button-text); }")
-        self.table.horizontalHeader().setSectionResizeMode(
-            0, QtWidgets.QHeaderView.Stretch)
-        self.table.setSelectionBehavior(QtWidgets.QTableWidget.SelectRows)
-        self.table.setSelectionMode(QtWidgets.QTableWidget.SingleSelection)
-        self.table.setEditTriggers(QtWidgets.QTableWidget.NoEditTriggers)
-        self.table.setMinimumHeight(140)
+        v = look.narrow(QtWidgets.QVBoxLayout(box))
+        self.table = look.table(("Element", "Propagation", "Up to angle"),
+                                (0,))
+        look.as_wide_as(self.table, 1, max(PROPAGATION, key=len))
+        look.as_wide_as(self.table, 2, "90.00°")
         v.addWidget(self.table)
 
         row = QtWidgets.QHBoxLayout()
-        for label, cb in (("Add", self._arm),
-                          ("Remove", self._remove),
-                          ("Box select", self._box_select)):
-            b = QtWidgets.QPushButton(label)
-            b.clicked.connect(cb)
-            row.addWidget(b)
+        for label, cb, hover in (
+                ("Add", self._arm, "Then click faces or edges"),
+                ("Box select", self._box_select, "Then drag a box around "
+                 "faces or edges to take all of them at once"),
+                ("Remove", self._remove, "Take out the chosen row")):
+            row.addWidget(look.button(label, hover, cb), 1)
         v.addLayout(row)
         layout.addWidget(box)
 
@@ -82,8 +69,8 @@ class ExtractTaskPanel(Panel):
     def _arm(self):
         self.adding = True
         self.hint.setText(
-            "Click faces/edges to add rows — or sweep a box with "
-            "'Box select' to trap many at once.")
+            "Click faces or edges. Box select takes many at once: drag a "
+            "box around them.")
 
     def _box_select(self):
         self._arm()
@@ -91,8 +78,7 @@ class ExtractTaskPanel(Panel):
             Gui.runCommand("Std_BoxElementSelection")
         except Exception:
             self.hint.setText(
-                "Box element selection unavailable — use Edit menu > "
-                "Box element selection.")
+                "Choose Edit > Box element selection in the menu instead.")
 
     def _remove(self):
         r = self.table.currentRow()
@@ -144,22 +130,35 @@ class ExtractTaskPanel(Panel):
         thrs = list(self.obj.Thresholds or [])
         self.table.setRowCount(len(rows))
         for r, (linked, sub) in enumerate(rows):
-            self.table.setItem(r, 0, QtWidgets.QTableWidgetItem(
-                label_of(linked, sub)))
+            self.table.setItem(r, 0, look.cell(label_of(linked, sub)))
             combo = QtWidgets.QComboBox()
             combo.addItems(list(PROPAGATION))
             combo.setCurrentIndex(props[r] if r < len(props) else 0)
+            combo.setToolTip(look.tip(
+                "What is taken besides: nothing, all that is connected to "
+                "it, or what continues it smoothly"))
             combo.currentIndexChanged.connect(
-                lambda v, row=r: self._set_row_int(
-                    "Propagations", row, int(v), 0))
+                lambda v, row=r: self._set_propagation(row, int(v)))
             self.table.setCellWidget(r, 1, combo)
+            self.table.setItem(r, 2, look.cell(""))
+            self.table.removeCellWidget(r, 2)
+            if PROPAGATION[combo.currentIndex()] != "Tangent":
+                continue   # no angle matters
             spin = number_field(
                 App.Units.Quantity(
                     thrs[r] if r < len(thrs) and thrs[r] > 0 else 0.5,
                     App.Units.Angle),
                 lambda v, row=r: self._set_row_float(row, v),
                 lowest=0.01, highest=90.0, step=0.5)
+            spin.setToolTip(look.tip("Faces or edges that meet at up to "
+                                     "this angle continue each other"))
             self.table.setCellWidget(r, 2, spin)
+        look.fit(self.table, least=2)
+
+    def _set_propagation(self, row, value):
+        self._set_row_int("Propagations", row, value, 0)
+        # once the list that was opened is done
+        QtCore.QTimer.singleShot(0, self.refresh)
 
     def _set_row_float(self, row, value):
         vals = list(self.obj.Thresholds or [])
@@ -182,7 +181,7 @@ class ExtractTaskPanel(Panel):
         except Exception:
             return
         if shape.ShapeType not in ("Face", "Edge"):
-            self.hint.setText("pick faces or edges")
+            self.hint.setText("That is not a face or an edge.")
             return
         rows = self._rows()
         if any(o is picked and s == sub for o, s in rows):

@@ -48,8 +48,10 @@ OPTIONS = (
 )
 ENUMS = {"Touching": TOUCHING, "Section": SECTIONS, "Ends": ENDS}
 BUTTONS = ("Touching", "Section")
-LABELS = {"Touching": "It touches", "JoinSupport1": "Cut and join support 1",
-          "JoinSupport2": "Cut and join support 2"}
+LABELS = {"Touching": "Touches", "JoinSupport1": "Cut and join first",
+          "JoinSupport2": "Cut and join second",
+          "ReverseSide1": "Other side of first",
+          "ReverseSide2": "Other side of second"}
 
 
 def wants_rolling(obj):

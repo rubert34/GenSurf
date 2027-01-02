@@ -26,7 +26,7 @@ class Chamfer(stretches.OnStretches, GSFeature):
     HIDE_INPUTS = ("Edges",)
     REQUIRED_LINKS = ("Edges",)
     INPUT_SLOTS = (
-        ("Edges", "Edge(s) to chamfer", ("Edge",), False, True),
+        ("Edges", "Edges to chamfer", ("Edge",), False, True),
         stretches.SLOT,
     )
     ENUMS = {
@@ -35,24 +35,24 @@ class Chamfer(stretches.OnStretches, GSFeature):
         **stretches.ENUMS,
     }
     SEGMENTED = stretches.BUTTONS
-    LABELS = {"Length1": "Length 1", "Length2": "Length 2",
-              **stretches.LABELS}
+    LABELS = {"Mode": "Given", "Reverse": "Swap sides", **stretches.LABELS}
     CUSTOM_PANEL = "marked"
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Edges", "Chamfer",
          "Edges to bevel (on one surface object)", None),
         ("App::PropertyEnumeration", "Mode", "Chamfer",
-         "How the chamfer is dimensioned", None),
+         "Which two sizes are given", None),
         ("App::PropertyDistance", "Length1", "Chamfer",
-         "First chamfer length", "1 mm"),
+         "How far it goes from the edge on the first face", "1 mm"),
         ("App::PropertyDistance", "Length2", "Chamfer",
-         "Second chamfer length (Length1/Length2 mode)", "1 mm"),
+         "How far it goes from the edge on the second face", "1 mm"),
         ("App::PropertyAngle", "Angle", "Chamfer",
-         "Chamfer angle (Length1/Angle mode)", "45 deg"),
+         "Angle between the chamfer and the first face", "45 deg"),
         ("App::PropertyBool", "Reverse", "Chamfer",
-         "Swap which side gets which length", False),
+         "The first length goes to the other face", False),
         ("App::PropertyEnumeration", "Propagation", "Chamfer",
-         "Tangency follows smooth edge chains; Minimal only the picks",
+         "Tangency: also the edges that continue the picked ones smoothly. "
+         "Minimal: only the picked ones",
          None),
     ) + stretches.options("Chamfer")
 

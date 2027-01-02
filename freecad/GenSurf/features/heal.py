@@ -30,6 +30,10 @@ class Heal(GSFeature):
     INPUT_SLOTS = (
         ("Elements", "Surfaces to heal", ("Face", "Shell"), False, True),
     )
+    LABELS = {"MergingDistance": "Close gaps up to",
+              "FixSmallEdges": "Take out short edges",
+              "SmallEdgeThreshold": "Shorter than",
+              "Simplify": "Merge faces that are one"}
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Elements", "Heal",
          "Surfaces to repair", None),
@@ -37,11 +41,11 @@ class Heal(GSFeature):
          "Precision of the repairs; borders closer than this become one",
          "0.001 mm"),
         ("App::PropertyBool", "FixSmallEdges", "Heal",
-         "Remove edges shorter than the threshold", False),
+         "Take out edges that are shorter than the length below", False),
         ("App::PropertyDistance", "SmallEdgeThreshold", "Heal",
-         "Edges shorter than this are dissolved", "0.1 mm"),
+         "Edges shorter than this are taken out", "0.1 mm"),
         ("App::PropertyBool", "Simplify", "Heal",
-         "Merge adjacent faces lying on the same surface", False),
+         "Take out edges between faces that lie on the same surface", False),
     )
 
     def unused(self, obj):

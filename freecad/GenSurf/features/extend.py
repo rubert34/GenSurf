@@ -47,9 +47,9 @@ class Extend(GSFeature):
     INPUT_SLOTS = (
         ("Boundary", "End points of a curve, or edges of a surface",
          ("Vertex", "Edge"), False, True),
-        ("Element", "Element to extend (only if the pick leaves a doubt)",
+        ("Element", "Element to extend (else the one of the edge or point)",
          ("Face", "Edge", "Wire"), True),
-        ("UpTo", "Up to (a surface, plane or curve)",
+        ("UpTo", "Up to: a surface, plane or curve",
          ("Face", "Edge", "Wire"), False),
     )
     ENUMS = {
@@ -59,6 +59,7 @@ class Extend(GSFeature):
         "Result": ("Combined", "Separate"),
     }
     SEGMENTED = ("Mode", "Limit", "Result")
+    LABELS = {"Mode": "Goes on"}
     SIGNS = {"Length": ("Extend", "Shorten")}   # what + and - do
     PROPERTIES = (
         ("App::PropertyLinkSub", "Boundary", "Extend",
@@ -67,7 +68,7 @@ class Extend(GSFeature):
          "The curve or surface to extend, when the pick alone leaves a "
          "doubt (an edge between two faces, or a border curve)", None),
         ("App::PropertyEnumeration", "Mode", "Extend",
-         "Natural: the element's own mathematics go on, exactly. Tangent: "
+         "Natural: the element's own curve goes on, exactly. Tangent: "
          "straight on. Curvature: an arc, bent as the element is at the "
          "border", None),
         ("App::PropertyEnumeration", "Limit", "Extend",

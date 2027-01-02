@@ -103,15 +103,16 @@ class SweepExplicit(Changeable, GSFeature):
     #                   3: the same along one rail
     REQUIRED_LINKS = ("Profile", "Rail1")
     INPUT_SLOTS = (
-        ("Profile", "Profile to sweep", ("Edge", "Wire"), False),
-        ("Rail1", "Rail curve", ("Edge", "Wire"), False),
-        ("Rail2", "Rail curve 2 (2 rails mode)",
+        ("Profile", "Profile curve or sketch", ("Edge", "Wire"), False),
+        ("Rail1", "Rail 1", ("Edge", "Wire"), False),
+        ("Rail2", "Rail 2",
          ("Edge", "Wire"), True),
-        ("ReferenceSurface", "Reference surface (rail must lie on it)",
+        ("ReferenceSurface", "Surface that the rail lies on (optional)",
          ("Face",), True),
-        ("Direction", "Direction (edge / planar face)",
+        ("Direction",
+         "Direction: straight edge, axis or flat face (else X Y Z below)",
          ("Edge", "Face"), True),
-        ("Spine", "Spine (blank: rail 1)", ("Edge", "Wire"), True),
+        ("Spine", "Spine (else rail 1)", ("Edge", "Wire"), True),
     ) + CHANGE.slots
     CHANGE = CHANGE
     CHANGES_SINCE = 3
@@ -123,7 +124,8 @@ class SweepExplicit(Changeable, GSFeature):
         **CHANGE.enums,
     }
     SEGMENTED = CHANGE.buttons
-    LABELS = CHANGE.labels
+    LABELS = {"Mode": "Type", "DirectionVector": "Direction",
+              **CHANGE.labels}
     PROPERTIES = CHANGE.into((
         ("App::PropertyEnumeration", "Mode", "Sweep",
          "How the profile is carried along the rail", None),
@@ -388,7 +390,7 @@ class SweepExplicit(Changeable, GSFeature):
             else:
                 d = App.Vector(obj.DirectionVector)
             if d.Length < 1e-12:
-                raise GSFeatureError("the direction is null")
+                raise GSFeatureError("the direction is 0, 0, 0")
             d.normalize()
             ps.setBiNormalMode(d)
 

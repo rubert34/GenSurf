@@ -41,19 +41,22 @@ class OffsetCurve3D(GSFeature):
     REQUIRED_LINKS = ("Curve",)
     INPUT_SLOTS = (
         ("Curve", "Curve to offset", ("Edge", "Wire"), False),
-        ("DirectionRef", "Direction (edge / planar face, optional)",
+        ("DirectionRef",
+         "Direction: straight edge, axis or flat face (optional)",
          ("Edge", "Face"), True),
     )
     PROPERTIES = (
         ("App::PropertyLinkSub", "Curve", "Offset Curve 3D",
          "Curve to offset", None),
         ("App::PropertyLinkSub", "DirectionRef", "Offset Curve 3D",
-         "Direction reference: straight edge or planar face normal", None),
+         "The offset is square to this straight edge or axis, or lies along "
+         "this flat face", None),
         ("App::PropertyVector", "Direction", "Offset Curve 3D",
-         "Explicit direction (used when no reference is picked)",
+         "Direction that the offset is square to, as three numbers",
          App.Vector(0, 0, 1)),
         ("App::PropertyDistance", "Offset", "Offset Curve 3D",
-         "Offset distance", "1 mm"),
+         "Distance between the two curves, as seen along the direction",
+         "1 mm"),
         ("App::PropertyBool", "ReverseDirection", "Offset Curve 3D",
          "Offset to the other side", False),
         ("App::PropertyEnumeration", "CornerType", "Offset Curve 3D",
@@ -62,15 +65,17 @@ class OffsetCurve3D(GSFeature):
     )
     ENUMS = {"CornerType": ("Sharp", "Round")}
     SEGMENTED = ("CornerType",)
-    LABELS = {"CornerType": "Corners", "ReverseDirection": "Other side"}
+    LABELS = {"Offset": "Distance", "CornerType": "Corners",
+              "ReverseDirection": "Other side"}
 
     #: what the last build found out, for the panel
     finding = ""
     _seen = True        # whether the last build drew it as it is seen
 
     def unused(self, obj):
-        return set() if self.algo_version(obj) >= 3 and self._seen \
-            else {"CornerType"}
+        names = {"Direction"} if obj.DirectionRef else set()
+        return names if self.algo_version(obj) >= 3 and self._seen \
+            else names | {"CornerType"}
 
     def _as_seen(self, obj, wire, d, dist):
         """Version 3, for a curve that is nowhere parallel to the
@@ -119,7 +124,7 @@ class OffsetCurve3D(GSFeature):
         else:
             d = App.Vector(obj.Direction)
         if d.Length < 1e-12:
-            raise GSFeatureError("the offset direction is null")
+            raise GSFeatureError("the direction is 0, 0, 0")
         d.normalize()
 
         dist = obj.Offset.getValueAs("mm").Value

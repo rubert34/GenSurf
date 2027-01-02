@@ -22,30 +22,38 @@ class Sphere(GSFeature):
     REQUIRED_LINKS = ("Center",)
     INPUT_SLOTS = (
         ("Center", "Center point", ("Vertex",), False),
-        ("Axis", "Sphere axis (blank: absolute Z)", ("Edge", "Face"),
+        ("Axis", "Axis: straight edge or flat face (else Z)", ("Edge", "Face"),
          True),
     )
     ENUMS = {
         "Limitation": ("Angles", "Whole sphere"),
     }
+    LABELS = {"Limitation": "Keep",
+              "ParallelStart": "From latitude", "ParallelEnd": "To latitude",
+              "MeridianStart": "From longitude",
+              "MeridianEnd": "To longitude"}
     PROPERTIES = (
         ("App::PropertyLinkSub", "Center", "Sphere",
          "Center point", None),
         ("App::PropertyLinkSub", "Axis", "Sphere",
          "Axis: straight edge, or planar face normal", None),
         ("App::PropertyDistance", "Radius", "Sphere",
-         "Sphere radius", "20 mm"),
+         "Radius of the sphere", "20 mm"),
         ("App::PropertyEnumeration", "Limitation", "Sphere",
-         "Angle-bounded patch or the whole sphere", None),
+         "A part between angles, or the whole sphere", None),
         ("App::PropertyAngle", "ParallelStart", "Sphere",
-         "Parallel (latitude) start angle", "-45 deg"),
+         "Lowest latitude: 0° is the equator, -90° the bottom", "-45 deg"),
         ("App::PropertyAngle", "ParallelEnd", "Sphere",
-         "Parallel (latitude) end angle", "45 deg"),
+         "Highest latitude: 90° is the top", "45 deg"),
         ("App::PropertyAngle", "MeridianStart", "Sphere",
-         "Meridian (longitude) start angle", "0 deg"),
+         "Where it starts around the axis", "0 deg"),
         ("App::PropertyAngle", "MeridianEnd", "Sphere",
-         "Meridian (longitude) end angle", "180 deg"),
+         "Where it ends around the axis", "180 deg"),
     )
+
+    def unused(self, obj):
+        return {"ParallelStart", "ParallelEnd", "MeridianStart",
+                "MeridianEnd"} if obj.Limitation == "Whole sphere" else set()
 
     def build(self, obj):
         center = _vertex_point(obj.Center, "Center")
@@ -61,7 +69,7 @@ class Sphere(GSFeature):
             except GSFeatureError:
                 d = App.Vector(direction_from_link(obj.Axis))
         if d.Length < 1e-12:
-            raise GSFeatureError("axis direction is null")
+            raise GSFeatureError("the axis has no length")
         d.normalize()
 
         # exact analytic sphere in place — no transform, no approximation
@@ -77,7 +85,8 @@ class Sphere(GSFeature):
         p1 = obj.ParallelEnd.getValueAs("deg").Value
         if not -90 - 1e-9 <= p0 < p1 <= 90 + 1e-9:
             raise GSFeatureError(
-                "parallel angles must satisfy -90 <= start < end <= 90")
+                "the latitudes have to go up, from -90° at the lowest to 90° "
+                "at the highest")
         m0 = obj.MeridianStart.getValueAs("deg").Value
         m1 = obj.MeridianEnd.getValueAs("deg").Value
         span = (m1 - m0) % 360.0

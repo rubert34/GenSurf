@@ -105,8 +105,8 @@ def face_normal_at(face, p, near=None):
     n = App.Vector(face.normalAt(u, v))
     if n.Length < 1e-12:
         raise GSFeatureError(
-            "the surface normal is undefined near a station point "
-            "(singular point, e.g. a cone apex)")
+            "the surface comes to a point there, like the tip of a cone, so "
+            "no angle to it can be measured")
     n.normalize()
     return n
 
@@ -151,7 +151,8 @@ def rotation_between(a, b):
     a = App.Vector(a)
     b = App.Vector(b)
     if a.Length < 1e-12 or b.Length < 1e-12:
-        raise GSFeatureError("cannot orient along a null direction")
+        raise GSFeatureError(
+            "a direction has no length, so the profile cannot follow it")
     a.normalize()
     b.normalize()
     axis = a.cross(b)
