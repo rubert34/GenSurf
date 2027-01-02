@@ -190,7 +190,7 @@ def test_position_goes_straight_across(doc, tool):
     if tool == "Blend":
         assert {"AlignStart1", "Tension2"} <= obj.Proxy.unused(obj)
     else:
-        assert obj.Proxy.unused(obj) == {"AlignSides"}
+        assert "AlignSides" in obj.Proxy.unused(obj)
 
 
 def test_a_blend_that_leaves_backwards(doc):

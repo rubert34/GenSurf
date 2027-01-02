@@ -277,7 +277,8 @@ class Rounding:
         if conic:
             return self._conic(obj, ConicFillet(
                 shape, edges, ball, obj.ConicParameter), ball, ball)
-        out = rounded(shape, edges, ball, self.algo_version(obj) >= 2)
+        version = self.algo_version(obj)
+        out = rounded(shape, edges, ball, version >= 2, version >= 3)
         if out is None:
             raise GenSurfError(
                 "fillet-failed", f"no fillet with a radius of {_mm(ball)} "

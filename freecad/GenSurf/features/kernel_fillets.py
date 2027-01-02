@@ -7,14 +7,24 @@ tolerances get in the way. So what it refuses is tried again larger.
 
 Where edges meet in a way it does not know, it may give back a valid solid
 with a face that runs far out of the model. That is not taken for a result.
+
+Where three edges of curved faces meet, it fills the corner with a patch
+that touches its border and sags inside, by some percent of the radius. The
+ball that rolls there leaves a piece of itself: that is put in instead.
 """
 
+import math
+
+import FreeCAD as App
 import Part
+import numpy as np
+from Part import ShapeFix
 
 from .base import KERNEL_ERRORS
 
 _LARGER = 3.0
 _USUAL = 100.0      # mm: edges of this length are no problem
+_ON_BALL = 3e-4     # of the radius: as far as a border may be from the ball
 
 
 def inner_point(face):
@@ -85,13 +95,74 @@ def _numbers(shape, edges):
             for edge in edges]
 
 
-def rounded(shape, edges, radius, check=True):
-    """shape with a round fillet, or None"""
+def rounded(shape, edges, radius, check=True, balls=True):
+    """shape with a round fillet, or None. balls: with a piece of a ball in
+    each corner that has one."""
     at = _numbers(shape, edges)
-    return at_any_size(
+    out = at_any_size(
         shape, sum(e.Length for e in edges), radius,
         lambda there, factor: there.makeFillet(
             factor * radius, [there.Edges[i] for i in at]), check)
+    return with_balls(out, radius) if balls and out is not None else out
+
+
+def with_balls(filleted, radius, smaller=False):
+    """The shape with a piece of a ball for each patch whose border lies on
+    one of this radius, or smaller."""
+    swaps = []
+    for face in filleted.Faces:
+        if not isinstance(face.Surface, Part.BSplineSurface) or \
+                face.Area > 4 * math.pi * radius ** 2:
+            continue
+        try:
+            new = _ball_piece(face, radius, smaller)
+        except KERNEL_ERRORS:
+            continue
+        if new is not None:
+            swaps.append((face, new))
+    if not swaps:
+        return filleted
+    out = filleted.replaceShape(swaps)
+    return out if out.isValid() else filleted
+
+
+def _ball_piece(face, radius, smaller):
+    """What the border of a face cuts out of a ball, if it lies on one."""
+    edges = [edge for edge in face.OuterWire.OrderedEdges
+             if not edge.Degenerated]
+    if len(face.Wires) != 1 or len(edges) < 3:
+        return None
+    places = np.array([tuple(p) for e in edges for p in e.discretize(9)])
+    start = places.mean(axis=0)
+    places = (places - start) / radius
+    found, _rest, rank, _sizes = np.linalg.lstsq(
+        np.column_stack((2 * places, np.ones(len(places)))),
+        (places ** 2).sum(axis=1), rcond=1e-9)
+    off = np.linalg.norm(places - found[:3], axis=1)
+    size = (off.min() + off.max()) / 2 if smaller else 1.0
+    if rank < 4 or size > 1 + _ON_BALL or \
+            np.abs(off - size).max() > _ON_BALL * size:
+        return None
+    radius, found = radius * size, found / size
+    centre = App.Vector(*(start + radius * found[:3]))
+    # the seam and the poles away from the piece
+    middle = (face.CenterOfMass - centre).normalize()
+    ball = Part.Sphere()
+    ball.Radius = radius
+    ball.transform(App.Placement(centre, App.Rotation(
+        middle, App.Vector(), App.Vector(), "XYZ")).toMatrix())
+    wire, top = Part.Wire(edges), centre + middle * radius
+    for border in (wire, wire.reversed()):      # which way it has to run
+        mend = ShapeFix.Face(Part.Face(ball, border))
+        mend.perform()
+        new = mend.face()
+        at = new.Surface.parameter(top)
+        if new.isValid() and new.Area > 0 and new.isPartOfDomain(*at):
+            if new.normalAt(*at).dot(face.normalAt(
+                    *face.Surface.parameter(top))) < 0:
+                new.reverse()
+            return new
+    return None
 
 
 def bevelled(shape, edges, first, second, check=True):

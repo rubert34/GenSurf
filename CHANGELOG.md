@@ -310,6 +310,13 @@ current names of the operators.
   code, `package.xml` and the whole test suite on FreeCAD 26.3.
 
 ### Fixed
+- Edge Fillet: where three edges meet beside a curved face, the corner is an
+  exact piece of a ball. It sagged by some percent of the radius, which showed
+  in reflections. Existing fillets: *Upgrade to current algorithm*.
+- Smooth Curve is much faster on curves with sharp corners, and what is kept
+  beside a gap stays where it is.
+- Edge Fillet and Chamfer GS keep every picked edge, holes, and the other
+  pieces of the object, and work around inner corners and at any size.
 - Fillets and chamfers on a solid from Make Solid or Cut came out wrong or were
   refused when its surfaces faced inwards. This also goes for solids from
   elsewhere. Recompute the Make Solid or Cut once.

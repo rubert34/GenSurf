@@ -483,3 +483,48 @@ def test_a_solid_from_surfaces_facing_inwards_can_be_rounded(doc):
     assert solid.Shape.Volume == pytest.approx(8000)
     made = solid.Shape.makeFillet(2, solid.Shape.Edges[:1])
     assert made.isValid() and made.Volume < 8000
+
+
+def _box_with_a_curved_wall(deep=5):
+    wall = Part.BSplineSurface()
+    wall.interpolate([[V(x, 35 - deep * ((x - 20) ** 2 / 400 + z * z / 1600),
+                         z) for z in (-10, 10, 30, 50)]
+                      for x in (-10, 5, 20, 35, 50)])
+    solid, = Part.makeBox(40, 40, 40).common(
+        wall.toShape().extrude(V(0, -80, 0))).Solids
+    return solid, [f"Edge{i + 1}" for i, e in enumerate(solid.Edges)
+                   if e.BoundBox.ZMax < 0.01 or e.BoundBox.ZLength > 20]
+
+
+@pytest.mark.parametrize("deep, more", (
+    (5, {}), (5, {"Along": "Changing", "EndRadius": 2}),
+    (1, {"Continuity": "Curvature"})))
+def test_a_corner_beside_a_curved_face_is_a_piece_of_a_ball(doc, deep, more):
+    """The kernel's own patch sags there by some percent of the radius."""
+    solid, edges = _box_with_a_curved_wall(deep)
+    made = _make(doc, "edge_fillet", Edges=[(_put(doc, solid), edges)],
+                 Radius=2, **more)
+    assert made.Shape.isValid() and not _keys(made)
+    if "Continuity" not in more:
+        small = [f for f in made.Shape.Faces if f.Area < 8]
+        assert len(small) == 4 and all(isinstance(f.Surface, Part.Sphere) and
+                   f.Surface.Radius == pytest.approx(2, rel=1e-4)
+                   for f in small)
+
+
+def test_curvature_in_such_a_corner_works_or_is_refused_in_words(doc):
+    solid, edges = _box_with_a_curved_wall()
+    made = _make(doc, "edge_fillet", Edges=[(_put(doc, solid), edges)],
+                 Radius=2, Continuity="Curvature")
+    assert _keys(made) in ([], ["fillet-failed"])
+
+
+def test_an_older_fillet_keeps_its_corners(doc):
+    solid, edges = _box_with_a_curved_wall()
+    made = _make(doc, "edge_fillet", Edges=[(_put(doc, solid), edges)],
+                 Radius=2)
+    made.GenSurfAlgo = 2
+    made.touch()
+    doc.recompute()
+    assert not all(isinstance(f.Surface, Part.Sphere)
+                   for f in made.Shape.Faces if f.Area < 8)

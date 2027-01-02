@@ -1019,11 +1019,15 @@ class SmoothFillet(RoundFillet, Outcome):
                 edges.append(new or edge)
             wire_ = self._wire(edges, wire) if changed else wire
             wires.insert(0 if wire.isSame(outer) else len(wires), wire_)
+        new = None
         if isinstance(face.Surface, Part.Plane):
-            new = Part.Face(wires)
-            if not new.isValid():       # a wire that runs the other way
-                new.fix(1e-7, 1e-7, 1e-5)
-        else:
+            try:
+                new = Part.Face(wires)
+                if not new.isValid():   # a wire that runs the other way
+                    new.fix(1e-7, 1e-7, 1e-5)
+            except KERNEL_ERRORS:       # a little off the plane
+                pass
+        if new is None:
             new = Part.Face(face.Surface, wires[0])
             new.validate()
             if len(wires) > 1:
@@ -1035,13 +1039,20 @@ class SmoothFillet(RoundFillet, Outcome):
             new.reverse()
         return new
 
-    @staticmethod
-    def _wire(edges, before):
-        """One wire of edges. With a changing radius the kernel's own ones
-        may end a little beside their corners."""
-        out = Part.Wire(Part.__sortEdges__(edges))
-        if len(out.Edges) < len(edges):
-            loose = max(v.Tolerance for v in before.Vertexes)
+    def _wire(self, edges, before):
+        """One wire of edges. With a changing radius, or beside a curved
+        face, the kernel's own ones may end a little beside their corners."""
+        try:
+            out = Part.Wire(Part.__sortEdges__(edges))
+        except KERNEL_ERRORS:
+            out = None
+        if out is None or len(out.Edges) < len(edges):
+            gap = max(min(a.Point.distanceToPoint(b.Point)
+                          for b in other.Vertexes for a in edge.Vertexes)
+                      for edge, other in zip(edges, edges[1:] + edges[:1]))
+            if gap > self.apart * self.ball:
+                raise self._unfit()
+            loose = max(1.01 * gap, *(v.Tolerance for v in before.Vertexes))
             edges = [edge.copy() for edge in edges]
             for edge in edges:
                 edge.fixTolerance(loose, Part.Vertex)

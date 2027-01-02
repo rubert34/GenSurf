@@ -20,7 +20,7 @@ import Part
 from .base import GenSurfError, KERNEL_ERRORS
 from .extract import (PROPAGATION, _edges_shared_vertex, _edges_smooth,
                       _propagate)
-from .kernel_fillets import at_any_size
+from .kernel_fillets import at_any_size, with_balls
 from .skin import array
 from .turns import on_edge
 
@@ -440,15 +440,16 @@ def _rows(base, steps):
 def _filleted(base, rows):
     """base with these radii along its edges"""
     length = sum(base.Edges[number - 1].Length for number, _a, _b in rows)
+    most = max(max(a, b) for _number, a, b in rows)
     out = at_any_size(
-        base, length, max(max(a, b) for _number, a, b in rows),
+        base, length, most,
         lambda there, factor: _by_object(there, [
             (number, factor * a, factor * b) for number, a, b in rows]))
     if out is None:
         raise GenSurfError(
             "fillet-failed", "there is no room for a fillet of this size "
             "everywhere: make it smaller, or let it change more slowly")
-    return out
+    return with_balls(out, most, True)
 
 
 def _by_object(base, rows):
