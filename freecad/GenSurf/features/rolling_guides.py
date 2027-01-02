@@ -13,6 +13,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from . import smooth_spline
 from .base import GenSurfError
 from .loft_sections import Section
 from .rolling import (Ball, MOST, OVER, Rolling, TURN, Touch, Track,
@@ -79,9 +80,12 @@ def _smoothed(pieces, closed):
             continue
         ring = bool(closed and len(rows) == 1
                     and ways[-1] @ ways[0] > math.cos(_BEND))
-        curve = Part.BSplineCurve()
-        curve.interpolate([App.Vector(*p) for p in (
-            row[:-1] if ring else row)], PeriodicFlag=ring)
+        places = [App.Vector(*p) for p in row]
+        if ring:
+            curve = smooth_spline.through(places[:-1], closed=True)
+        else:
+            curve = Part.BSplineCurve()
+            curve.interpolate(places)
         out.append((curve, curve.FirstParameter, curve.LastParameter))
     return out
 

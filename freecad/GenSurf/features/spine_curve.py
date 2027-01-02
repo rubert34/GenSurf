@@ -16,6 +16,7 @@ beside each other.
 import FreeCAD as App
 import Part
 
+from . import smooth_spline
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    curve_wires, plane_from_link, resolve_linksub,
                    make_feature, KERNEL_ERRORS)
@@ -69,6 +70,7 @@ def _face_each_other(links):
 
 class SpineCurve(GSFeature):
     TYPE_ID = "GenSurf::SpineCurve"
+    ALGO_VERSION = 2  # the curvature is continuous at the planes
     REQUIRED_LINKS = ("Sections",)
     INPUT_SLOTS = (
         ("Sections", "Planes or flat curves, in order (2+)",
@@ -235,9 +237,13 @@ class SpineCurve(GSFeature):
 
         bs = Part.BSplineCurve()
         try:
-            bs.interpolate(Points=pts, PeriodicFlag=closed,
-                           Tangents=tangents,
-                           TangentFlags=[True] * len(pts), Scale=False)
+            if self.algo_version(obj) >= 2:
+                bs = smooth_spline.through(
+                    pts, dict(enumerate(tangents)), closed)
+            else:       # the curvature jumped at each plane
+                bs.interpolate(Points=pts, PeriodicFlag=closed,
+                               Tangents=tangents,
+                               TangentFlags=[True] * len(pts), Scale=False)
         except KERNEL_ERRORS as err:
             raise GSFeatureError(f"spine interpolation failed ({err})")
         return bs.toShape()

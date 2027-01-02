@@ -418,3 +418,17 @@ def test_a_solid_offset_does_not_cross_itself(doc):
     assert _keys(offset("2.5 mm")) == ["offset-too-far"]
     fine = offset("1.5 mm")
     assert not _keys(fine) and len(fine.Shape.Solids) == 1
+
+
+def test_every_tool_names_the_picked_element_that_is_gone(doc):
+    box = doc.addObject("Part::Box", "Box")
+    doc.recompute()
+    for kind, prop in (("extract", "Elements"), ("heal", "Elements"),
+                       ("join", "Elements"), ("boundary_curves", "Edge")):
+        out = _make(doc, kind)
+        link = (box, ["Edge99"])
+        setattr(out, prop, [link] if "List" in
+                out.getTypeIdOfProperty(prop) else link)
+        doc.recompute()
+        said = [i.message for i in out.Proxy.issues()]
+        assert any("Edge99" in text for text in said), (kind, said)

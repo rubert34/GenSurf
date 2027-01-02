@@ -21,16 +21,18 @@ import FreeCAD as App
 import Part
 
 
-def through(points, tangents=None, closed=False):
+def through(points, tangents=None, closed=False, params=None):
     """The curve through the points (neighbours distinct); `tangents`
-    maps point indices to derivative vectors."""
+    maps point indices to derivative vectors. `params`: where the points are
+    on it, and for a closed one where it is back at the first."""
     tangents = dict(tangents or {})
     points = [App.Vector(p) for p in points]
     if closed:
         points.append(App.Vector(points[0]))
-    params = [0.0]
-    for a, b in zip(points, points[1:]):
-        params.append(params[-1] + (b - a).Length)
+    if params is None:
+        params = [0.0]
+        for a, b in zip(points, points[1:]):
+            params.append(params[-1] + (b - a).Length)
     last = len(points) - 1
 
     joints = [i for i in tangents if closed or 0 < i < last]
@@ -137,7 +139,7 @@ def _assemble(spans, params, joints, closed):
     second derivatives differ along the curve, elsewhere they agree."""
     degree = len(spans[0]) - 1
     count = len(spans)
-    period = params[-1]
+    period = params[-1] - params[0]
     smooth, joint = degree - 2, degree - 1
     mults = [joint if i in joints else smooth for i in range(count)]
     if closed:

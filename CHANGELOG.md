@@ -297,6 +297,11 @@ current names of the operators.
   code, `package.xml` and the whole test suite on FreeCAD 26.3.
 
 ### Fixed
+- When a picked edge or face is no longer there after a change of the model,
+  every tool says which one. Extract and Join gave a technical message.
+- Closed curves had a small jump of the curvature where they close: curves
+  projected onto a surface, offset curves with a changing distance. A Spine
+  across planes had one at each plane.
 - Edge Fillet and Chamfer GS:
   - Other solids, faces and curves of the same object disappeared, and a
     fillet that met another one at a corner could be dropped.

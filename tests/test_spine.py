@@ -10,6 +10,8 @@ import FreeCAD as App
 import Part
 import pytest
 
+from freecad.GenSurf import features
+
 from test_found_faults import V, Tool, _put
 
 
@@ -244,3 +246,42 @@ def test_a_loft_takes_it(doc):
     App.ActiveDocument.recompute()
     edge = Part.Wire(spine.Shape.Edges)
     assert edge.isValid() and edge.Length > 140
+
+
+def _bends(curve, t, after):
+    """The curvature vector just before or after a place."""
+    if curve.isPeriodic() and abs(t - curve.FirstParameter) < 1e-12 \
+            and not after:
+        t = curve.LastParameter
+    t += 1e-9 * (1 if after else -1) * (
+        curve.LastParameter - curve.FirstParameter)
+    first, second = curve.getDN(t, 1), curve.getDN(t, 2)
+    return first.cross(second) * (1.0 / first.Length ** 3)
+
+
+@pytest.mark.parametrize("closed", (False, True))
+def test_across_planes_the_curvature_goes_on(doc, closed):
+    planes = []
+    for turn in range(0, 360 if closed else 200, 60):
+        disc = doc.addObject("Part::Feature", "Section")
+        place = App.Rotation(App.Vector(0, 0, 1), turn).multVec(
+            App.Vector(50 + turn % 90 / 9, 0, turn % 80 / 10))
+        disc.Shape = Part.makeFace(Part.Wire(Part.makeCircle(
+            5, place, App.Rotation(App.Vector(0, 0, 1), turn).multVec(
+                App.Vector(0, 1, 0.1)))))
+        planes.append((disc, ["Face1"]))
+    spine = features.make_spine_curve(doc)
+    spine.Mode = "Across planes"
+    spine.Sections = planes
+    spine.Closed = closed
+    doc.recompute()
+    curve, = (edge.Curve for edge in spine.Shape.Edges)
+    knots = curve.getKnots()
+    for t in knots[:-1] if closed else knots[1:-1]:
+        before, after = _bends(curve, t, False), _bends(curve, t, True)
+        assert (before - after).Length < 1e-4 * max(
+            before.Length, after.Length, 1e-3)
+    spine.GenSurfAlgo = 1
+    spine.touch()
+    doc.recompute()
+    assert spine.Shape.isValid()

@@ -361,11 +361,13 @@ class GSFeature:
                 shape = self.build(obj)
             if shape is not None and not shape.isNull():
                 shape = self._settled(obj, shape)
-        except GenSurfError as err:
+        except (GenSurfError, picks.Gone) as err:
+            if isinstance(err, picks.Gone):
+                err = _gone(err.source, [err.sub])
             err.severity = ERROR  # raised = no geometry
             self._issues.append(err)
             self._print(obj, err)
-            raise
+            raise err
         except Exception as err:    # said in the panel, not only in the log
             self._issues.append(GenSurfError(
                 "internal", "this did not work, for a reason GenSurf does "

@@ -14,6 +14,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from . import smooth_spline
 from .base import KERNEL_ERRORS
 from .rolling import cross, unit
 from .skin import Skin, array
@@ -335,8 +336,8 @@ def _edge(at, rows, curve, closed):
         return Part.makeLine(points[0], points[-1])
     spline = Part.BSplineCurve()
     if closed:
-        spline.interpolate(points[:-1], PeriodicFlag=True,
-                           Parameters=[float(s) for s in at])
+        spline = smooth_spline.through(
+            points[:-1], closed=True, params=[float(s) for s in at])
     elif len(points) == 2:
         spline.interpolate(points)
     else:

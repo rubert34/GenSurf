@@ -15,6 +15,7 @@ import numpy as np
 
 import Part
 
+from . import smooth_spline
 from .base import GenSurfError, KERNEL_ERRORS
 from .grounds import Spot
 from .smooth import Line
@@ -1570,8 +1571,8 @@ class Parallel:
         curve = Part.BSplineCurve()
         xs = [float(x) for x in (*xs, b)]
         if whole and lane.smooth:
-            curve.interpolate(points, PeriodicFlag=True, Parameters=xs)
-            return curve.toShape()
+            return smooth_spline.through(
+                points, closed=True, params=xs).toShape()
         e = 1e-5 * (b - a)
         slopes = []
         for x, y in ((a, a + e), (b - e, b)):
