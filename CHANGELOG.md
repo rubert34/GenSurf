@@ -233,6 +233,19 @@ current names of the operators.
     *Fixed*: they stay on the model, along X, Y or Z.
   - The number of stripes, how much is black, and whether edges are shown.
   - Each surface gets a fine mesh of its own, whatever its display settings.
+- Network (GenSurf Surfaces): a surface through a grid of crossing curves. Pick
+  them in any order; the tool finds the crossings and sorts them into two
+  directions. Both count the same, and the surface goes through all of them.
+  A point can be a side, the grid can go round, and each border can continue a
+  support, tangent or with its curvature. Curves that miss each other by a
+  little are accepted, and the panel says by how much.
+- Fill is new: one surface that continues every neighbour.
+  - Each edge has its own continuity, and the list shows what was reached.
+  - Holes, points and curves inside, and a *Bulge*.
+  - *Four Sides* where the ring has four corners, or a larger surface cut
+    along the ring.
+  Fills in existing files stay as they are until you right-click them and
+  choose "Upgrade to current algorithm".
 - Smooth Curve (GenSurf Curves, Curve fillet & bridge): takes small gaps, slight
   angles and jumps of the curvature out of a curve, and never goes further
   from it than the largest deviation that you give; the panel shows how far
@@ -262,8 +275,8 @@ current names of the operators.
   existing files stay as they are.
 - Sweeps: a length, angle, radius, conic parameter or scale can change along
   the rail: *Linear* or *Smooth* from start to end, with more values in
-  between, or as a *drawn curve* says. An angle can make whole turns on the
-  way.
+  between, or as a *drawn curve* says. A click on the rail adds a place. An
+  angle can make whole turns on the way. Sweep Curve has a *Scale*.
 - Loft: *Matching points*. Click vertices or points on the sections that
   belong together, and the surface runs from one to the next. Each point
   finds its own section; a section without any takes the places in between.
