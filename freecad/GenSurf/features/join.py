@@ -16,13 +16,12 @@ Checks and options:
 
 import math
 
-import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
                    WARNING, make_feature)
 from .extract import joint_angle
-from .known import Known
+from .known import once
 from .picks import shape_of
 from .pieces import pieces
 from .registry import register
@@ -36,15 +35,6 @@ def _joints(shape):
             faces = shape.ancestorsOfType(edge, Part.Face)
             if len(faces) == 2:
                 yield edge, faces
-
-
-def _once(shapes):
-    """Without those that are there already."""
-    known = Known()
-    for shape in shapes:
-        if shape not in known:
-            known.add(shape)
-    return list(known)
 
 
 def _near(tolerance):
@@ -99,6 +89,18 @@ class Join(GSFeature):
          "Skip inputs that fail to resolve", False),
     )
 
+    def unused(self, obj):
+        names = set() if obj.CheckTangency else {"AngularThreshold"}
+        for linked, subs in obj.Elements or ():
+            try:
+                surfaces = shape_of(linked, subs[0] if subs else "").Faces
+            except Exception:  # noqa: BLE001 - gone: the next one tells
+                continue
+            return names if surfaces else {
+                "CheckManifold", "CheckTangency", "AngularThreshold",
+                "Simplify"}
+        return names
+
     @staticmethod
     def _components(items, touch):
         """Connected components under the `touch` predicate."""
@@ -136,13 +138,13 @@ class Join(GSFeature):
                     else:
                         raise GSFeatureError(
                             f"{linked.Label} has no geometry to join")
-                except Exception as err:
-                    if obj.IgnoreErroneous:
-                        App.Console.PrintWarning(
-                            f"[GenSurf] Join: skipping {linked.Label} "
-                            f"({err})\n")
-                    else:
+                except Exception:
+                    if not obj.IgnoreErroneous:
                         raise
+                    self.report(obj, GenSurfError(
+                        "input-skipped", f"left out: {sub or 'the shape'} of "
+                        f"{linked.Label}, which is gone or is no surface "
+                        "and no curve", ("Elements",), severity=WARNING))
         if faces and edges:
             raise GSFeatureError(
                 "mixing surfaces and curves in one Join is not supported")
@@ -150,7 +152,7 @@ class Join(GSFeature):
             raise GSFeatureError("nothing to join")
 
         tol = obj.MergingDistance.getValueAs("mm").Value
-        faces, edges = _once(faces), _once(edges)
+        faces, edges = once(faces), once(edges)
 
         if edges:
             if _one_over_another(edges, max(tol, 1e-7)):

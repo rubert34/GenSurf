@@ -34,7 +34,7 @@ so.
 | **Twist** (of a ruling) | The angle between the tangent planes at its two ends. A panel flattens exactly when no ruling twists. |
 | **Fan** / **Stop** / **Spread** | What a developable surface does at an end where one rail runs on alone: cover the rest from one point (a piece of cone), stop at the last ruling, or run on to the line between the ends of the rails without an extra face, which twists the panel a little. |
 | **Flat shape** | A developable surface unrolled into a plane, with the lines along which it bends. |
-| **Spine** | A curve that sets the orientation of the moving profile planes, independent of the rails. In a Loft, the planes across it decide which points of the rails belong together. In a Surface Fillet, its sections are square to it. The Spine operator builds one that crosses given planes at right angles. |
+| **Spine** | A curve that sets the orientation of the moving profile planes, independent of the rails. In a Loft, the planes across it decide which points of the rails belong together. In a Surface Fillet, its sections are square to it. The Spine operator builds one that crosses given planes at right angles, or one that runs exactly in the middle between two rails (*Ratio* moves it towards one of them, *Full length* leads it on past the ends of both). |
 | **Datum plane** | A construction plane; conceptually infinite, displayed as a patch whose size never affects other geometry. *Midway* lies between two planes, or halves the angle between them; *Flat Curve* is the plane that a curve lies in; *Best Fit* is the plane closest to a set of points and curves. |
 | **Direction reference** | A picked straight edge (its direction) or planar face (its normal) that sets a direction. |
 | **Limit** | A point that cuts a derived curve (Boundary Curves). |
@@ -48,7 +48,7 @@ so.
 | **G2 Curvature** | G1, and the curvatures agree: no sudden change in reflections. |
 | **G3** | G2, and the rate of change of curvature agrees as well. |
 | **Tension** | A factor scaling the end derivatives of a bridge or blend: higher tension holds the end direction longer. 1 is proportional to the chord length. |
-| **Matching** | How points on two curves or sections pair up. *By length*: equal fractions of their length. *By parameter*: equal fractions of their parameter range. A Loft can also match segment by segment: *At vertices* (vertices pair up in order, so every section needs as many edges), *At tangent breaks* (only corners pair up; smooth joints are ignored), *At tangent & curvature breaks* (corners and points where the curvature jumps). Between paired points the sections follow their length. |
+| **Matching** | How points on two curves or sections pair up. *By length*: equal fractions of their length. *By parameter*: equal fractions of their parameter range. A Loft can also match segment by segment: *At vertices* (vertices pair up in order, so every section needs as many edges), *At tangent breaks* (only corners pair up; smooth joints are ignored), *At tangent & curvature breaks* (corners and points where the curvature jumps). Between paired points the sections follow their length. *Matching points* are picked by hand, on any section: those that belong together lie on one line of the surface. |
 
 ## Propagation
 
@@ -65,24 +65,38 @@ so.
 | Term | Meaning |
 |---|---|
 | **Point, Line, Plane, Circle, Spline, Helix** | The classic construction elements, each with several ways to define it. |
+| **Polyline** | Straight lines through points in order, open or closed. One **radius** rounds all corners; a corner can have its own instead (0 keeps it sharp). |
 | **Ratio, Length, Straight, Direction** | In Point, how a place on a curve is measured: by a share of its length, by a length along it, by the straight distance, or by the distance in a direction. |
+| **Spiral** | A flat curve that winds around a center. *Pitch* is the distance from one turn to the next. *Growth* says how the radius grows: *Even* (the same amount each turn), *Smooth* (gently at both ends, so that it continues a circle without a jump in curvature) or *Proportional* (by the same factor each turn). |
 | **Curve Fillet** | An arc of given radius tangent to two curves, optionally trimming them. |
 | **Bridge Curve** | A curve joining the ends of two curves with chosen continuity (G0 / G1 / G2) and tension at each end. |
+| **Smooth Curve** | Takes breaks out of a curve without going further from it than a largest deviation. *Around breaks* replaces a short stretch on both sides of each break and leaves everything else exactly as it was; *Whole curve* puts one smooth curve from corner to corner. |
+| **Break** | A place where a curve is not smooth: a small gap, an angle, or a jump of the curvature (its *Step* in the Curvature Comb). Above the sizes given in Smooth Curve it is a corner, and stays. |
+| **Largest deviation** | How far a result may be from what it was made from, anywhere. The *measured* deviation is how far it really is, seen from both curves. |
 | **Offset Curve on Surface** | A curve at a distance from another on the same support, measured straight (*Euclidean*) or along the surface (*geodesic*). The distance is constant, changes along the curve, or follows from a **point** the curve goes through. |
 | **Corners: Sharp, Round** | In the offset curves, what happens outside a corner: both sides go on until they meet, or an arc around the corner. |
 | **Offset Curve 3D** | A curve offset perpendicular to a direction, so that the two curves look parallel when viewed along it. |
 | **Extract** | Faces or edges pulled out of a shape as their own feature, with propagation. |
 | **Boundary Curves** | The free boundary of a surface as a curve. |
 | **Intersection, Projection** | The common geometry of two elements; a curve projected onto a surface. |
+| **Two-View Curve** | The curve in space that looks like one given curve from one side, and like another from another side. It is exact where it can be: with a straight view, and where two circles or splines match. The two directions are square to the curves' planes, unless others are picked. |
 | **Isoparametric curve** | One of a surface's own lines, where one of its two parameters, U or V, stays the same. |
 | **Extremum** | Where something is largest or smallest: height along a direction, distance, or angle around an axis. *Level*: all at the same height, like the top line of a lying tube. |
 | **Piece** | A part of a result that does not hang together with the rest. **Nearest Piece** keeps one. |
 | **Extrude, Revolve, Sphere, Offset Surface** | Surfaces from a profile pushed along a direction, turned about an axis, a sphere, or a surface offset along its normals (**Make Solid** fills the space between the two). |
 | **Sweep** | A surface made by moving a profile along one or more rails. GenSurf has four sweeps, named by profile: *Curve* (any curve), *Ruled* (a straight line), *Arc* (a circle or arc) and *Conic* (an exact conic). Their modes are named by geometry, e.g. *2 rails*, *Rail + direction*, *Angle to surface*. |
 | **Solution** (sweeps) | Which of several possible lines or arcs is meant, counted from 0. The panel says how many there are. |
+| **Along the rail** (sweeps) | How a length, angle, radius, conic parameter or scale goes along rail 1: *Constant*; *Linear*, evenly from a value at the start to one at the end; *Smooth*, the same with a level start and end; *Curve*, as a drawn curve says. |
+| **In between** (sweeps) | The places along rail 1, in percent of its length, where a changing value is given as well. The section is exact there. |
+| **Drawn curve** (sweeps) | A curve whose height above a straight line gives a changing value. Its whole width is stretched over the whole rail. In a sketch the line is the sketch's horizontal axis, unless another is picked. |
+| **Turns added at the end** (sweeps) | Whole or part turns of 360° that an angle makes on the way, to twist the surface more than once around. |
 | **Join with surface** (sweeps) | Cuts the surface off along the line where the sweep touches it, and joins the part that carries on smoothly. |
 | **Conic parameter** | The fullness of a conic section: 0.5 is a parabola, below is an ellipse, above a hyperbola. |
 | **Loft** | A surface through ordered sections, optionally following any number of rails, with optional continuity to supports at the end sections and along the rails at its borders. |
+| **Network** | One surface through a grid of crossing curves, with optional continuity to supports on its borders. The curves of both directions count the same: the surface goes through all of them. |
+| **Along, Across** (Network) | The two directions of a grid of curves. A curve of one crosses every curve of the other, and none of its own. *Along* is the direction of the curve that was picked first. *First along*, *Last across* and so on are the curves on the borders. |
+| **Gap** (Network) | How far two curves that should cross miss each other. Up to the *largest gap* the surface runs half-way between them, or stays on those of one direction. |
+| **Unevenness** (Network) | How differently the curves of one direction are divided by those of the other, in percent of their length. The higher it is, the more the surface between the curves is a guess. |
 | **Fill** | An n-sided patch bounded by a closed loop of curves, with per-edge continuity and optional passing points. |
 | **Blend** | A surface between two curves with chosen continuity to the supports on each side. |
 | **Cut, Trim** | Cut (Split until 0.34) cuts one element by one or more others and keeps the picked part, the rest, or all parts. Trim cuts two or more elements by each other and joins what is kept, so each has to be cut through. The picked part is remembered as its *side* of each cutter, not as a place, so it stays the same part when the model changes. |
@@ -107,6 +121,8 @@ so.
 | **Heal** | Repair surfaces: fix invalid geometry, remove tiny edges, merge faces lying on the same surface. |
 | **Zebra** | Black and white stripes on surfaces that show how they flow into each other; a way of looking, not an object. *Reflection*: as if the surface were a mirror between long lights, so the stripes move as the model turns. *Fixed*: each stripe is where the surface leans by the same angle to a direction, so they stay in place. Where two surfaces meet, offset stripes mean an angle, a kink means tangent, and stripes that flow on mean curvature continuous. |
 | **Curvature Comb** | A comb of teeth along a line: each points away from the centre of the bend and is as long as the line is curved there. On a surface the line is one of the surface's own, or a section by a plane. *Step*: how much the curvature changes where two pieces meet, as a share of the larger one; 0% is curvature continuous, 100% a bend that meets a straight. |
-| **Solution** | When a construction has several valid results (e.g. fillets on either side), the one to keep. |
+| **Solution** | When a construction has several valid results (e.g. fillets on either side), the one to keep. Line and Circle start with the one nearest to where the curves were clicked; *Another Solution* goes on to the next, and the chosen one stays the same when the model changes. |
+| **Touch** | To meet a curve at one place and run in its direction there. |
+| **Ends of a line** | Each end has its own rule: a *Distance*, *Up to* an element, or *Endless* (100 m). |
 | **Mitred / rounded corner** | How a sweep turns a corner of its rail: both sides run on until they meet in a sharp edge, like a picture frame, or a rounded piece closes the outside of the bend. |
 | **Station** | One of the positions along a rail where a sweep or loft builds its section before the sections are joined. |

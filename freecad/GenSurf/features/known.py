@@ -21,3 +21,13 @@ class Known:
     def __contains__(self, shape):
         return any(shape.isSame(s)
                    for s in self._table.get(shape.hashCode(), ()))
+
+
+def once(shapes):
+    """Without those that are there already, in their order."""
+    known, out = Known(), []
+    for shape in shapes:
+        if shape not in known:
+            known.add(shape)
+            out.append(shape)
+    return out

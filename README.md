@@ -21,23 +21,29 @@ groups that bring related operators together:
   in the active set, marked with a check in the tree; with no active set
   they go to the top level of the document.
 - **Curves** — New Sketch (FreeCAD's own), Point GS (eight definitions, by
-  a click or by numbers, several points at once), Line GS and Plane GS
-  (twelve definitions, several planes at once), plus four groups:
-  - *Curve shapes:* Circle GS (five definitions, arc limits), Spline
+  a click or by numbers, several points at once), Line GS (between points,
+  touching curves, along a direction, axis, midway; a rule for each end) and
+  Plane GS (twelve definitions, several planes at once), plus four groups:
+  - *Curve shapes:* Circle GS (around a center or an axis, through points or
+    touching up to three curves; arcs), Polyline GS (with a radius at the
+    corners), Spline
     (point table, per-point tangents from a line, a curve, a face or
     typed numbers, and tensions), Helix GS (pitch / revolutions /
-    height, taper, winding sense), Spine.
+    height, taper, winding sense), Spiral GS, Spine (across planes, or exactly in the
+    middle between two rails).
   - *Curve fillet & bridge:* Curve Fillet (trimming, choice among the
     possible fillets), Bridge Curve (G0 / G1 / G2 at each end, with
-    tension).
+    tension), Smooth Curve (takes gaps, angles and curvature jumps out of a
+    curve, within a largest deviation).
   - *Offset curves:* Offset Curve on Surface (straight or along the
     surface, through a point, changing distance, several at once, sharp or
     round corners, up to the border), Offset Curve 3D.
   - *Derive curves:* Extract (several faces or edges at once, each with
     its own propagation, or their complement), Boundary Curves
     (propagation and limits), Isoparametric Curve, Intersection GS,
-    Projection, Extremum (height, distance or angle), Nearest Piece (one
-    piece of a result that has several).
+    Projection, Two-View Curve (in space, from its two views), Extremum
+    (height, distance or angle), Nearest Piece (one piece of a result
+    that has several).
 - **Surfaces**
   - *Basic surfaces:* Extrude GS, Revolve GS, Sphere GS, Offset Surface
     (or the solid between a surface and its offset).
@@ -47,13 +53,13 @@ groups that bring related operators together:
     tangent to 1 or 2 surfaces), Sweep Arc (through 3 rails, 2 rails +
     radius, around a center rail, tangent to a surface from 1 or 2 rails)
     and Sweep Conic (exact rational conics tangent to 2 surfaces, or
-    through 3, 4 or 5 rails); those that touch a surface can be joined
-    with it; Loft GS (sections and any number of rails, with G0 / G1 / G2
+    through 3, 4 or 5 rails); lengths, angles, radii and scale can change
+    along the rail; those that touch a surface can be joined with it; Loft GS (sections and any number of rails, with G0 / G1 / G2
     set for each end section and border rail by itself, measured on the
     finished surface; optional spine; seam point and direction per
     section, matched automatically, with a twist warning; sections
-    matched by length, by parameter, or at vertices, tangent breaks or
-    curvature breaks); Fill (G0 / G1 / G2 per edge, measured, with a
+    matched by length, by parameter, at vertices, tangent breaks or
+    curvature breaks, or at points picked by hand); Fill (G0 / G1 / G2 per edge, measured, with a
     warning where it is not reached; passing points); Blend (G0 / G1 / G2 per side, with tension; each of
     its four corners in line with the support or free);
     Developable Surface (the panel between two rails that can be cut from

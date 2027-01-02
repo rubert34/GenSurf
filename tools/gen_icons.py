@@ -141,6 +141,14 @@ ICONS["Circle"] = (
     dot(32, 34, 4.5)
 )
 
+ICONS["Polyline"] = (
+    bcurve("M6 56 L 16 10 L 46 46 L 60 8", w=2.4, dash="5 4", color=CON) +
+    rcurve("M6 56 L 12.5 26 Q 16 10 26 22 L 38 36.4 Q 46 46 50 35 L 60 8",
+           w=4.6) +
+    dot(6, 56, 5) + dot(60, 8, 5) + dot(16, 10, 4, "#fff", "#3465a4") +
+    dot(46, 46, 4, "#fff", "#3465a4")
+)
+
 ICONS["Spline"] = (
     bcurve("M4 56 L 18 14 L 44 52 L 60 8", w=2.4, dash="5 4", color=CON) +
     rcurve("M4 56 C 14 22 32 62 60 8", w=4.6) +
@@ -158,6 +166,23 @@ ICONS["Helix"] = (
     rcurve("M9 20 Q 32 10 55 11", w=4.4)
 )
 
+def _spiral(turns=2.05, start=3.0, end=28.0, steps=22):
+    """Rounded through the corners of a polygon that winds outwards."""
+    pts = []
+    for k in range(steps + 1):
+        a, r = 2 * math.pi * turns * k / steps, start + (end - start) * k / steps
+        pts.append((31 + r * math.cos(a), 33 - r * math.sin(a)))
+    d = f"M{_pt(pts[0])}"
+    for p, q in zip(pts[1:], pts[2:]):
+        d += f" Q {_pt(p)} {_pt(((p[0] + q[0]) / 2, (p[1] + q[1]) / 2))}"
+    return d
+
+ICONS["Spiral"] = (
+    bcurve("M31 33 L 62 33", w=2.6, dash="6 4") +
+    rcurve(_spiral(), w=4) +
+    dot(31, 33, 4.5)
+)
+
 ICONS["CurveFillet"] = (
     bcurve("M9 2 L 9 28", w=5) +
     bcurve("M36 55 L 62 55", w=5) +
@@ -170,6 +195,12 @@ ICONS["BridgeCurve"] = (
     bcurve("M43 50 Q 52 59 62 52", w=5) +
     rcurve("M21 14 C 38 30 26 34 43 50", w=4.4) +
     gdot(21, 14, 4.5) + gdot(43, 50, 4.5)
+)
+
+ICONS["SmoothCurve"] = (
+    bcurve("M3 50 L 14 26 L 21 30 L 32 10 L 42 22 L 50 16 L 61 40", w=3,
+           dash="5 4") +
+    rcurve("M3 58 C 16 28 24 18 36 20 C 48 22 54 32 61 52", w=4.8)
 )
 
 ICONS["OffsetCurve3D"] = (
@@ -198,6 +229,14 @@ ICONS["Projection"] = (
     arrow(46, 16, 46, 32, w=4, hw=10, hl=8) +
     surf("M2 54 L 20 38 L 62 38 L 44 54 Z") +
     bcurve("M12 50 Q 32 42 52 46", w=3.8, color="#a40000")
+)
+
+ICONS["TwoViewCurve"] = (
+    surf("M4 40 L 22 30 L 62 46 L 40 61 Z", "bV2", sw=2.2) +
+    surf("M4 40 L 4 6 L 22 2 L 22 30 Z", "gV", sw=2.2) +
+    bcurve("M16 40 Q 34 40 46 50", w=3.6, color="#16437e") +
+    bcurve("M9 32 Q 8 16 18 10", w=3.6, color="#8f5902") +
+    rcurve("M24 34 C 34 34 44 26 56 10", w=4.6)
 )
 
 ICONS["BoundaryCurves"] = (
@@ -254,6 +293,16 @@ ICONS["Loft"] = (
     rcurve("M3 53 Q 32 41 61 53", w=4) +
     rcurve("M4 32 Q 32 40 60 32", w=3.6) +
     rcurve("M3 11 Q 32 23 61 11", w=4)
+)
+
+ICONS["Network"] = (
+    surf("M4 48 Q 30 60 60 46 L 58 12 Q 34 2 6 14 Z") +
+    rcurve("M4 48 Q 30 60 60 46", w=3.4, cw=5.4) +
+    rcurve("M5 31 Q 32 32 59 29", w=3.4, cw=5.4) +
+    rcurve("M6 14 Q 34 2 58 12", w=3.4, cw=5.4) +
+    rcurve("M5 31 L 6 14 M 4 48 L 5 31", w=3.4, cw=5.4) +
+    rcurve("M32 53 Q 29 30 33 7", w=3.4, cw=5.4) +
+    rcurve("M60 46 L 58 12", w=3.4, cw=5.4)
 )
 
 ICONS["Blend"] = (

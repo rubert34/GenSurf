@@ -20,14 +20,11 @@ import Part
 from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
 from .picks import shape_of, whole_of
 from .registry import register
-from .sewing import border
+from .sewing import border, chained
+from .turns import on_edge
 
 _PROP = ("Connected", "Whole boundary", "Tangent", "None")
 _TOL = 1e-7
-
-
-def _sorter():
-    return getattr(Part, "sortEdges", None) or Part.__sortEdges__
 
 
 def free_boundary_edges(shape):
@@ -42,7 +39,27 @@ def free_boundary_edges(shape):
 
 def free_boundary_chains(shape):
     """Free boundary as wires (convenience for tests/inspection)."""
-    return [Part.Wire(g) for g in _sorter()(free_boundary_edges(shape))]
+    return chained(free_boundary_edges(shape), _TOL)
+
+
+def _ends(edge):
+    """Where an edge starts and ends. Edges that were joined over a gap
+    share a vertex, which neither of them quite reaches."""
+    return edge.firstVertex().Point, edge.lastVertex().Point
+
+
+def _forward(entry):
+    """Is the edge of a chain entry walked from its first parameter on?"""
+    edge, start, _end = entry
+    return (edge.valueAt(edge.FirstParameter) - start).Length <= \
+        (edge.valueAt(edge.LastParameter) - start).Length
+
+
+def _wires(edges, chain):
+    """Edges of a chain, or parts of them, as wires."""
+    short = max((edge.valueAt(at) - end).Length for edge, _a, _b in chain
+                for at, end in zip(edge.ParameterRange, _ends(edge)))
+    return chained(edges, max(_TOL, 2.0 * short))
 
 
 def _order_group(edges):
@@ -50,14 +67,12 @@ def _order_group(edges):
     [(edge, start_point, end_point), ...]."""
     remaining = list(edges)
     e0 = remaining.pop(0)
-    chain = [(e0, e0.valueAt(e0.FirstParameter),
-              e0.valueAt(e0.LastParameter))]
+    chain = [(e0, *_ends(e0))]
     grew = True
     while remaining and grew:
         grew = False
         for i, e in enumerate(remaining):
-            a = e.valueAt(e.FirstParameter)
-            b = e.valueAt(e.LastParameter)
+            a, b = _ends(e)
             if (chain[-1][2] - a).Length < _TOL:
                 chain.append((e, a, b))
             elif (chain[-1][2] - b).Length < _TOL:
@@ -95,21 +110,12 @@ def _junction_smooth(entry1, entry2, tol_rad):
     """Tangent continuity across the junction between two chain entries
     (entry1 ends where entry2 starts)."""
     def travel_tangent(entry, at_end):
-        e, a, b = entry
-        pt = b if at_end else a
-        try:
-            param = e.Curve.parameter(pt)
-        except KERNEL_ERRORS:
-            param = e.FirstParameter \
-                if (e.valueAt(e.FirstParameter) - pt).Length < \
-                   (e.valueAt(e.LastParameter) - pt).Length \
-                else e.LastParameter
-        t = App.Vector(e.tangentAt(param))
+        edge, forward = entry[0], _forward(entry)
+        t = App.Vector(edge.tangentAt(
+            edge.LastParameter if at_end == forward
+            else edge.FirstParameter))
         t.normalize()
-        # orient along travel direction a -> b
-        if (e.valueAt(e.LastParameter) - b).Length > _TOL:
-            t = t.negative()
-        return t
+        return t if forward else t.negative()
     t1 = travel_tangent(entry1, True)
     t2 = travel_tangent(entry2, False)
     return t1.getAngle(t2) < tol_rad
@@ -175,6 +181,11 @@ class BoundaryCurves(GSFeature):
          "Corner threshold for tangent propagation", "0.5 deg"),
     )
 
+    def unused(self, obj):
+        names = set() if obj.Propagation == "Tangent" else {"CornerAngle"}
+        return names | {"Limit1", "Limit2"} \
+            if obj.Propagation == "Whole boundary" else names
+
     @staticmethod
     def _limit_point(link):
         if not link:
@@ -190,8 +201,7 @@ class BoundaryCurves(GSFeature):
     @staticmethod
     def _sub_edge(entry, f0, f1):
         """Portion of a chain entry between travel-fractions f0 < f1."""
-        e, a, _b = entry
-        forward = (e.valueAt(e.FirstParameter) - a).Length < _TOL
+        e, forward = entry[0], _forward(entry)
         # travel fraction -> parameter by ARC LENGTH (uniform-parameter
         # interpolation cuts curved edges at the wrong spot)
         try:
@@ -225,20 +235,19 @@ class BoundaryCurves(GSFeature):
 
         def position(pt):
             best = (1e18, 0.0)
-            for i, (e, a, _b) in enumerate(chain):
+            for i, entry in enumerate(chain):
+                e = entry[0]
                 d, pairs, _ = e.distToShape(Part.Vertex(pt))
                 if d < best[0]:
                     on_e = pairs[0][0]
                     # arc-length station, not straight-line chord
                     try:
-                        t = e.Curve.parameter(on_e)
+                        t = on_edge(e, on_e)
                         arc = abs(e.Curve.length(e.FirstParameter, t))
                     except KERNEL_ERRORS:
                         arc = (on_e - e.valueAt(e.FirstParameter)).Length
                     frac = arc / max(lengths[i], 1e-12)
-                    forward = (e.valueAt(e.FirstParameter) - a).Length \
-                        < _TOL
-                    if not forward:
+                    if not _forward(entry):
                         frac = 1.0 - frac
                     best = (d, starts[i] + min(max(frac, 0), 1) * lengths[i])
             return best[1]
@@ -269,8 +278,7 @@ class BoundaryCurves(GSFeature):
                     entry, (a - e0) / lengths[i], (b - e0) / lengths[i]))
         if not segments:
             raise GSFeatureError("limits removed the whole boundary")
-        groups = _sorter()(segments)
-        wires = [Part.Wire(g) for g in groups]
+        wires = _wires(segments, chain)
         return wires[0] if len(wires) == 1 else Part.makeCompound(wires)
 
     #: what the last build found out, for the panel
@@ -312,9 +320,7 @@ class BoundaryCurves(GSFeature):
             self.finding = "One limit does not shorten a boundary that " \
                 "closes: give a second one."
 
-        edges = [c[0] for c in chain]
-        groups = _sorter()(edges)
-        wires = [Part.Wire(g) for g in groups]
+        wires = _wires([c[0] for c in chain], chain)
         return wires[0] if len(wires) == 1 else Part.makeCompound(wires)
 
 

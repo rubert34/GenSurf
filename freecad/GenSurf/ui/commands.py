@@ -15,7 +15,7 @@ import FreeCADGui as Gui
 from freecad import GenSurf
 from freecad.GenSurf.containers import make_construction_set, is_set
 from freecad.GenSurf.features.picks import split_path
-from freecad.GenSurf.ui.picking import kind_of, on_one_object, selected
+from freecad.GenSurf.ui.picking import clicks, on_one_object, selected
 from freecad.GenSurf.ui.undo import undo_step
 
 # marks a text for translation and returns it as it is: FreeCAD looks up a
@@ -165,47 +165,33 @@ class _FeatureCommand:
 
     @staticmethod
     def _prefill_from_selection(obj):
-        """Seed input slots from whatever was selected before the command.
-        A multi slot consumes all remaining matching picks in order."""
-        slots = [(s[0], s[2], s[4] if len(s) > 4 else False)
-                 for s in getattr(obj.Proxy, "INPUT_SLOTS", ())]
-        if not slots:
-            return
+        """Fill the inputs with what was selected before the command."""
+        from freecad.GenSurf.features.slots import share_out
+        proxy = obj.Proxy
         picks = [(o, sub) for o, sub in selected() if o is not obj]
-        if hasattr(obj.Proxy, "adopt"):   # it knows what fits them
+        if hasattr(proxy, "adopt"):   # it knows what fits them
             if picks:
-                obj.Proxy.adopt(obj, picks)
+                proxy.adopt(obj, picks)
+            for prop in getattr(proxy, "CLICKED", ()):
+                link = getattr(obj, prop)
+                for source, sub, place in clicks() if link else ():
+                    if (source, [sub] if sub else []) == (
+                            link[0], list(link[1])):
+                        proxy.clicked(obj, prop, source, sub, place)
             return
-
-        def matches(expect, picked, sub):
-            if not (sub and expect):
-                return True
-            return kind_of(picked, sub) in expect
-
-        i = 0
-        for prop, expect, multiple in slots:
-            if i >= len(picks):
-                break
-            if multiple:
-                taken = [(p, [s] if s else [""])
-                         for p, s in picks[i:] if matches(expect, p, s)]
-                if prop in getattr(obj.Proxy, "WHOLE", ()):
-                    whole = dict.fromkeys((p, split_path(s[0])[0])
-                                          for p, s in taken)
-                    taken = [(p, [s]) for p, s in whole]
-                if taken and on_one_object(obj, prop):
-                    taken = taken[0][0], [s for p, subs in taken
-                                          for s in subs if p is taken[0][0]]
-                if taken:
-                    setattr(obj, prop, taken)
-                i = len(picks)
+        slots = [(s[0], s[2], len(s) > 3 and s[3], len(s) > 4 and s[4])
+                 for s in getattr(proxy, "INPUT_SLOTS", ())]
+        several = {s[0] for s in slots if s[3]}
+        for prop, taken in share_out(slots, picks).items():
+            if prop in getattr(proxy, "WHOLE", ()):
+                taken = list(dict.fromkeys((o, split_path(sub)[0])
+                                           for o, sub in taken))
+            if prop in several and not on_one_object(obj, prop):
+                setattr(obj, prop, [(o, [sub]) for o, sub in taken])
             else:
-                picked, sub = picks[i]
-                if prop in getattr(obj.Proxy, "WHOLE", ()):
-                    sub = split_path(sub)[0]
-                if matches(expect, picked, sub):
-                    setattr(obj, prop, (picked, [sub] if sub else []))
-                i += 1
+                first = taken[0][0]
+                setattr(obj, prop, (first, [sub for o, sub in taken
+                                            if o is first and sub]))
 
 
 #: (command name, type identifier, menu text, tooltip); the icon is
@@ -221,8 +207,9 @@ _FEATURES = (
     ("GenSurf_Line", "GenSurf::Line",
      QT_TRANSLATE_NOOP("GenSurf_Line", "Line GS"),
      QT_TRANSLATE_NOOP("GenSurf_Line",
-                       "Line: point-point, point-direction, tangent, "
-                       "surface normal")),
+                       "Line: between points, touching curves, along a "
+                       "direction, at an angle, square to a surface, axis, "
+                       "where planes meet, midway")),
     ("GenSurf_Plane", "GenSurf::DatumPlane",
      QT_TRANSLATE_NOOP("GenSurf_Plane", "Plane GS"),
      QT_TRANSLATE_NOOP("GenSurf_Plane",
@@ -232,8 +219,13 @@ _FEATURES = (
     ("GenSurf_Circle", "GenSurf::Circle",
      QT_TRANSLATE_NOOP("GenSurf_Circle", "Circle GS"),
      QT_TRANSLATE_NOOP("GenSurf_Circle",
-                       "Circle or arc: center/radius, points, axis "
-                       "definitions")),
+                       "Circle or arc: around a center or an axis, through "
+                       "points, touching one, two or three curves")),
+    ("GenSurf_Polyline", "GenSurf::Polyline",
+     QT_TRANSLATE_NOOP("GenSurf_Polyline", "Polyline GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Polyline",
+                       "Straight lines from point to point, with a radius at "
+                       "the corners if wanted")),
     ("GenSurf_Spline", "GenSurf::Spline",
      QT_TRANSLATE_NOOP("GenSurf_Spline", "Spline"),
      QT_TRANSLATE_NOOP("GenSurf_Spline",
@@ -243,11 +235,16 @@ _FEATURES = (
      QT_TRANSLATE_NOOP("GenSurf_Helix", "Helix GS"),
      QT_TRANSLATE_NOOP("GenSurf_Helix",
                        "Helix around an axis from a starting point")),
+    ("GenSurf_Spiral", "GenSurf::Spiral",
+     QT_TRANSLATE_NOOP("GenSurf_Spiral", "Spiral GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Spiral",
+                       "Flat curve that winds around a point while its radius "
+                       "grows or shrinks")),
     ("GenSurf_Spine", "GenSurf::SpineCurve",
      QT_TRANSLATE_NOOP("GenSurf_Spine", "Spine"),
      QT_TRANSLATE_NOOP("GenSurf_Spine",
-                       "Curve crossing ordered section planes at right "
-                       "angles")),
+                       "Curve midway between two rails, or crossing ordered "
+                       "section planes at right angles")),
     ("GenSurf_CurveFillet", "GenSurf::CurveFillet",
      QT_TRANSLATE_NOOP("GenSurf_CurveFillet", "Curve Fillet"),
      QT_TRANSLATE_NOOP("GenSurf_CurveFillet",
@@ -258,6 +255,11 @@ _FEATURES = (
      QT_TRANSLATE_NOOP("GenSurf_BridgeCurve",
                        "Curve joining two curve ends with G0/G1/G2 "
                        "continuity and tension")),
+    ("GenSurf_SmoothCurve", "GenSurf::SmoothCurve",
+     QT_TRANSLATE_NOOP("GenSurf_SmoothCurve", "Smooth Curve"),
+     QT_TRANSLATE_NOOP("GenSurf_SmoothCurve",
+                       "Take small gaps, slight angles and curvature jumps "
+                       "out of a curve, within a largest deviation")),
     ("GenSurf_OffsetCurveOnSurface", "GenSurf::OffsetCurveOnSurface",
      QT_TRANSLATE_NOOP("GenSurf_OffsetCurveOnSurface",
                        "Offset Curve on Surface"),
@@ -287,6 +289,11 @@ _FEATURES = (
      QT_TRANSLATE_NOOP("GenSurf_Projection", "Projection"),
      QT_TRANSLATE_NOOP("GenSurf_Projection",
                        "Project a curve onto a support surface")),
+    ("GenSurf_TwoViewCurve", "GenSurf::TwoViewCurve",
+     QT_TRANSLATE_NOOP("GenSurf_TwoViewCurve", "Two-View Curve"),
+     QT_TRANSLATE_NOOP("GenSurf_TwoViewCurve",
+                       "Curve in space from its two views: it looks like one "
+                       "curve from one side, and like another from another")),
     # -- surfaces
     ("GenSurf_Extrude", "GenSurf::ExtrudedSurface",
      QT_TRANSLATE_NOOP("GenSurf_Extrude", "Extrude GS"),
@@ -329,6 +336,12 @@ _FEATURES = (
      QT_TRANSLATE_NOOP("GenSurf_Loft",
                        "Surface through ordered sections, optionally "
                        "following rails")),
+    ("GenSurf_Network", "GenSurf::Network",
+     QT_TRANSLATE_NOOP("GenSurf_Network", "Network"),
+     QT_TRANSLATE_NOOP("GenSurf_Network",
+                       "Surface through a grid of crossing curves, picked "
+                       "in any order, with optional tangency or curvature "
+                       "continuity to supports on its borders")),
     ("GenSurf_Fill", "GenSurf::Fill",
      QT_TRANSLATE_NOOP("GenSurf_Fill", "Fill"),
      QT_TRANSLATE_NOOP("GenSurf_Fill",
@@ -480,15 +493,17 @@ _GROUPS = {
     "GenSurf_Group_CurveShapes": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_CurveShapes", "Curve shapes"),
         QT_TRANSLATE_NOOP("GenSurf_Group_CurveShapes",
-                          "Circle GS, Spline, Helix GS and Spine"),
-        ["GenSurf_Circle", "GenSurf_Spline", "GenSurf_Helix",
-         "GenSurf_Spine"]),
+                          "Circle GS, Polyline GS, Spline, Helix GS, Spiral "
+                          "GS and Spine"),
+        ["GenSurf_Circle", "GenSurf_Polyline", "GenSurf_Spline",
+         "GenSurf_Helix", "GenSurf_Spiral", "GenSurf_Spine"]),
     "GenSurf_Group_CurveFilletBridge": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_CurveFilletBridge",
-                          "Curve fillet & bridge"),
+                          "Curve fillet, bridge & smooth"),
         QT_TRANSLATE_NOOP("GenSurf_Group_CurveFilletBridge",
-                          "Curve Fillet and Bridge Curve"),
-        ["GenSurf_CurveFillet", "GenSurf_BridgeCurve"]),
+                          "Curve Fillet, Bridge Curve and Smooth Curve"),
+        ["GenSurf_CurveFillet", "GenSurf_BridgeCurve",
+         "GenSurf_SmoothCurve"]),
     "GenSurf_Group_OffsetCurves": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_OffsetCurves", "Offset curves"),
         QT_TRANSLATE_NOOP("GenSurf_Group_OffsetCurves",
@@ -498,11 +513,12 @@ _GROUPS = {
         QT_TRANSLATE_NOOP("GenSurf_Group_DeriveCurves", "Derive curves"),
         QT_TRANSLATE_NOOP("GenSurf_Group_DeriveCurves",
                           "Extract, Boundary Curves, Isoparametric Curve, "
-                          "Intersection GS, Projection, Extremum and "
-                          "Nearest Piece"),
+                          "Intersection GS, Projection, Two-View Curve, "
+                          "Extremum and Nearest Piece"),
         ["GenSurf_Extract", "GenSurf_BoundaryCurves",
          "GenSurf_IsoparametricCurve", "GenSurf_Intersection",
-         "GenSurf_Projection", "GenSurf_Extremum", "GenSurf_NearestPiece"]),
+         "GenSurf_Projection", "GenSurf_TwoViewCurve", "GenSurf_Extremum",
+         "GenSurf_NearestPiece"]),
     "GenSurf_Group_BasicSurfaces": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_BasicSurfaces", "Basic surfaces"),
         QT_TRANSLATE_NOOP("GenSurf_Group_BasicSurfaces",
@@ -514,11 +530,11 @@ _GROUPS = {
         QT_TRANSLATE_NOOP("GenSurf_Group_SurfacesFromCurves",
                           "Surfaces from curves"),
         QT_TRANSLATE_NOOP("GenSurf_Group_SurfacesFromCurves",
-                          "Sweeps, Loft GS, Fill, Blend and Developable "
-                          "Surface"),
+                          "Sweeps, Loft GS, Network, Fill, Blend and "
+                          "Developable Surface"),
         ["GenSurf_SweepCurve", "GenSurf_SweepRuled", "GenSurf_SweepArc",
-         "GenSurf_SweepConic", "GenSurf_Loft", "GenSurf_Fill",
-         "GenSurf_Blend", "GenSurf_Developable"]),
+         "GenSurf_SweepConic", "GenSurf_Loft", "GenSurf_Network",
+         "GenSurf_Fill", "GenSurf_Blend", "GenSurf_Developable"]),
     "GenSurf_Group_CutCombine": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_CutCombine", "Cut & combine"),
         QT_TRANSLATE_NOOP("GenSurf_Group_CutCombine",

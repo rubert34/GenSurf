@@ -28,6 +28,7 @@ from .moves import axes_of, length_text, point_of, unit, wrong
 from .picks import datum, frame, place_of, shape_of
 from .registry import register
 from .skin import array
+from .turns import on_face
 from .walks import Course, across, few_enough
 
 RATIO, LENGTH, STRAIGHT, TOWARDS = MEASURES = (
@@ -235,8 +236,7 @@ class Point(GSFeature):
         if face.ShapeType == "Face" and face.distToShape(
                 Part.Vertex(place))[0] < 0.02 * face.BoundBox.DiagonalLength:
             low, high = np.array(face.ParameterRange).reshape(2, 2).T
-            at = (np.array(face.Surface.parameter(place)) - low) / (
-                high - low)
+            at = (np.array(on_face(face, place)) - low) / (high - low)
             obj.PositionU, obj.PositionV = (
                 float(x) for x in np.round(np.clip(at, 0, 1) * 100, 3))
         return again

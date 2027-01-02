@@ -25,6 +25,15 @@ current names of the operators.
   - New: *Centroid*, and *Parallel*, where a curve runs along a direction.
     *Center* takes spheres, rings and splines that are circles.
   - What is selected before the tool starts chooses the definition.
+- Spine, *Between rails*: a curve that is exactly as far from one rail as from
+  the other, not just halfway by length. Lines and arcs stay lines and arcs.
+  It has a corner only where both rails have one; where one rail alone has a
+  corner or a very tight bend, it goes on smoothly and the panel says where.
+  *Full length* leads it on until planes across it have passed the ends of
+  both rails, so that a surface along it is not cut short. *Ratio* puts it
+  nearer to one rail. Two curves selected before the tool starts are taken as
+  rails.
+- Spine, *Across planes*, can be closed.
 - Translate, Rotate, Scale and Symmetry do more:
   - Several elements at once. A click on any face picks the whole element.
   - *Result*: the moved elements alone, or *Both*, with the originals.
@@ -224,6 +233,46 @@ current names of the operators.
     *Fixed*: they stay on the model, along X, Y or Z.
   - The number of stripes, how much is black, and whether edges are shown.
   - Each surface gets a fine mesh of its own, whatever its display settings.
+- Smooth Curve (GenSurf Curves, Curve fillet & bridge): takes small gaps, slight
+  angles and jumps of the curvature out of a curve, and never goes further
+  from it than the largest deviation that you give; the panel shows how far
+  it really is.
+  - *Around breaks* replaces a short stretch on both sides of each break.
+    Everything else stays exactly what it was, lines lines and arcs arcs.
+  - *Whole curve* puts one smooth curve from corner to corner, for curves of
+    very many pieces.
+  - Real corners stay. Points and pieces can be kept as they are, and the
+    result can stay on a surface.
+- Two-View Curve: the curve in space that looks like one curve from one side
+  and like another from another side, such as a line drawn in side view and
+  in plan.
+- Polyline: straight lines from point to point, open or closed, with one
+  radius for all corners or one of its own for a corner.
+- Spiral: flat, around a point; by end radius, pitch, turns or length, and
+  three ways to grow.
+- Line has fewer and wider types. Each end goes to a point or touches a curve;
+  *Along a direction* covers lines, curves, planes and surfaces, with an
+  angle; new are *Axis*, *Where planes meet* and *Midway*. Each end has its
+  own rule: a distance, up to an element, or endless.
+- Circle: *Around a center*, *Around an axis*, or *Through or touching*, each
+  by a radius, a diameter, or up to one more point or curve. So a circle can
+  touch two or three curves.
+- Line and Circle start with the solution nearest to where the curves were
+  clicked; *Another Solution* goes on to the next. Lines and circles in
+  existing files stay as they are.
+- Sweeps: a length, angle, radius, conic parameter or scale can change along
+  the rail: *Linear* or *Smooth* from start to end, with more values in
+  between, or as a *drawn curve* says. An angle can make whole turns on the
+  way.
+- Loft: *Matching points*. Click vertices or points on the sections that
+  belong together, and the surface runs from one to the next. Each point
+  finds its own section; a section without any takes the places in between.
+  The surface stays one smooth face across them, unless the sections have a
+  corner there. On closed sections the first point of each is the seam.
+- When an input is deleted that a tool can do without (the direction of a
+  move, a limit, a support), the tool says so and keeps its last result,
+  until something else is picked or its panel is left with OK. It used to fall
+  back to a default without a word: a move along a line became one along Z.
 - Loft is rebuilt around its rails and supports:
   - Any number of rails, also between the borders.
   - Position, Tangent or Curvature on each rail along the border and on the
@@ -248,6 +297,41 @@ current names of the operators.
   code, `package.xml` and the whole test suite on FreeCAD 26.3.
 
 ### Fixed
+- Edge Fillet and Chamfer GS:
+  - Other solids, faces and curves of the same object disappeared, and a
+    fillet that met another one at a corner could be dropped.
+  - A changing radius was refused on every edge of 8 to 15 mm, and tiny
+    solids with spline faces at random.
+  - A chamfer where an inner and an outer edge meet could leave a face far
+    outside of the solid.
+- Things selected before a tool starts go to the inputs that they fit,
+  whatever the order of the clicks.
+- Warnings that only went to the report view (Join, Loft, Extract) are in the
+  panel. Options without effect are hidden.
+- Intersection: endless planes meet wherever they are; skew lines that are
+  extended meet at their nearest place; crossings beside a shared part were
+  lost.
+- Symmetry joins halves over small gaps, and says when they stay apart.
+- Boundary Curves goes on past joints that were closed over a gap.
+- Isoparametric Curve stays inside the face. Revolve says when its profile
+  crosses the axis. Loft makes no faces too narrow to see.
+- Extrude says which direction it took by itself; from a flat face of a solid
+  it goes outwards. Offset Surface checks a solid for crossings.
+- When one of several picks was deleted, the settings of the picks after it
+  moved to the wrong ones: the side to keep in Cut and Trim, the tangents of
+  a Spline, the seam, support, continuity and direction of a Loft's
+  sections, the propagation in Extract.
+- Arcs that pass the start of their circle (from 270 to 450 degrees, say):
+  the rails of a Loft on such sections were not followed, a limit of
+  Boundary Curves was ignored, and a click with Isoparametric Curve or Point
+  on such a face gave a place at its border.
+- A length along an ellipse, a parabola or an offset curve was off by up to
+  2 % of the curve, for instance in Point and in the matching of a Loft.
+- Loft with many closed sections: three times as fast.
+- Loft with rails, supports or matching points on large, wavy sections could
+  stay 0.02 mm off them; it now adds points where they are needed. It no
+  longer says that it doubles back where a section only turns sharply.
+- In a Loft's panel, a click on a closed curve was taken for a seam point.
 - A search for wrong results that nothing warned of, on shapes the tools are
   not usually tried on:
   - An input that is deleted, or a picked face that is gone, is an error

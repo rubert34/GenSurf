@@ -50,7 +50,8 @@ _LOOSE = 5e-3         # mm: to the description elsewhere
 _TURN = math.radians(0.02)   # to a support
 _BEND = 0.01          # of the curvature of a support
 _MOST_STATIONS = 64   # per span
-_MOST_SAMPLES = 320   # per section
+_MOST_SAMPLES = 640   # per section
+_HALVED = 12          # a stretch with this many is refined in halves
 _LIGHT = 1e-4         # mm: what taking out control points may change
 _STEP = 1e-3          # for derivatives along the loft
 _FADE = 0.15          # of a span: where a support cannot be met
@@ -710,16 +711,34 @@ class Net:
             us = strip[0] + (strip[-1] - strip[0]) * grid
             for row in self.stations:
                 vs = row[0] + (row[-1] - row[0]) * grid
-                normals = unit(np.cross(self.values(us, vs, 1, 0),
-                                        self.values(us, vs, 0, 1)))
-                along = np.einsum("vux,vux->vu", normals[1:], normals[:-1])
-                around = np.einsum("vux,vux->vu", normals[:, 1:],
-                                   normals[:, :-1])
-                for same in (along, around):
-                    back = np.nonzero((same < -0.5).any(axis=1))[0]
-                    if len(back):
-                        return vs[back[0]]
+                for k, i, along in self._flips(us, vs):
+                    # a sharp turn comes apart when seen from closer by, a
+                    # fold does not
+                    close = np.linspace(0.0, 1.0, 40)
+                    if along:
+                        near = us[i:i + 1], vs[k] + close * (
+                            vs[k + 1] - vs[k])
+                    else:
+                        near = us[i] + close * (us[i + 1] - us[i]), \
+                            vs[k:k + 1]
+                    if self._flips(*near):
+                        return vs[k]
         return None
+
+    def _flips(self, us, vs, most=12):
+        """[(number of v, number of u, whether along v)] where the normal
+        turns over from one place to the next."""
+        normals = unit(np.cross(self.values(us, vs, 1, 0),
+                                self.values(us, vs, 0, 1)))
+        out = []
+        for along, same in (
+                (True, np.einsum("vux,vux->vu", normals[1:], normals[:-1])),
+                (False, np.einsum("vux,vux->vu", normals[:, 1:],
+                                  normals[:, :-1]))):
+            found = np.argwhere(same < -0.5)
+            worst = np.argsort(same[tuple(found.T)])[:most]
+            out += [(int(k), int(i), along) for k, i in found[worst]]
+        return out
 
 
 def _between(values, places=(0.5,)):
@@ -765,12 +784,22 @@ class Fit:
                              self.orders)
                          for run, counts in zip(self.runs, self.stations)]
             finer = False
-            total = sum(self.samples)
-            for i, error in enumerate(self._errors_along()):
+            total, marks, samples = sum(self.samples), [0.0], []
+            for a, b, count, error in zip(
+                    self.marks, self.marks[1:], self.samples,
+                    self._errors_along()):
+                parts = 1
                 if error > 1 and total < _MOST_SAMPLES:
-                    total += self.samples[i]
-                    self.samples[i] *= 2
+                    total += count
                     finer = True
+                    if count < _HALVED:
+                        count *= 2
+                    else:   # from now on each half by itself
+                        parts = 2
+                        marks.append((a + b) / 2)
+                marks.append(b)
+                samples += [count] * parts
+            self.marks, self.samples = marks, samples
             for net, counts in zip(self.nets, self.stations):
                 for i, error in enumerate(self._errors_across(net)):
                     if error > 1 and counts[i] < _MOST_STATIONS:
@@ -1017,15 +1046,16 @@ class Loft:
 
     def __init__(self, matched, rails, rail_supports, ends,
                  spine=None, ruled=False, samples=24, stations=8,
-                 names=None):
+                 names=None, marks=()):
         """rails: for each, the curve (a Section) and its points on the
         sections; rail_supports: {rail: (face, order)}; ends: an End for
         the first and the last section, {0 or 1: ...}; names: what the
-        sections are called."""
+        sections are called; marks: sets of matching points."""
         self.issues = []
         count = len(matched.sections)
         self.names = names or [f"section {i + 1}" for i in range(count)]
-        self.frame = Frame(matched, [points for _path, points in rails])
+        self.frame = Frame(matched, [points for _path, points in rails],
+                           marks)
         walks, positions = [], []
         for path, points in rails:
             walk = Walk(path)

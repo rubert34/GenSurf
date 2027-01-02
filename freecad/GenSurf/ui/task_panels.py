@@ -19,6 +19,7 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtCore, QtGui, QtWidgets
 
+from freecad.GenSurf.features import deleted
 from freecad.GenSurf.features.base import GSFeature
 from freecad.GenSurf.features.picks import split_path
 from freecad.GenSurf.features.pieces import pieces
@@ -68,8 +69,13 @@ def _norm_slots(proxy):
 
 def choose(obj, name, value):
     """Set an option; a feature with a ``mode_chosen`` hook then adapts
-    the values that depend on its mode."""
+    the values that depend on its mode, and one with an ``option_chosen``
+    hook those that depend on any other option."""
+    before = getattr(obj, name)
     setattr(obj, name, value)
+    chosen = getattr(obj.Proxy, "option_chosen", None)
+    if chosen is not None:
+        chosen(obj, name, before)
     hook = getattr(obj.Proxy, "mode_chosen", None)
     if name == "Mode" and hook is not None:
         hook(obj)
@@ -345,6 +351,7 @@ class Panel:
     def accept(self):
         self._finish_typing()
         self._cleanup()
+        deleted.forget(self.obj)   # OK: go on without what was deleted
         self._recompute()
         self._confirmed()
         self.obj.Document.commitTransaction()
@@ -423,6 +430,11 @@ class FeatureTaskPanel(Panel):
                                   "Piece to choose which piece to keep")
         self.one_piece.clicked.connect(self._keep_one)
         layout.addWidget(self.one_piece)
+        self.another = QtWidgets.QPushButton()
+        self.another.setToolTip("Several results fit. The first one is the "
+                                "nearest to where the curves were clicked")
+        self.another.clicked.connect(self._take_another)
+        layout.addWidget(self.another)
         layout.addWidget(self.hint)
         layout.addStretch()
 
@@ -449,12 +461,21 @@ class FeatureTaskPanel(Panel):
         self.notes.setText(text)
         self.notes.setVisible(bool(text))
         self.one_piece.setVisible(self._in_pieces())
+        count = getattr(self.obj.Proxy, "fitting", 0)
+        self.another.setVisible(count > 1 and self.obj.isValid())
+        self.another.setText("Another Solution ({} of {})".format(
+            getattr(self.obj.Proxy, "taken", 0) + 1, count))
 
     def _in_pieces(self):
         """Is the result in several pieces, where one may be meant?"""
         obj = self.obj
         return getattr(obj.Proxy, "SEVERAL", False) and obj.isValid() and \
             not obj.Shape.isNull() and len(pieces(obj.Shape)) > 1
+
+    def _take_another(self):
+        self.obj.Proxy.another(self.obj)
+        self._recompute()
+        self._tell()
 
     def _keep_one(self):
         """OK, and then Nearest Piece with this result."""
@@ -471,6 +492,8 @@ class FeatureTaskPanel(Panel):
         self._tell()
         if name == "Mode" and self._params is not None:
             self._params.show_lengths()   # a mode may bring its own
+        elif hasattr(self.obj.Proxy, "option_chosen"):
+            self._params.show_values()
         before = {p for p, box in self._boxes.items() if not box.isHidden()}
         self._hide_unused()
         after = {p for p, box in self._boxes.items() if not box.isHidden()}
@@ -569,9 +592,6 @@ class FeatureTaskPanel(Panel):
                 return
         if self.armed in getattr(self.obj.Proxy, "WHOLE", ()):
             sub = split_path(sub)[0]   # the object, wherever it is clicked
-            if self._is_multi(self.armed) and any(o is picked and sub in (subs or ("",)) for o, subs in
-                   getattr(self.obj, self.armed) or ()):
-                return
         try:
             clicked = getattr(self.obj.Proxy, "picked_at", None)
             if clicked is not None and clicked(self.obj, self.armed, picked,
@@ -589,6 +609,11 @@ class FeatureTaskPanel(Panel):
                 current = [(o, list(ss))
                            for o, ss in (getattr(self.obj, self.armed)
                                          or [])]
+                if any(o is picked and sub in (ss or [""])
+                       for o, ss in current):
+                    self.hint.setText(
+                        f"{label_of(picked, sub)} is picked already")
+                    return
                 current.append((picked, [sub] if sub else [""]))
                 setattr(self.obj, self.armed, current)
             else:
@@ -602,7 +627,6 @@ class FeatureTaskPanel(Panel):
         self.obj.Proxy.filled(self.obj, self.armed)
         if clicked is not None:
             Gui.Selection.clearSelection()   # to be clicked again
-            self._params.show_values()
         self._params.show_values()
         self.obj.Document.recompute()  # live preview
         self._tell()

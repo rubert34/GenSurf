@@ -20,6 +20,7 @@ from .rolling import (Ball, MOST, OVER, Rolling, TURN, Touch, Track,
 from .rolling_section import middle_of
 from .rolling_strip import Path
 from .skin import array
+from .turns import on_stretch
 
 
 _BEND = math.radians(5.0)   # between straight pieces that follow a curve
@@ -176,9 +177,8 @@ class Guide:
             edge = curve.toShape(min(a, b), max(a, b))
             far, spots, _notes = edge.distToShape(Part.Vertex(
                 App.Vector(*place)))
-            t = curve.parameter(spots[0][0])
-            found.append((far, low + (high - low) * min(max(
-                (t - a) / (b - a), 0.0), 1.0)))
+            t = on_stretch(curve, spots[0][0], min(a, b), max(a, b))
+            found.append((far, low + (high - low) * (t - a) / (b - a)))
         far, s = min(found)
         for end, stop in ((0.0, self.begin), (self.length, self.end)):
             if stop != end and abs(s - end) < 1e-9 * self.length:

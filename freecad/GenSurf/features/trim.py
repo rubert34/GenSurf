@@ -48,6 +48,21 @@ class Trim(SideChoice, GSFeature):
          "0 mm"),
     )
 
+    def row_deleted(self, obj, prop, row):
+        super().row_deleted(obj, prop, row)
+        if prop != "Elements":
+            return
+        sides, count = list(obj.OtherSides), row + 1
+        while count * (count - 1) < len(sides):
+            count += 1
+        stay, left = [k for k in range(count) if k != row], []
+        for high in range(1, len(stay)):
+            for low in range(high):
+                for pair in ((low, high), (high, low)):
+                    slot = self.side_slot(*(stay[k] for k in pair))
+                    left.append(sides[slot] if slot < len(sides) else 0)
+        obj.OtherSides = left
+
     @staticmethod
     def _join(pieces):
         face_pieces = [p for p in pieces if p.Faces]

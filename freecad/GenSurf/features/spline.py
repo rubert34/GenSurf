@@ -51,6 +51,11 @@ class Spline(GSFeature):
         ("TangentDirections", "Tangent directions (row-mapped)",
          ("Edge", "Face"), True, True),
     )
+    ROWS = {"TangentDirections": ("TangentRows", "Tensions")}
+    NUMBERED = {"Points": (
+        ("TangentRows", 1, ("TangentDirections", "Tensions")),
+        ("TypedRows", 1, ("TypedDirections", "TypedTensions")),
+        ("TangentAlong", 1, ()))}
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Points", "Spline",
          "Ordered points the spline passes through", None),

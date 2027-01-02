@@ -22,6 +22,7 @@ from . import scale  # noqa: F401
 from . import reposition  # noqa: F401
 from . import extend  # noqa: F401
 from . import loft  # noqa: F401
+from . import network  # noqa: F401
 from . import fill  # noqa: F401
 from . import bridge_curve  # noqa: F401
 from . import boundary_curves  # noqa: F401
@@ -30,6 +31,9 @@ from . import join  # noqa: F401
 from . import point  # noqa: F401
 from . import line  # noqa: F401
 from . import intersection  # noqa: F401
+from . import two_view_curve  # noqa: F401
+from . import polyline  # noqa: F401
+from . import spiral  # noqa: F401
 from . import nearest_piece  # noqa: F401
 from . import extremum  # noqa: F401
 from . import isoparametric_curve  # noqa: F401
@@ -37,6 +41,7 @@ from . import offset_curve_on_surface  # noqa: F401
 from . import offset_curve_3d  # noqa: F401
 from . import circle  # noqa: F401
 from . import curve_fillet  # noqa: F401
+from . import smooth_curve  # noqa: F401
 from . import spline  # noqa: F401
 from . import helix  # noqa: F401
 from . import surface_fillet  # noqa: F401
@@ -70,6 +75,7 @@ from .scale import make_scale  # noqa: F401
 from .reposition import make_reposition  # noqa: F401
 from .extend import make_extend  # noqa: F401
 from .loft import make_loft  # noqa: F401
+from .network import make_network  # noqa: F401
 from .fill import make_fill  # noqa: F401
 from .bridge_curve import make_bridge_curve  # noqa: F401
 from .boundary_curves import make_boundary_curves  # noqa: F401
@@ -78,6 +84,9 @@ from .join import make_join  # noqa: F401
 from .point import make_point  # noqa: F401
 from .line import make_line  # noqa: F401
 from .intersection import make_intersection  # noqa: F401
+from .two_view_curve import make_two_view_curve  # noqa: F401
+from .polyline import make_polyline  # noqa: F401
+from .spiral import make_spiral  # noqa: F401
 from .nearest_piece import make_nearest_piece  # noqa: F401
 from .extremum import make_extremum  # noqa: F401
 from .isoparametric_curve import make_isoparametric_curve  # noqa: F401
@@ -85,6 +94,7 @@ from .offset_curve_on_surface import make_offset_curve_on_surface  # noqa: F401,
 from .offset_curve_3d import make_offset_curve_3d  # noqa: F401
 from .circle import make_circle  # noqa: F401
 from .curve_fillet import make_curve_fillet  # noqa: F401
+from .smooth_curve import make_smooth_curve  # noqa: F401
 from .spline import make_spline  # noqa: F401
 from .helix import make_helix  # noqa: F401
 from .surface_fillet import make_surface_fillet  # noqa: F401

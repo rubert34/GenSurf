@@ -107,7 +107,7 @@ def test_toolbars_are_task_groups_and_place_each_command_once():
 SHARED_NAMES = {
     "Point", "Line", "Plane", "Circle", "Helix", "Intersection", "Extrude",
     "Revolve", "Sphere", "Loft", "Cut", "Trim", "Join", "Chamfer",
-    "Rotate", "Scale", "Heal"}
+    "Rotate", "Scale", "Heal", "Polyline", "Spiral"}
 
 
 def test_names_shared_with_freecad_carry_the_gs_suffix():

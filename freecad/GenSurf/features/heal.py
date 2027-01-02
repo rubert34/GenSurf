@@ -14,11 +14,11 @@ bridge them. (The OCC FaceConnect gap-stitcher is exposed but crashes; not
 used.)
 """
 
-import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, resolve_linksublist,
-                   make_feature, KERNEL_ERRORS)
+from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
+                   WARNING, make_feature, resolve_linksublist)
+from .known import once
 from .registry import register
 from .sewing import sew
 
@@ -44,11 +44,13 @@ class Heal(GSFeature):
          "Merge adjacent faces lying on the same surface", False),
     )
 
+    def unused(self, obj):
+        return set() if obj.FixSmallEdges else {"SmallEdgeThreshold"}
+
     def build(self, obj):
-        faces = []
-        for shape in resolve_linksublist(obj.Elements):
-            if shape.Faces:
-                faces.extend(f.copy() for f in shape.Faces)
+        faces = [face.copy() for face in once(
+            f for shape in resolve_linksublist(obj.Elements)
+            for f in shape.Faces)]
         if not faces:
             raise GSFeatureError("the selection contains no surface")
 
@@ -79,9 +81,10 @@ class Heal(GSFeature):
                         and cleaned.Faces:
                     result = cleaned
             except KERNEL_ERRORS:
-                App.Console.PrintWarning(
-                    "[GenSurf] Heal: small-edge removal failed — "
-                    "kept the unmodified result\n")
+                self.report(obj, GenSurfError(
+                    "small-edges-kept", "the small edges could not be "
+                    "removed: they are still there", ("FixSmallEdges",),
+                    severity=WARNING))
 
         # 4. same-surface face merging
         if obj.Simplify:
@@ -92,9 +95,9 @@ class Heal(GSFeature):
                 if not merged.isNull() and merged.Faces:
                     result = merged
             except KERNEL_ERRORS:
-                App.Console.PrintWarning(
-                    "[GenSurf] Heal: simplification failed — kept "
-                    "the unmodified result\n")
+                self.report(obj, GenSurfError(
+                    "not-simplified", "the faces could not be merged: they "
+                    "are still separate", ("Simplify",), severity=WARNING))
 
         # 5. continuity flags for downstream tangency-aware tools
         try:

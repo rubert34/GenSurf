@@ -17,6 +17,7 @@ from .isolines import Lines, joined
 from .moves import length_text
 from .picks import frame, shape_of, whole_of
 from .registry import register
+from .turns import on_face
 
 PLACE, POINTS, SPREAD = WHERE = ("Position", "Points", "Evenly spread")
 _ON = 1e-3   # mm: a point this close is on the surface
@@ -96,7 +97,7 @@ class IsoparametricCurve(GSFeature):
             picked.Placement.Base)(*place))
         if face.ShapeType == "Face" and face.distToShape(
                 Part.Vertex(place))[0] < 0.02 * face.BoundBox.DiagonalLength:
-            at = np.array(face.Surface.parameter(place))
+            at = np.array(on_face(face, place))
             low, high = np.array(face.ParameterRange).reshape(2, 2).T
             obj.PositionU, obj.PositionV = (float(x) for x in np.round(
                 np.clip((at - low) / (high - low), 0, 1) * 100, 2))
@@ -137,11 +138,16 @@ class IsoparametricCurve(GSFeature):
         far = 0.0
         for shape in resolve_linksublist(obj.Points):
             for spot in shape.Vertexes:
-                gaps = [s.face.distToShape(spot)[0] for s in lines.skins]
-                k = int(np.argmin(gaps))
-                far = max(far, gaps[k])
-                at = lines.skins[k].surface.parameter(spot.Point)
-                out += [(k, axis, at[1 - axis]) for axis in axes]
+                gaps = [s.face.distToShape(spot) for s in lines.skins]
+                k = int(np.argmin([gap[0] for gap in gaps]))
+                far = max(far, gaps[k][0])
+                skin = lines.skins[k]
+                at = skin.surface.parameter(spot.Point)
+                near = skin.surface.parameter(gaps[k][1][0][0])
+                for axis in axes:
+                    low, high = skin.range[1 - axis]
+                    beside = not low <= at[1 - axis] <= high
+                    out.append((k, axis, (near if beside else at)[1 - axis]))
         if far > _ON:
             self.finding = (f"Points are up to {length_text(far)} away from "
                             "the surface")

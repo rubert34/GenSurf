@@ -1,24 +1,31 @@
-"""Spine — the curve that crosses a set of ordered section planes (or
-planar curves) orthogonally: the natural spine for sweeps and lofts.
+"""Spine: the curve that the moving planes of a sweep, loft or fillet stay
+square to.
 
-Each section contributes an anchor point (the plane's position / the
-curve's centroid) and a tangent (the plane's normal, oriented
-consistently along the travel). The spine interpolates the anchors with
-those tangents imposed. A start point replaces the first anchor;
-ReverseDirection flips the travel.
+Across planes — it crosses ordered planes (or the planes of flat curves) at
+right angles. Each gives a place, the middle of the face or curve, and a
+direction. A start point replaces the first place. Closed: back to the first
+one.
 
-Not implemented: spines derived from rail curves, and an automatically
-computed start point.
+Between rails — it runs as far from one rail as from the other (or at another
+ratio), see middle_line.py. Where one rail is longer, it goes on straight until
+the plane across its end has passed the ends of both, so that what is built on
+it is not cut short; without FullLength it ends where the rails stop being
+beside each other.
 """
 
 import FreeCAD as App
 import Part
 
-from .base import (GSFeature, GSFeatureError, plane_from_link,
+from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
+                   curve_wires, plane_from_link, resolve_linksub,
                    make_feature, KERNEL_ERRORS)
+from .middle_line import MiddleLine
+from .moves import length_text
 from .picks import shape_of
 from .registry import register
 from .point import _vertex_point
+
+_RAILS = "Between rails"
 
 
 def _section_frame(entry):
@@ -48,44 +55,164 @@ def _section_frame(entry):
     return anchor, App.Vector(plane.Axis)
 
 
+def _face_each_other(links):
+    """Whether two curves lie across the way from one to the other, as
+    sections do, and not beside it."""
+    try:
+        (one, n1), (two, n2) = (_section_frame(link) for link in links)
+    except GSFeatureError:      # not flat, or straight
+        return False
+    way = two - one
+    return way.Length > 1e-9 and min(
+        abs(way.dot(n)) for n in (n1, n2)) > 0.7 * way.Length
+
+
 class SpineCurve(GSFeature):
     TYPE_ID = "GenSurf::SpineCurve"
     REQUIRED_LINKS = ("Sections",)
     INPUT_SLOTS = (
-        ("Sections", "Section planes / planar curves in order (2+)",
+        ("Sections", "Planes or flat curves, in order (2+)",
          ("Face", "Edge", "Wire"), False, True),
-        ("StartPoint", "Start point (replaces the first anchor)",
+        ("StartPoint", "Start point (replaces the first middle)",
          ("Vertex",), True),
+        ("Rail1", "Rail 1", ("Edge", "Wire"), False),
+        ("Rail2", "Rail 2", ("Edge", "Wire"), False),
     )
+    ENUMS = {"SpineType": ("Across planes", _RAILS)}
+    SEGMENTED = ("SpineType",)
+    FIRST = ("SpineType",)
+    LABELS = {"SpineType": "Type", "Ratio": "Ratio (0 to 1)",
+              "FullLength": "Full length"}
     PROPERTIES = (
+        ("App::PropertyEnumeration", "SpineType", "Spine",
+         "Across planes: crosses them at right angles. Between rails: runs "
+         "in the middle of two curves", None),
         ("App::PropertyLinkSubList", "Sections", "Spine",
          "Ordered section planes or planar curves", None),
         ("App::PropertyLinkSub", "StartPoint", "Spine",
          "Optional start point on the first section", None),
+        ("App::PropertyBool", "Closed", "Spine",
+         "From the last plane back to the first", False),
+        ("App::PropertyLinkSub", "Rail1", "Spine",
+         "The first curve; the spine runs in its direction", None),
+        ("App::PropertyLinkSub", "Rail2", "Spine",
+         "The second curve", None),
+        ("App::PropertyFloat", "Ratio", "Spine",
+         "How the distances to the rails are shared: 0.5 is the middle, 0 "
+         "lies on rail 1 and 1 on rail 2", 0.5),
+        ("App::PropertyBool", "FullLength", "Spine",
+         "Go on straight until planes across the spine have passed the ends "
+         "of both rails: what is built along it is then not cut short", True),
         ("App::PropertyBool", "ReverseDirection", "Spine",
          "Reverse the spine's travel direction", False),
     )
 
+    #: what the last build found out, for the panel
+    finding = ""
+
+    def required(self, obj):
+        return ("Rail1", "Rail2") if obj.SpineType == _RAILS else (
+            "Sections",)
+
+    def unused(self, obj):
+        return {"Sections", "StartPoint", "Closed"} \
+            if obj.SpineType == _RAILS else {
+                "Rail1", "Rail2", "Ratio", "FullLength"}
+
+    def adopt(self, obj, picks):
+        """What was selected before: two curves beside each other are rails,
+        all else are planes to cross."""
+        links = [(source, [sub] if sub else []) for source, sub in picks]
+        shapes = [None if plane_from_link(link) else resolve_linksub(link)
+                  for link in links]
+        if len(links) == 2 and all(
+                s is not None and s.Edges for s in shapes) and \
+                not _face_each_other(links):
+            obj.SpineType = _RAILS
+            obj.Rail1, obj.Rail2 = links
+            return
+        taken = []
+        for (source, subs), shape in zip(links, shapes):
+            if shape is None or shape.Edges:
+                taken.append((source, subs or [""]))
+            elif obj.StartPoint is None and shape.Vertexes:
+                obj.StartPoint = source, subs
+        if taken:
+            obj.Sections = taken
+
     def build(self, obj):
+        self.finding = ""
+        if obj.SpineType == _RAILS:
+            return self._between(obj)
+        return self._across(obj)
+
+    def _between(self, obj):
+        if not 0.0 <= obj.Ratio <= 1.0:
+            raise GenSurfError("spine-ratio", "the ratio must be between 0 "
+                               "(on rail 1) and 1 (on rail 2)", ("Ratio",))
+        wires = []
+        for name in ("Rail1", "Rail2"):
+            found = curve_wires(resolve_linksub(getattr(obj, name)))
+            if len(found) > 1:
+                raise GenSurfError(
+                    "spine-pieces", "this rail is in pieces that do not "
+                    "touch: pick one connected curve", (name,))
+            wires += found
+        middle = MiddleLine(*wires, obj.Ratio, obj.ReverseDirection)
+        try:
+            edges = middle.edges(obj.FullLength)
+            shape = edges[0] if len(edges) == 1 else Part.Wire(edges)
+        except KERNEL_ERRORS as err:
+            raise GSFeatureError(f"the spine could not be drawn ({err})")
+        for place in middle.bridged:
+            self.report(obj, GenSurfError(
+                "spine-tight", "a rail bends too sharply near "
+                f"({place.x:.1f}, {place.y:.1f}, {place.z:.1f}) for a place "
+                "beside all of it: the spine goes on smoothly there, and is "
+                "not exactly in the middle", ("Rail1", "Rail2"),
+                severity=WARNING))
+        self.finding = "\n".join(self._notes(middle))
+        return shape
+
+    @staticmethod
+    def _notes(middle):
+        out = []
+        if middle.corners:
+            many = len(middle.corners)
+            out.append(("The rails have corners, so the spine has one too: "
+                        if many == 1 else "The rails have corners, so the "
+                        f"spine has {many}: ") + "surfaces along it break "
+                       "there.")
+        for number, rest, start in middle.longer():
+            out.append(f"At its {'start' if start else 'end'}, rail {number} "
+                       f"is {length_text(rest)} longer.")
+        return out
+
+    def _across(self, obj):
         frames = [_section_frame((linked, [sub] if sub else []))
                   for linked, subs in obj.Sections for sub in subs or ("",)]
-        if len(frames) < 2:
-            raise GSFeatureError("a spine needs at least two sections")
+        closed = obj.Closed
+        if len(frames) < 2 + closed:
+            raise GSFeatureError("a closed spine needs at least three planes"
+                                 if closed else
+                                 "a spine needs at least two sections")
 
         pts = [f[0] for f in frames]
         if obj.StartPoint:
             pts[0] = _vertex_point(obj.StartPoint, "Start point")
 
-        for i in range(len(pts) - 1):
-            if (pts[i + 1] - pts[i]).Length < 1e-9:
-                raise GSFeatureError(
-                    f"sections {i + 1} and {i + 2} coincide")
+        last = len(pts) - 1
+        for i in range(len(pts) if closed else last):
+            k = (i + 1) % len(pts)
+            if (pts[k] - pts[i]).Length < 1e-9:
+                raise GSFeatureError(f"sections {i + 1} and {k + 1} coincide")
 
         # orient each normal along the local travel direction
         tangents = []
         for i, (_anchor, n) in enumerate(frames):
-            prev_pt = pts[i - 1] if i > 0 else pts[i]
-            next_pt = pts[i + 1] if i + 1 < len(pts) else pts[i]
+            prev_pt = pts[i - 1] if i > 0 or closed else pts[i]
+            next_pt = pts[(i + 1) % len(pts)] if i < last or closed \
+                else pts[i]
             travel = next_pt - prev_pt
             d = App.Vector(n)
             if d.Length < 1e-12:
@@ -101,10 +228,14 @@ class SpineCurve(GSFeature):
         if obj.ReverseDirection:
             pts = pts[::-1]
             tangents = tangents[::-1]
+        if closed:      # the first place stays the start
+            pts = pts[-1:] + pts[:-1] if obj.ReverseDirection else pts
+            tangents = tangents[-1:] + tangents[:-1] \
+                if obj.ReverseDirection else tangents
 
         bs = Part.BSplineCurve()
         try:
-            bs.interpolate(Points=pts, PeriodicFlag=False,
+            bs.interpolate(Points=pts, PeriodicFlag=closed,
                            Tangents=tangents,
                            TangentFlags=[True] * len(pts), Scale=False)
         except KERNEL_ERRORS as err:

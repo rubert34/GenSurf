@@ -184,6 +184,17 @@ def _numbers(panel):
             if w.property("rawValue") is not None]
 
 
+def _number(panel, label):
+    """The number field with this label."""
+    for field in _numbers(panel):
+        form = field.parentWidget().layout()
+        if isinstance(form, QtWidgets.QFormLayout) and \
+                form.labelForField(field) is not None and \
+                form.labelForField(field).text() == label:
+            return field
+    raise RuntimeError(f"no field {label!r}")
+
+
 def number_fields():
     """Units, more than two decimals, formulas, no rebuild at every key,
     and a number that was typed but not entered when OK is clicked."""
@@ -486,6 +497,92 @@ def zebra_stripes():
         App.closeDocument(doc.Name)
 
 
+def zebra_on_what_is_deleted():
+    """Zebra: a deleted object takes its stripes along and brings back one
+    set; without the only chosen one it is off."""
+    from freecad.GenSurf.ui import zebra
+    doc = App.newDocument("SmokeZebraDeleted")
+    doc.UndoMode = 1
+    wait = QtCore.QEventLoop()
+
+    def pause():
+        QtCore.QTimer.singleShot(400, wait.quit)
+        wait.exec()
+
+    def stripes():
+        return {o.Name: len(zebra._parts(o.ViewObject.RootNode, zebra._MARK))
+                for o in doc.Objects}
+    try:
+        for name in ("One", "Two"):
+            doc.addObject("Part::Feature", name).Shape = Part.makeSphere(5)
+        doc.recompute()
+        zebra.switch_on(doc)
+        usual = stripes()
+        doc.openTransaction("delete")
+        doc.removeObject("One")
+        doc.commitTransaction()
+        pause()
+        doc.undo()
+        pause()
+        if stripes() != usual or not usual["One"]:
+            raise RuntimeError(f"{usual}, after undo {stripes()}")
+        zebra.switch_on(doc, [doc.One])
+        doc.removeObject("One")
+        pause()
+        if zebra.running(doc) or stripes() != {"Two": 0}:
+            raise RuntimeError(f"still on: {stripes()}")
+        return "off with the last one"
+    finally:
+        zebra.switch_off(doc)
+        App.closeDocument(doc.Name)
+
+
+def selected_before_the_tool():
+    """What is selected goes where it fits; a second click adds nothing;
+    the Extract panel says what is wrong."""
+    from freecad.GenSurf.ui import commands
+    doc = App.ActiveDocument
+    box = doc.addObject("Part::Feature", "SmokeBefore")
+    box.Shape = Part.makeBox(10, 10, 10)
+    doc.recompute()
+    told = []
+    for command, picks, filled in (
+            ("GenSurf_Blend", ("Edge1", "Edge5"), ("Curve1", "Curve2")),
+            ("GenSurf_BridgeCurve", ("Vertex1", "Vertex5"),
+             ("Point1", "Point2")),
+            ("GenSurf_Projection", ("Face6", "Edge9"), ("Support", "Base"))):
+        Gui.Selection.clearSelection()
+        for sub in picks:
+            Gui.Selection.addSelection(doc.Name, box.Name, sub)
+        commands._COMMANDS[command].Activated()
+        panel = _active_panel()
+        now = [getattr(panel.obj, name) for name in filled]
+        panel.reject()
+        if now != [(box, [sub]) for sub in picks]:
+            told.append(f"{command}: {now}")
+    Gui.Selection.clearSelection()
+    commands._COMMANDS["GenSurf_Heal"].Activated()
+    panel = _active_panel()
+    for _n in range(2):
+        panel.addSelection(doc.Name, box.Name, "Face1", (0, 0, 0))
+    if panel.obj.Elements != [(box, ("Face1",))]:
+        told.append(f"picked twice: {panel.obj.Elements}")
+    panel.reject()
+    commands._COMMANDS["GenSurf_Extract"].Activated()
+    panel = _active_panel()
+    panel.addSelection(doc.Name, box.Name, "Edge1", (0, 0, 0))
+    fine = panel.notes.text()
+    panel.obj.Elements = [(box, ["Edge99"])]
+    panel._recompute()
+    if fine or "Edge99" not in panel.notes.text():
+        told.append(f"Extract says {fine!r}, {panel.notes.text()!r}")
+    panel.reject()
+    doc.removeObject(box.Name)
+    if told:
+        raise RuntimeError("; ".join(told))
+    return "two edges, two corners, a face and an edge"
+
+
 def cut_by_clicking():
     """Cut: two cutters, and a click on the part to keep."""
     from freecad.GenSurf.ui import commands
@@ -563,7 +660,7 @@ def sweep_ruled_mode_and_length():
     QtWidgets.QApplication.processEvents()
     panel = _active_panel()
     combo = panel.form.findChild(QtWidgets.QComboBox)
-    spin = _numbers(panel)[-2]
+    spin = _number(panel, "Length 1")
     seen = []
     for mode in ("Between rails", "Angle to surface", "Between rails"):
         combo.setCurrentText(mode)
@@ -776,6 +873,51 @@ def blend_corners():
     return "four buttons, four names, cancel"
 
 
+def smooth_curve():
+    """Smooth Curve: the options follow the way it works, the panel says
+    what was measured, the 3D view shows where, and Cancel leaves
+    nothing."""
+    from pivy import coin  # noqa: F401 — the 3D view needs it loaded
+    from freecad.GenSurf.features import make_smooth_curve
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
+    doc = App.newDocument("SmokeSmooth")
+    try:
+        line = doc.addObject("Part::Feature", "Bent")
+        line.Shape = Part.makePolygon([
+            App.Vector(0, 0, 0), App.Vector(50, 0, 0), App.Vector(100, 2, 0),
+            App.Vector(100, 60, 0)])
+        doc.recompute()
+        scene = Gui.getDocument(doc.Name).ActiveView.getSceneGraph()
+        nodes = scene.getNumChildren()
+        curve = make_smooth_curve(doc)
+        open_feature_dialog(curve)
+        panel = _active_panel()
+        for n in (1, 2, 3):
+            panel.addSelection(doc.Name, line.Name, f"Edge{n}", (0, 0, 0))
+        doc.recompute()
+        if len(curve.Shape.Edges) != 4 or \
+                "Largest deviation" not in panel.notes.text() or \
+                "1 corner" not in panel.notes.text():
+            raise RuntimeError(f"{len(curve.Shape.Edges)} edges, notes "
+                               f"{panel.notes.text()!r}")
+        # where it deviates, where a break was, and the corner that stays
+        drawn = panel.overlay.content.getNumChildren()
+        if scene.getNumChildren() != nodes + 1 or drawn != 3:
+            raise RuntimeError(f"{drawn} marks in the 3D view")
+        curve.Change = "Whole curve"
+        panel._changed("Change")
+        doc.recompute()
+        if not {"Continuity", "JumpsUpTo"} <= curve.Proxy.unused(curve) or \
+                len(curve.Shape.Edges) != 2:
+            raise RuntimeError(f"whole: {len(curve.Shape.Edges)} edges")
+        panel.reject()
+        if scene.getNumChildren() != nodes:
+            raise RuntimeError("marks stay in the 3D view")
+    finally:
+        App.closeDocument(doc.Name)
+    return "options, notes, three marks, cancel"
+
+
 def smooth_fillet():
     """Edge Fillet: Curvature shows two more options, and says what came
     out."""
@@ -884,6 +1026,69 @@ def rolled_fillet():
     finally:
         App.closeDocument(doc.Name)
     return "three supports, a contact line, a spine"
+
+
+def changing_sweep():
+    """Sweep Ruled: a length that changes shows its end and its places in
+    between, with marks; a click on the rail or on the sweep adds a place;
+    Curve asks for the drawn curve; Cancel leaves nothing."""
+    from freecad.GenSurf.ui import commands
+    doc = App.newDocument("SmokeChangingSweep")
+    try:
+        rail = doc.addObject("Part::Feature", "Rail")
+        rail.Shape = Part.makeLine(App.Vector(), App.Vector(100, 0, 0))
+        doc.recompute()
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(rail, "Edge1")
+        commands._COMMANDS["GenSurf_SweepRuled"].Activated()
+        _pump()
+        panel = _active_panel()
+        sweep, places = panel.obj, panel.places["Length1"]
+        panel.form.findChild(QtWidgets.QComboBox).setCurrentText(
+            "Draft from direction")
+        _pump()
+
+        def choose(text):
+            field = _number(panel, "Length 2")
+            form = field.parentWidget().layout()
+            row = next(form.itemAt(i, form.ItemRole.FieldRole).widget()
+                       for i in range(form.rowCount())
+                       if form.itemAt(i, form.ItemRole.LabelRole) is not None
+                       and form.itemAt(i, form.ItemRole.LabelRole).widget()
+                       .text() == "Length 1 along the rail")
+            next(b for b in row.findChildren(QtWidgets.QPushButton)
+                 if b.text() == text).click()
+            _pump()
+        if places.isVisibleTo(panel.form):
+            raise RuntimeError("places shown for a constant length")
+        choose("Smooth")
+        if not places.isVisibleTo(panel.form) or \
+                panel.overlay.content.getNumChildren() != 2 or \
+                _number(panel, "Length 1 at the end").property(
+                    "rawValue") != 20:
+            raise RuntimeError("Smooth does not show start and end")
+        Gui.Selection.addSelection(doc.Name, rail.Name, "Edge1", 30, 0, 0)
+        _pump()
+        Gui.Selection.addSelection(doc.Name, sweep.Name, "Face1", 80, 0, 9)
+        _pump()
+        if list(sweep.Length1StopAt) != [30.0, 80.0]:
+            raise RuntimeError(f"clicks: {sweep.Length1StopAt}")
+        places.table.cellWidget(0, 1).setProperty("rawValue", 45)
+        _pump()
+        if sweep.Length1StopValues[0] != 45 or "20 mm to 45 mm" not in \
+                panel.notes.text():
+            raise RuntimeError(f"typed length: {panel.notes.text()!r}")
+        choose("Curve")
+        if panel.armed != "Length1Curve" or \
+                places.isVisibleTo(panel.form):
+            raise RuntimeError(f"Curve asks for {panel.armed}")
+        name = sweep.Name
+        panel.reject()
+        _pump()
+        if doc.getObject(name):
+            raise RuntimeError("Cancel left the sweep behind")
+    finally:
+        App.closeDocument(doc.Name)
 
 
 def changing_fillet():
@@ -1085,6 +1290,111 @@ def plane_definitions():
         return f"{number} definitions"
     finally:
         App.closeDocument(doc.Name)
+
+
+def lines_by_clicking():
+    """Line: touches two circles where they are clicked; a button goes
+    on to another one; each end shows only what its rule needs."""
+    from freecad.GenSurf.ui import commands
+    doc = App.newDocument("SmokeLines")
+    try:
+        for name, x, r in (("One", 0, 10), ("Other", 50, 20)):
+            doc.addObject("Part::Feature", name).Shape = Part.makeCircle(
+                r, App.Vector(x, 0, 0))
+        doc.recompute()
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(doc.Name, "One", "Edge1", 0, 10, 0)
+        Gui.Selection.addSelection(doc.Name, "Other", "Edge1", 50, -20, 0)
+        commands._COMMANDS["GenSurf_Line"].Activated()
+        _pump()
+        panel = _active_panel()
+        line = panel.obj
+
+        def sides():
+            return [v.Y > 0 for v in line.Shape.Vertexes]
+
+        def shown():
+            return [w.title() for w in panel.form.findChildren(
+                QtWidgets.QGroupBox) if w.isVisibleTo(panel.form)]
+        if line.LineType != "To a point or curve" or \
+                sides() != [True, False]:
+            raise RuntimeError(f"{line.LineType}: {sides()}")
+        if panel.another.isHidden() or \
+                panel.another.text() != "Another Solution (1 of 4)":
+            raise RuntimeError(panel.another.text())
+        seen = {tuple(sides())}
+        for _ in range(3):
+            panel.another.click()
+            seen.add(tuple(sides()))
+        if len(seen) != 4:
+            raise RuntimeError(f"solutions: {seen}")
+        panel._arm("To")
+        Gui.Selection.addSelection(doc.Name, "Other", "Edge1", 50, 20, 0)
+        _pump()
+        if sides() != [True, True]:
+            raise RuntimeError(f"clicked above: {sides()}")
+        before = shown()
+        ends = [b for b in panel.form.findChildren(QtWidgets.QPushButton)
+                if b.text() == "Up to" and b.isVisibleTo(panel.form)]
+        ends[1].click()
+        if [t for t in shown() if t not in before] != ["End: up to"] or \
+                panel.armed != "EndUpTo":
+            raise RuntimeError(f"Up to: {shown()}, {panel.armed}")
+        panel.reject()
+        _pump()
+        if len(doc.Objects) != 2:
+            raise RuntimeError("Cancel left something behind")
+    finally:
+        App.closeDocument(doc.Name)
+    return "where clicked, four solutions, a rule for each end"
+
+
+def circles_by_clicking():
+    """Circle: touches two circles where they are clicked; its size turns
+    from a radius into a diameter, and then needs one more pick."""
+    from freecad.GenSurf.ui import commands
+    doc = App.newDocument("SmokeCircles")
+    try:
+        for name, x, r in (("One", 0, 10), ("Other", 30, 8), ("Far", 10, 4)):
+            doc.addObject("Part::Feature", name).Shape = Part.makeCircle(
+                r, App.Vector(x, 40 if name == "Far" else 0, 0))
+        doc.recompute()
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(doc.Name, "One", "Edge1", 3, -9.5, 0)
+        Gui.Selection.addSelection(doc.Name, "Other", "Edge1", 28, -7.7, 0)
+        commands._COMMANDS["GenSurf_Circle"].Activated()
+        _pump()
+        panel = _active_panel()
+        circle = panel.obj
+
+        def press(text):
+            next(b for b in panel.form.findChildren(QtWidgets.QPushButton)
+                 if b.text() == text and b.isVisibleTo(panel.form)).click()
+            _pump()
+        curve = circle.Shape.Edges[0].Curve
+        if circle.CircleType != "Through or touching" or \
+                curve.Location.y >= 0:
+            raise RuntimeError(f"{circle.CircleType}: {curve.Location}")
+        press("Diameter")
+        if abs(circle.Diameter.Value - 40) > 1e-6 or not circle.isValid():
+            raise RuntimeError(f"Diameter: {circle.Diameter}")
+        press("Up to")
+        if panel.armed != "UpTo":
+            raise RuntimeError(f"Up to: {panel.armed}")
+        Gui.Selection.addSelection(doc.Name, "Far", "Edge1", 10, 36, 0)
+        _pump()
+        if not panel.another.text().endswith("of 8)"):
+            raise RuntimeError(panel.another.text())
+        press("Arc")
+        if len(circle.Shape.Vertexes) != 2:
+            raise RuntimeError("no arc")
+        panel.reject()
+        _pump()
+        if len(doc.Objects) != 3:
+            raise RuntimeError("Cancel left something behind")
+    finally:
+        App.closeDocument(doc.Name)
+    return "where clicked, diameter, three circles, arc"
 
 
 def position_without_support():
@@ -1370,6 +1680,132 @@ def spline_points_and_tangents():
             "direction, along a face, cancel")
 
 
+def polyline_corners():
+    """Points go in after the chosen row, a radius typed in the list holds
+    for one corner, and it can be given back."""
+    from freecad.GenSurf.features import make_polyline
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
+    doc = App.ActiveDocument
+    made = [doc.addObject("Part::Feature", f"SmokeCorner{k}")
+            for k in range(4)]
+    for obj, place in zip(made, ((0, 0, 0), (20, 0, 0), (20, 20, 0),
+                                 (0, 20, 0))):
+        obj.Shape = Part.Vertex(App.Vector(*place))
+    line = make_polyline(doc)
+    line.Radius = 2
+    doc.recompute()
+    open_feature_dialog(line, created=False)
+    QtWidgets.QApplication.processEvents()
+    panel, table = _active_panel(), _active_panel().table
+
+    def pick(obj):
+        Gui.Selection.addSelection(obj, "Vertex1")
+        QtWidgets.QApplication.processEvents()
+    for k in (0, 1, 3):
+        pick(made[k])
+    table.selectRow(1)
+    pick(made[2])
+    names = [table.item(r, 0).text().split(".")[0]
+             for r in range(table.rowCount())]
+    if names != [obj.Label for obj in made]:
+        raise RuntimeError(f"order: {names}")
+    table.cellWidget(1, 1).setProperty("rawValue", 5.0)
+    QtWidgets.QApplication.processEvents()
+
+    def radii():
+        return [round(e.Curve.Radius, 6) for e in line.Shape.Edges
+                if isinstance(e.Curve, Part.Circle)]
+    own = radii()
+    table.selectRow(1)
+    panel._as_all()
+    QtWidgets.QApplication.processEvents()
+    same = radii()
+    line.Closed = True
+    panel._changed("Closed")
+    panel._recompute()
+    closed = radii()
+    table.selectRow(0)
+    panel._remove()
+    QtWidgets.QApplication.processEvents()
+    left = table.rowCount()
+    width = panel.form.minimumSizeHint().width()
+    panel.reject()
+    if line.Points:
+        raise RuntimeError("Cancel did not restore the Polyline")
+    for obj in [line, *made]:
+        doc.removeObject(obj.Name)
+    if own != [5, 2] or same != [2, 2] or closed != [2] * 4 or left != 3 \
+            or width > 440:
+        raise RuntimeError(f"{own}, {same}, {closed}, {left}, {width}")
+
+
+def spiral_modes():
+    """Another mode shows its own options and keeps the spiral."""
+    from freecad.GenSurf.features import make_spiral
+    from freecad.GenSurf.ui import task_panels
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
+    doc = App.ActiveDocument
+    center = doc.addObject("Part::Feature", "SmokeCenter")
+    center.Shape = Part.Vertex(App.Vector(1, 2, 3))
+    spiral = make_spiral(doc)
+    doc.recompute()
+    open_feature_dialog(spiral, created=False)
+    QtWidgets.QApplication.processEvents()
+    panel = _active_panel()
+    Gui.Selection.addSelection(center, "Vertex1")
+    QtWidgets.QApplication.processEvents()
+    before, told = spiral.Shape.Length, panel.notes.text()
+    lengths = []
+    for mode in ("Pitch and length", "End radius and length",
+                 "Pitch and turns", "End radius and turns"):
+        task_panels.choose(spiral, "Mode", mode)
+        panel._recompute()
+        panel._changed("Mode")
+        lengths.append(spiral.Shape.Length)
+    panel.reject()
+    for obj in (spiral, center):
+        doc.removeObject(obj.Name)
+    if "turn to turn" not in told or any(
+            abs(length - before) > 1e-3 for length in lengths):
+        raise RuntimeError(f"{told!r}, {before}, {lengths}")
+    return told
+
+
+def two_view_curve():
+    """Two circles picked first: the panel opens with them, tells of both
+    solutions, and shows the options for them only then."""
+    from freecad.GenSurf.ui import commands
+    doc = App.ActiveDocument
+    made = [doc.addObject("Part::Feature", f"SmokeView{k}") for k in (1, 2)]
+    for obj, radius, way in zip(made, (10, 6), ((0, 0, 1), (0, 1, 0))):
+        obj.Shape = Part.makeCircle(radius, App.Vector(), App.Vector(*way))
+    doc.recompute()
+    Gui.Selection.clearSelection()
+    for obj in made:
+        Gui.Selection.addSelection(obj, "Edge1")
+    commands._COMMANDS["GenSurf_TwoViewCurve"].Activated()
+    QtWidgets.QApplication.processEvents()
+    panel = _active_panel()
+    curve = panel.obj
+    panel._recompute()
+    panel._tell()
+    panel._hide_unused()
+    told, filled = panel.notes.text(), curve.Curve1 and curve.Curve2
+    offered = "Solution" not in curve.Proxy.unused(curve)
+    curve.AllSolutions = True
+    panel._recompute()
+    panel._changed("AllSolutions")
+    both, one_piece = len(curve.Shape.Wires), not panel.one_piece.isHidden()
+    panel.reject()
+    for obj in made:
+        doc.removeObject(obj.Name)
+    if not filled or "2 solutions" not in told or not offered or \
+            both != 2 or not one_piece:
+        raise RuntimeError(f"{filled}, {told!r}, {offered}, {both}, "
+                           f"{one_piece}")
+    return told.replace("\n", ", ")
+
+
 def construction_sets():
     from freecad.GenSurf.containers import get_active_set, make_construction_set
     from freecad.GenSurf.ui import commands
@@ -1487,6 +1923,9 @@ def run():
         check("construction sets", construction_sets)
         check("loft seams and directions", loft_seams_and_directions)
         check("spline points and tangents", spline_points_and_tangents)
+        check("polyline corners", polyline_corners)
+        check("spiral sizes", spiral_modes)
+        check("curve from two views", two_view_curve)
         check("sweep ruled mode and length", sweep_ruled_mode_and_length)
         check("sweep that touches a surface", sweep_that_touches)
         check("line where the surface is clicked", line_where_clicked)
@@ -1497,15 +1936,21 @@ def run():
         check("extend several edges", extend_several_edges)
         check("cut by clicking", cut_by_clicking)
         check("zebra stripes", zebra_stripes)
+        check("zebra on what is deleted", zebra_on_what_is_deleted)
+        check("selected before the tool", selected_before_the_tool)
         check("nothing left half done", nothing_left_half_done)
         check("developable surface", developable_panel)
         check("blend corners", blend_corners)
+        check("smooth curve", smooth_curve)
         check("smooth fillet", smooth_fillet)
         check("rolled fillet", rolled_fillet)
         check("changing fillet", changing_fillet)
+        check("changing sweep", changing_sweep)
         check("new sketch", new_sketch)
         check("points by clicking", points_by_clicking)
         check("plane definitions", plane_definitions)
+        check("lines by clicking", lines_by_clicking)
+        check("circles by clicking", circles_by_clicking)
         check("untrim", untrim_face_and_edges)
         check("comb on a surface", lambda: comb_on_a_surface(tmp))
         App.setActiveDocument("Smoke")

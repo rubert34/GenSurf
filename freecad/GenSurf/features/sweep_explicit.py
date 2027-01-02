@@ -19,8 +19,12 @@ rail it leaves creases and turns the profile inexactly, so version 3 skins
 the moved profile itself (see sweep_engine). The kernel still rounds the
 corners of such rails.
 
-Not implemented: an angle law, limiting the sweep by end elements,
-smoothing, twist repair and profile positioning.
+Along one rail the angle and the scale of the profile can change (see
+changing). The profile then turns about the rail and grows from it, and
+such a sweep is always skinned.
+
+Not implemented: limiting the sweep by end elements, smoothing, twist
+repair and profile positioning.
 """
 
 
@@ -30,6 +34,7 @@ import Part
 from .base import (GSFeature, GSFeatureError, GenSurfError, ERROR, WARNING,
                    direction_from_link, make_feature,
                    KERNEL_ERRORS)
+from .changing import Changeable, Options, checked
 from .registry import register
 from .loft_sections import Section
 from .sweep_common import (paired_stations, rail_wire, rotation_between,
@@ -89,7 +94,10 @@ def _exact(wire):
                for e in wire.Edges)
 
 
-class SweepExplicit(GSFeature):
+CHANGE = Options({"Angle": "Angle", "Scale": "Scale"}, twists=("Angle",))
+
+
+class SweepExplicit(Changeable, GSFeature):
     TYPE_ID = "GenSurf::SweepExplicit"
     ALGO_VERSION = 3  # 2: smooth, exact sections (see sweep_engine)
     #                   3: the same along one rail
@@ -104,13 +112,19 @@ class SweepExplicit(GSFeature):
         ("Direction", "Direction (edge / planar face)",
          ("Edge", "Face"), True),
         ("Spine", "Spine (blank: rail 1)", ("Edge", "Wire"), True),
-    )
+    ) + CHANGE.slots
+    CHANGE = CHANGE
+    CHANGES_SINCE = 3
+    FIRST = ("Mode",)
     ENUMS = {
         "Mode": ("1 rail", "2 rails",
                  "Rail + direction"),
         "Corners": ("Mitred", "Rounded"),
+        **CHANGE.enums,
     }
-    PROPERTIES = (
+    SEGMENTED = CHANGE.buttons
+    LABELS = CHANGE.labels
+    PROPERTIES = CHANGE.into((
         ("App::PropertyEnumeration", "Mode", "Sweep",
          "How the profile is carried along the rail", None),
         ("App::PropertyLinkSub", "Profile", "Sweep",
@@ -130,10 +144,32 @@ class SweepExplicit(GSFeature):
          "Optional spine (defaults to rail 1)", None),
         ("App::PropertyAngle", "Angle", "Sweep",
          "Rotation of the profile about the rail tangent", "0 deg"),
+        ("App::PropertyFloat", "Scale", "Sweep",
+         "Size of the profile: 1 is as drawn. It grows from the rail", 1.0),
         ("App::PropertyEnumeration", "Corners", "Sweep",
          "How the outside of a corner in the rail is closed (1 rail, "
          "Rail + direction): in a sharp edge, or rounded", None),
-    )
+    ))
+
+
+    def required(self, obj):
+        return self.REQUIRED_LINKS + (
+            ("Rail2",) if obj.Mode == "2 rails" else ()) + self.drawn(obj)
+
+    def unused(self, obj):
+        names = {
+            "1 rail": {"Rail2", "Direction", "DirectionVector"},
+            "2 rails": {"ReferenceSurface", "Direction", "DirectionVector",
+                        "Spine", "Corners", "Scale"},
+            "Rail + direction": {"Rail2", "ReferenceSurface"}}[obj.Mode]
+        if obj.Direction:
+            names.add("DirectionVector")
+        if self.algo_version(obj) < self.CHANGES_SINCE:
+            names.add("Scale")
+        out = self.idle(obj, names)
+        if obj.Mode == "2 rails":   # a fixed angle only
+            out |= set(self.idle(obj, names | {"Angle"})) - {"Angle"}
+        return out
 
     def _tell_gap(self, obj, end, rail):
         gap = rail.distToShape(Part.Vertex(end))[0]
@@ -182,10 +218,28 @@ class SweepExplicit(GSFeature):
                      lambda leg, fs: [section(leg, f) for f in fs],
                      cuts=joints)
 
+    @staticmethod
+    def _scaled(obj, profile, spine):
+        """The profile, larger or smaller, where it stands on the rail."""
+        if obj.Scale < 1e-9:
+            raise GenSurfError("profile-scale", "the scale has to be more "
+                               "than zero", ("Scale",))
+        rails = Rails([spine])
+        profile = profile.copy()
+        profile.scale(obj.Scale, rails.paths[0].point_at(
+            _place(rails, profile)))
+        return profile
+
     def _along_rail(self, obj, profile, rails, side):
         """Version 3: the profile itself, moved and turned with the rail.
         side(leg, fs): the direction, square to the rail, that the
         profile keeps to; None to turn as little as possible."""
+        at = self.along(obj, rails)
+        self.finding = self.found()
+        checked(at, ("Scale",), lambda leg, f, at_end: at(
+            "Scale", leg, f) > (-1e-9 if at_end else 1e-9),
+            "the scale is not more than zero")
+        turns, grows = at.changing("Angle"), at.changing("Scale")
         path = Section.from_wire(profile)
         joints = path.breaks()
         curve = path.bspline([0.0] + joints + [1.0])
@@ -230,16 +284,26 @@ class SweepExplicit(GSFeature):
         f0 = _place(rails, profile)
         home = next(leg for leg in rails.legs if f0 <= leg.end + 1e-12)
         p, t, s, b = frames(home, [f0])[0]
-        angle = obj.Angle.getValueAs("deg").Value
-        turn = App.Rotation(home.tangent(f0), angle)
-        poles = [turn.multVec(q - p) for q in curve.getPoles()]
-        poles = [(q.dot(t), q.dot(s), q.dot(b)) for q in poles]
+        arms, axis = [q - p for q in curve.getPoles()], home.tangent(f0)
+
+        def turned(angle):
+            """The profile, turned about the rail where it stands, in the
+            directions of the frame there"""
+            turn = App.Rotation(axis, angle)
+            return [(q.dot(t), q.dot(s), q.dot(b))
+                    for q in map(turn.multVec, arms)]
+        fixed_poles = None if turns else turned(
+            obj.Angle.getValueAs("deg").Value)
 
         def sections(leg, fs):
             out = []
-            for p, t, s, b in frames(leg, fs):
+            for f, (p, t, s, b) in zip(fs, frames(leg, fs)):
                 moved = curve.copy()
+                poles = turned(at("Angle", leg, f)) if turns else fixed_poles
+                size = at("Scale", leg, f) if grows else 1.0
                 for i, (x, y, z) in enumerate(poles):
+                    if grows:
+                        x, y, z = x * size, y * size, z * size
                     moved.setPole(i + 1, p + t * x + s * y + b * z)
                 out.append(moved)
             return out
@@ -293,14 +357,19 @@ class SweepExplicit(GSFeature):
         profile = rail_wire(obj.Profile, "profile")
         rail = rail_wire(obj.Rail1, "rail curve")
         mode = obj.Mode
+        self.forget()
+        moving = self.changes(obj, "Angle", "Scale")
 
         spine = rail
         if obj.Spine and mode != "2 rails":
             spine = rail_wire(obj.Spine, "spine")
 
+        if "Scale" not in self.unused(obj) and obj.Scale != 1.0 and \
+                not self.changes(obj, "Scale"):
+            profile = self._scaled(obj, profile, spine)
         angle = obj.Angle.getValueAs("deg").Value
         given = profile
-        if abs(angle) > 1e-9:
+        if abs(angle) > 1e-9 and not moving:
             pts = stations(rail, 9)
             tg = tangents(pts)[0]
             if self.algo_version(obj) >= 2:  # not the mean of a stretch
@@ -360,10 +429,16 @@ class SweepExplicit(GSFeature):
                                            beside(leg, f))
                             for f in fs]
 
-        if self.algo_version(obj) >= 3 and not _exact(spine):
+        if self.algo_version(obj) >= 3 and (moving or not _exact(spine)):
             rails = Rails([spine])
             # only the kernel rounds the corners of any profile
-            if obj.Corners != "Rounded" or not rails.joints():
+            rounded = obj.Corners == "Rounded" and rails.joints()
+            if rounded and moving:
+                self.report(obj, GenSurfError(
+                    "corners-mitred", "the corners of the rail are mitred: "
+                    "they can only be rounded for a profile that stays the "
+                    "same", ("Corners",), severity=WARNING))
+            if moving or not rounded:
                 return self._along_rail(obj, given, rails, side)
         ps.add(profile, with_contact, False)
         if not ps.isReady():
