@@ -25,12 +25,14 @@ _PER_CELL = 4       # conditions along an edge, for each cell it crosses
 _LEAST = 16         # conditions of an edge
 _LEANS = 0.5        # cosine: a neighbour steeper than this is not a height
 _OUTSIDE = 1e-4     # what the surface beyond the ring matters
-_ROUNDS = 7
+_ROUNDS = 7, 4      # at most: from nothing, from a coarser surface
 _SETTLED = 1e-7     # of the size
 #: for the highest order asked for: weight of bending, and of its change
 _ENERGY = {0: (1.0, 1e-4), 1: (1.0, 3e-3), 2: (1e-2, 1.0)}
 #: how much the equations of each order count where they contradict
 _COUNTS = 1.0, 0.3, 0.1
+_FIRM = 20.0        # times that for the edges, where the corners contradict:
+#                     a gap is worse than an angle
 _ALONG = 100.0      # what the speed matters with which an edge is left
 _MOST_ROUND = 2.6   # radians: a neighbour that turns back further than this
 
@@ -88,6 +90,9 @@ class Engine:
             s.points(np.arange(24) / 24) for s in loops[0]])))
         self.near = None     # weight, where these are only approached
         self.rounds = 0
+        torn = any(order < 2 for ends in self.lost.values()
+                   for order, _share in ends)
+        self.firm = _COUNTS[0] * (_FIRM if torn else 1.0)
 
     def _sample(self, grid):
         out = []
@@ -156,7 +161,7 @@ class Engine:
         if not self.order and not len(self.through):
             return surface
         poles = None
-        for k in range(_ROUNDS):
+        for k in range(_ROUNDS[start is not None]):
             ways = self._ways(sampled, *surface)
             new = self._round(
                 grid, sampled, free, base, energy, ways,
@@ -236,7 +241,7 @@ class Engine:
                 factors = np.zeros((n, m))
                 factors[:, row] = 1.0
                 rules.add(s.at, [((0, 0), factors)],
-                          (p.point - have) @ free[row], _COUNTS[0])
+                          (p.point - have) @ free[row], self.firm)
             if not s.order or order < 1:
                 continue
             first = self._along(grid, base, s.at, d)

@@ -76,7 +76,9 @@ OPTIONS = (
 BUTTONS = ("Along", "Size", "Between", "Continuity", "RadiusOf")
 ENUMS = {"Along": ALONG, "Size": SIZES, "Between": CHANGES,
          "Continuity": CONTINUITY, "RadiusOf": RADIUS_OF}
-LABELS = {"Along": "Along the edge", "Size": "Size is a",
+LABELS = {"Along": "Along the edge", "EndRadius": "Radius at the end",
+          "EndWidth": "Width at the end", "Between": "Changes",
+          "LeadIn": "Lead-in",
           "FromOtherEnd": "Start at the other end"}
 LEAST_LEAD, MOST_LEAD = 5, 90
 _ROUGH = 0.5    # degrees: an angle that shows

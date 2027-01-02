@@ -23,7 +23,7 @@ from .skin import Skin, array
 GAP = 1e-3          # mm; for a small patch this share of its size:
 _GAP_SHARE = 1e-5
 _FLAT = 0.1         # bend times size that counts as flat
-_SAMPLES = 31
+_SAMPLES = 45       # along an edge, closer together near its ends
 _BESIDE = 0.01      # of an edge: measured from here on, next to a corner
 
 #: side: of the ring; gap in mm, angle in degrees, curve: a share; past: how
@@ -45,7 +45,8 @@ def follow(side, face, size, lost=None):
     patch = Skin(face)
     near = Skin(side.skin.face) if side.order and side.skin else None
     flat = _FLAT / size
-    shares = np.linspace(0.002, 0.998, _SAMPLES)
+    shares = np.clip(0.5 - 0.5 * np.cos(np.linspace(0, np.pi, _SAMPLES)),
+                     0.002, 0.998)
     lost = [(order, share + _BESIDE if order <= side.order else 0.0)
             for order, share in lost or ((3, 0), (3, 0))]
     shares = np.sort(np.concatenate((shares, (lost[0][1], 1 - lost[1][1]))))

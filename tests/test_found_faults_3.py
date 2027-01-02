@@ -456,3 +456,30 @@ def test_every_tool_names_the_picked_element_that_is_gone(doc):
         doc.recompute()
         said = [i.message for i in out.Proxy.issues()]
         assert any("Edge99" in text for text in said), (kind, said)
+
+
+def _turned_over(solid):
+    return Part.makeSolid(Part.makeCompound(
+        [shell.reversed() for shell in solid.Shells]))
+
+
+@pytest.mark.parametrize("turned", (False, True))
+@pytest.mark.parametrize("inside_out", (False, True))
+def test_a_solid_that_is_turned_gets_the_same_fillet(doc, turned, inside_out):
+    box = Part.makeBox(20, 20, 20)
+    shape = _turned_over(box) if inside_out else box
+    source = _put(doc, shape.reversed() if turned else shape)
+    made = _make(doc, "edge_fillet", Edges=[(source, ["Edge1"])], Radius=2)
+    assert made.Shape.isValid()
+    assert made.Shape.Volume == pytest.approx(
+        8000 - 20 * 4 * (1 - math.pi / 4), abs=1e-6)
+
+
+def test_a_solid_from_surfaces_facing_inwards_can_be_rounded(doc):
+    box = Part.makeBox(20, 20, 20)
+    skin = _put(doc, Part.makeShell([f.reversed() for f in box.Faces]))
+    solid = _make(doc, "make_solid", Elements=[(skin, [""])])
+    assert solid.Shape.Orientation == "Forward"
+    assert solid.Shape.Volume == pytest.approx(8000)
+    made = solid.Shape.makeFillet(2, solid.Shape.Edges[:1])
+    assert made.isValid() and made.Volume < 8000

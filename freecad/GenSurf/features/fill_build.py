@@ -22,6 +22,7 @@ from .fill_ring import corners, rings, unit
 from .skin import Skin
 
 _SPANS = 10, 16, 26, 40, 56
+_ROUGH = 3           # of these, where no surface can be smooth everywhere
 _GAIN = 0.7          # refining that gains less is given up
 #: of the limits: no need for more cells, where these are still few
 _ENOUGH, _FEW = 0.3, 20
@@ -234,7 +235,7 @@ class Filling:
             engine = Engine(self.loops, layout, self.size, self.middle,
                             self.lost, through[known])
             before = start = None
-            for spans in _SPANS:
+            for spans in _SPANS[:_ROUGH if self.excused else None]:
                 surface = start = engine.solve(spans, start)
                 if bulge:
                     surface = engine.swollen(*start, height)
@@ -245,7 +246,8 @@ class Filling:
                 if best is None or past < best[0]:
                     best = past, made, engine, start
                 if past <= (_ENOUGH if spans < _FEW else 1.0) or \
-                        before and past > _GAIN * before:
+                        before and past > _GAIN * before and \
+                        (past <= 1.0 or spans > _FEW):
                     break
                 before = past
             if best is not None and best[0] <= 1.0:

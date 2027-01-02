@@ -23,7 +23,8 @@ import Part
 
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    KERNEL_ERRORS, curve_wires, direction_from_link,
-                   make_feature, plane_from_link, resolve_linksub)
+                   make_feature, not_empty, plane_from_link,
+                   resolve_linksub)
 from .moves import axes_of, length_text, point_of, unit, wrong
 from .picks import datum, frame, place_of, shape_of
 from .registry import register
@@ -53,16 +54,17 @@ _ROUND = 1e-5   # of its radius: a spline this close to a circle is one
 
 def _vertex_point(link, what):
     if not link:
-        raise GSFeatureError(f"{what}: pick a point (vertex)")
+        raise GSFeatureError(f"{what}: pick a point")
     linked, subs = link
     if datum(linked) == "Point":
         return place_of(linked).Base
     shape = shape_of(linked, *subs[:1])
+    not_empty(linked, shape)
     if shape.ShapeType != "Vertex":
         if len(shape.Vertexes) == 1:
             shape = shape.Vertexes[0]
         else:
-            raise GSFeatureError(f"{what}: pick a single point (vertex)")
+            raise GSFeatureError(f"{what}: pick a single point")
     return App.Vector(shape.Point)
 
 
@@ -93,6 +95,7 @@ class Point(GSFeature):
     SEGMENTED = ("Measure",)
     LABELS = {"PointType": "Type", "Ratio": "Ratio (0 to 1)",
               "PositionU": "Position U (%)", "PositionV": "Position V (%)",
+              "FromOtherEnd": "Start at the other end",
               "OtherWay": "Other way round"}
     PROPERTIES = (
         ("App::PropertyEnumeration", "PointType", "Point",
@@ -164,6 +167,22 @@ class Point(GSFeature):
                 obj.Length.Value:
             needs += ("DirectionRef",)
         return needs
+
+    def called(self, obj, prop):
+        """What an input is called in this definition."""
+        if prop == "RefPoint" and obj.PointType != "Between":
+            return {"On curve": "From point (else the end of the curve)",
+                    "Coordinates": "From point (else the origin)"}.get(
+                        obj.PointType, "From point (optional)")
+        if prop == "Axes":
+            return "Axes: coordinate system or plane (optional)"
+        if prop == "SeenOn":
+            return "Plane to look at a curve that is not flat (optional)"
+        if prop == "DropOnto":
+            return "Surface to drop it onto (optional)"
+        if prop == "Curve" and obj.PointType == "Between":
+            return "Curve to go along (optional)"
+        return None
 
     def unused(self, obj):
         kind = obj.PointType

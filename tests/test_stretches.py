@@ -187,7 +187,7 @@ def test_a_curved_surface_and_a_datum_plane_are_limits_too(doc, box):
     assert min(abs(length - 30), abs(length - 70)) < 1e-3
     out.Limits = [(doc.addObject("Part::Feature", "Empty"), ("",))]
     doc.recompute()
-    assert _keys(out) == ["limits-kind"]
+    assert _keys(out) == ["input-empty"]
 
 
 def test_the_planes_and_the_point_of_an_origin_are_limits(doc):

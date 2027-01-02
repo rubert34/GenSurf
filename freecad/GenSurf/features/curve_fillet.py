@@ -70,16 +70,17 @@ class CurveFillet(GSFeature):
     INPUT_SLOTS = (
         ("Element1", "First curve", ("Edge", "Wire"), False),
         ("Element2", "Second curve", ("Edge", "Wire"), False),
-        ("Support", "Support plane (blank: curves' common plane)",
+        ("Support", "Plane of the fillet (else the curves' own)",
          ("Face",), True),
     )
     ENUMS = {
         "FilletPlane": ("Support plane", "Curves' plane"),
     }
+    LABELS = {"FilletPlane": "Lies in", "TrimElement1": "Trim first curve",
+              "TrimElement2": "Trim second curve"}
     PROPERTIES = (
         ("App::PropertyEnumeration", "FilletPlane", "Curve Fillet",
-         "Plane of the fillet: the support plane, or the plane the two "
-         "curves share", None),
+         "The plane that is picked, or the one that both curves lie in", None),
         ("App::PropertyLinkSub", "Element1", "Curve Fillet",
          "First curve", None),
         ("App::PropertyLinkSub", "Element2", "Curve Fillet",
@@ -89,11 +90,11 @@ class CurveFillet(GSFeature):
         ("App::PropertyDistance", "Radius", "Curve Fillet",
          "Fillet radius", "1 mm"),
         ("App::PropertyBool", "TrimElement1", "Curve Fillet",
-         "Trim the first curve to the fillet", False),
+         "Cut the first curve off at the fillet, and join it", False),
         ("App::PropertyBool", "TrimElement2", "Curve Fillet",
-         "Trim the second curve to the fillet", False),
+         "Cut the second curve off at the fillet, and join it", False),
         ("App::PropertyInteger", "Solution", "Curve Fillet",
-         "Which of the possible fillets to keep (cycles)", 0),
+         "Which of the fillets that fit to keep, counted from 0", 0),
     )
 
     def _plane(self, obj, e1, e2):
@@ -101,14 +102,14 @@ class CurveFillet(GSFeature):
             planar = plane_from_link(obj.Support)
             if planar is None:
                 raise GSFeatureError(
-                    "fillets on curved supports are not supported yet — "
-                    "the support must be planar")
+                    "the fillet can only lie in a plane: pick a plane or a "
+                    "flat face")
             return Part.Plane(planar[0], planar[1])
         plane = Part.makeCompound([e1, e2]).findPlane()
         if plane is None:
             raise GSFeatureError(
-                "the two curves are not coplanar — give a planar support "
-                "or use coplanar curves")
+                "the two curves do not lie in one plane: pick a plane for "
+                "the fillet")
         return Part.Plane(plane.Position, plane.Axis)
 
     @staticmethod
@@ -180,6 +181,9 @@ class CurveFillet(GSFeature):
             if all((center - c).Length > 1e-6 for _res, c in found):
                 found.append((res, center))
         return [res for res, _c in found]
+
+    def unused(self, obj):
+        return set() if obj.FilletPlane == "Support plane" else {"Support"}
 
     def build(self, obj):
         s1 = resolve_linksub(obj.Element1)

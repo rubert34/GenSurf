@@ -361,13 +361,11 @@ class GSFeature:
                 shape = self.build(obj)
             if shape is not None and not shape.isNull():
                 shape = self._settled(obj, shape)
-        except (GenSurfError, picks.Gone) as err:
-            if isinstance(err, picks.Gone):
-                err = _gone(err.source, [err.sub])
+        except GenSurfError as err:
             err.severity = ERROR  # raised = no geometry
             self._issues.append(err)
             self._print(obj, err)
-            raise err
+            raise
         except Exception as err:    # said in the panel, not only in the log
             self._issues.append(GenSurfError(
                 "internal", "this did not work, for a reason GenSurf does "
@@ -473,7 +471,7 @@ def axis_from_link(link):
         shape = shape.Edges[0]
     if shape.ShapeType != "Edge" or not isinstance(shape.Curve, Part.Line):
         raise GSFeatureError(
-            "axis reference must be a straight edge or a datum axis")
+            "the axis has to be a straight edge or a datum axis")
     start = shape.Vertexes[0].Point if shape.Vertexes \
         else shape.Curve.Location   # a datum line has no ends
     return start, App.Vector(shape.Curve.Direction)
@@ -493,15 +491,16 @@ def direction_from_ref(shape):
     """Direction from a picked reference: a straight edge gives its
     direction, a planar face gives its normal, out of a solid."""
     import Part
-    if shape.ShapeType == "Edge" and isinstance(shape.Curve, Part.Line):
+    if shape.ShapeType == "Edge" and not shape.Degenerated and \
+            isinstance(shape.Curve, Part.Line):
         return shape.Curve.Direction
     if shape.ShapeType == "Face" and isinstance(shape.Surface, Part.Plane):
         axis = App.Vector(shape.Surface.Axis)
         return axis.negative() if shape.Orientation == "Reversed" and \
             picks.outward() else axis
     raise GSFeatureError(
-        "direction reference must be a straight edge or a planar face "
-        f"(got a {shape.ShapeType})")
+        "what is picked gives no direction: pick a straight edge, an axis or "
+        "a flat face")
 
 
 def profile_plane_normal(wires):
@@ -526,11 +525,14 @@ def curve_wires(shape):
     into as many wires as needed.
     """
     import Part
+    edges = [edge for edge in shape.Edges if not edge.Degenerated]
+    if not edges and shape.Edges:   # the pole of a sphere, the tip of a cone
+        raise GenSurfError("no-curve", "what is picked is a single point of a "
+                           "surface, not a curve: pick another edge")
     if shape.ShapeType == "Wire":
         return [shape]
     if shape.ShapeType == "Edge":
         return [Part.Wire([shape])]
-    edges = shape.Edges
     if not edges:
         raise GSFeatureError(
             f"input of type {shape.ShapeType} contains no curves")
@@ -592,26 +594,32 @@ def resolve_linksub(link, expect=None):
     obj, subs = link
     if getattr(obj, "Shape", None) is None:
         raise GSFeatureError(f"{obj.Name} carries no geometry")
-    try:
-        if not subs:
-            shape = picks.shape_of(obj)
-        elif len(subs) == 1:
-            shape = picks.shape_of(obj, subs[0])
-        else:
-            shape = Part.makeCompound([picks.shape_of(obj, s) for s in subs])
-    except Exception:
-        raise _gone(obj, subs)
+    if not subs:
+        shape = picks.shape_of(obj)
+    elif len(subs) == 1:
+        shape = picks.shape_of(obj, subs[0])
+    else:
+        shape = Part.makeCompound([picks.shape_of(obj, s) for s in subs])
+    not_empty(obj, shape)
     if expect and shape.ShapeType != expect:
         raise GSFeatureError(
             f"expected a {expect}, got {shape.ShapeType} from {obj.Name}")
     return shape
 
 
-def _gone(obj, subs):
-    names = " and ".join(sub.rsplit(".", 1)[-1] for sub in subs if sub)
+def not_empty(obj, shape):
+    if shape.isNull():
+        raise GenSurfError("input-empty", f"{obj.Label} has no geometry at "
+                           "the moment")
+
+
+def gone(obj, sub):
+    """The error for a pick that obj does not have any more. FreeCAD puts a
+    question mark before the name of one that it has missed."""
+    name = sub.rsplit(".", 1)[-1].lstrip("?") or "the shape"
     return GenSurfError(
-        "input-gone", f"{names or 'the shape'} of {obj.Label} is no longer "
-        "there, because the object has changed: pick it again")
+        "input-gone", f"{name} of {obj.Label} is no longer there, because "
+        "the object has changed: pick it again")
 
 
 def resolve_linksublist(links, expect=None):
@@ -622,10 +630,8 @@ def resolve_linksublist(links, expect=None):
         obj, subs = entry
         subs = subs if subs else ("",)
         for sub in subs:
-            try:
-                shape = picks.shape_of(obj, sub)
-            except Exception:
-                raise _gone(obj, [sub])
+            shape = picks.shape_of(obj, sub)
+            not_empty(obj, shape)
             if expect and shape.ShapeType not in expect:
                 raise GSFeatureError(
                     f"expected {' or '.join(expect)}, got "

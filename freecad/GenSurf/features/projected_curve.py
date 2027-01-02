@@ -24,26 +24,32 @@ class ProjectedCurve(GSFeature):
     SEVERAL = True   # the panel offers to keep one piece
     REQUIRED_LINKS = ("Base", "Support")
     INPUT_SLOTS = (
-        ("Base", "Curve / sketch to project", ("Edge", "Wire"), False),
-        ("Support", "Support surface", ("Face", "Shell"), False),
+        ("Base", "Curve or sketch to project", ("Edge", "Wire"), False),
+        ("Support", "Surface to project onto", ("Face", "Shell"), False),
     )
     ENUMS = {
         "Mode": ("Normal", "Direction"),
     }
+    LABELS = {"Mode": "Project", "Direction": "Along"}
     PROPERTIES = (
         ("App::PropertyLinkSub", "Base", "Projection",
          "Edge or wire to project", None),
         ("App::PropertyLinkSub", "Support", "Projection",
          "Surface to project onto", None),
         ("App::PropertyEnumeration", "Mode", "Projection",
-         "Normal: along support normals; Direction: along a fixed vector",
+         "Normal: each point goes the shortest way to the surface. "
+         "Direction: all of them go the same way",
          None),
         ("App::PropertyVector", "Direction", "Projection",
-         "Projection direction (Mode = Direction)", App.Vector(0, 0, 1)),
+         "Direction as three numbers; only their proportion counts",
+         App.Vector(0, 0, 1)),
     )
 
     #: what the last build found out, for the panel
     finding = ""
+
+    def unused(self, obj):
+        return {"Direction"} if obj.Mode == "Normal" else set()
 
     def build(self, obj):
         self.finding = ""
@@ -53,7 +59,7 @@ class ProjectedCurve(GSFeature):
             is_datum_plane(obj.Support) else \
             resolve_linksub(obj.Support)
         if not support.Faces:
-            raise GSFeatureError("the support has no surface")
+            raise GSFeatureError("what is picked as the surface has no face")
 
         faces = support.Faces
         curved = [f for f in faces if not isinstance(f.Surface, Part.Plane)]
@@ -64,7 +70,7 @@ class ProjectedCurve(GSFeature):
             if obj.Mode == "Direction":
                 d = obj.Direction
                 if d.Length < 1e-12:
-                    raise GSFeatureError("Direction vector is null")
+                    raise GSFeatureError("the direction is 0, 0, 0")
                 projected = support.makeParallelProjection(wire, d)
             else:
                 projected = support.project([wire])
@@ -72,7 +78,8 @@ class ProjectedCurve(GSFeature):
                 results.append(projected)
 
         if not results:
-            raise GSFeatureError("projection produced no result on support")
+            raise GSFeatureError(
+                "the curve misses the surface in this direction")
         return results[0] if len(results) == 1 else Part.makeCompound(results)
 
     def _squarely(self, obj, wires, faces):
@@ -82,14 +89,15 @@ class ProjectedCurve(GSFeature):
                            _CLOSE)
         if not edges:
             raise GenSurfError(
-                "no-foot", "no normal of the support goes through the curve",
+                "no-foot", "no part of the surface lies squarely under the "
+                "curve",
                 ("Base", "Support"))
         found = [Part.Wire(chain) for chain in Part.sortEdges(
             edges, 1e-5 * feet.size)]
         if len(found) > len(wires):
-            self.finding = f"{len(found)} pieces: between them no normal of " \
-                "the support goes through the curve, or it bends so much " \
-                "that the nearest place jumps."
+            self.finding = f"{len(found)} pieces: between them nothing of " \
+                "the surface lies squarely under the curve, or it bends so " \
+                "much that the nearest place jumps."
         return found[0] if len(found) == 1 else Part.makeCompound(found)
 
 

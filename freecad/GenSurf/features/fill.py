@@ -28,7 +28,7 @@ from .base import (GSFeature, GenSurfError, WARNING, curve_wires,
 from .continuity import TANGENT
 from .fill_build import Filling
 from .fill_measure import gap_limit
-from .fill_ring import Side, place_text, smooth_parts
+from .fill_ring import Side, once, place_text, smooth_parts
 from .picks import shape_of, whole_of
 from .registry import register
 from .skin import Skin, array
@@ -56,10 +56,10 @@ class Fill(GSFeature):
     REQUIRED_LINKS = ()  # the ring may be in any of the three slots
     CUSTOM_PANEL = "fill"
     INPUT_SLOTS = (
-        ("Boundary", "Edges, Position", ("Edge", "Wire"), True, True),
-        ("BoundaryTangent", "Edges, Tangent", ("Edge",), True, True),
-        ("BoundaryCurvature", "Edges, Curvature", ("Edge",), True, True),
-        ("Supports", "Neighbours (only if an edge does not show its own)",
+        ("Boundary", "Edges as Position", ("Edge", "Wire"), True, True),
+        ("BoundaryTangent", "Edges as Tangent", ("Edge",), True, True),
+        ("BoundaryCurvature", "Edges as Curvature", ("Edge",), True, True),
+        ("Supports", "Neighbours (else each edge's own surface)",
          ("Face",), True, True),
         ("PassingPoints", "Points inside (optional)", ("Vertex",), True,
          True),
@@ -192,7 +192,7 @@ class Fill(GSFeature):
         self.finding, self.measured = "", ()
         if self.algo_version(obj) < 3:
             return fill_before.build(self, obj)
-        sides = self._sides(obj)
+        sides, twice = once(self._sides(obj))
         if not sides:
             App.Console.PrintMessage(
                 "[GenSurf] Fill: waiting for the edges of the ring\n")
@@ -201,6 +201,10 @@ class Fill(GSFeature):
         filling = Filling(sides, obj.CloseGaps.Value, obj.Layout)
         made = filling.make(through, obj.PassWithin.Value, obj.Bulge.Value)
         self.measured = self._edges(made.found)
+        if twice:
+            filling.notes.append(
+                f"Picked twice, counted once: {', '.join(twice)}. The higher "
+                "continuity counts.")
         self._tell(obj, filling, made, through, names)
         return made.face
 

@@ -58,9 +58,10 @@ def _mark_text(breach):
         f"curvature jump {100.0 * breach.jump:.3g} %"
 
 
-def _kept_at(piece, shape):
+def _kept_at(piece, shape, gap):
     """The stretches of a piece that a picked point or edge lies on, as
-    lengths from its start."""
+    lengths from its start. gap: the ends of two pieces may overlap by as
+    much; to pick the one does not keep the end of the other."""
     near = min(_THERE, 1e-3 * piece.length)
     if shape.ShapeType == "Vertex":
         points = [shape.Point]
@@ -85,7 +86,14 @@ def _kept_at(piece, shape):
             if out and out[-1][1] == low:
                 low = out.pop()[0]
             out.append((low, high))
-    return out
+    return [(low, high) for low, high in out
+            if high - low > min(gap, 0.5 * shape.Length)
+            or (low > 0.0) == (high < piece.length)]
+
+
+def _at_end(piece, low, high, near):
+    """Whether a kept point is this near to an end of the piece."""
+    return low == high and min(low, piece.length - low) <= near
 
 
 class SmoothCurve(GSFeature):
@@ -179,17 +187,25 @@ class SmoothCurve(GSFeature):
                       1.0 if whole else obj.JumpsUpTo / 100.0)
 
     @staticmethod
-    def _kept(obj, found):
+    def _kept(obj, found, gap):
         """For each chain and piece, the stretches that must not change."""
         kept = [[[] for _piece in chain.pieces] for chain in found]
         for shape in resolve_linksublist(obj.Keep):
             there = False
             for shape in shape.Edges or [shape]:
-                for chain, lists in zip(found, kept):
-                    for piece, stretches in zip(chain.pieces, lists):
-                        new = _kept_at(piece, shape)
-                        stretches += new
-                        there |= bool(new)
+                places = [(piece, stretches, _kept_at(piece, shape, gap))
+                          for chain, lists in zip(found, kept)
+                          for piece, stretches in zip(chain.pieces, lists)]
+                there |= any(new for _piece, _stretches, new in places)
+                if any(_at_end(piece, *pair, 0.0)
+                       for piece, _stretches, new in places for pair in new):
+                    # the end of one piece, not a place on one it overlaps
+                    places = [(piece, stretches, [pair for pair in new if
+                               pair[0] < pair[1] or _at_end(piece, *pair, 0.0)
+                               or not _at_end(piece, *pair, gap)])
+                              for piece, stretches, new in places]
+                for _piece, stretches, new in places:
+                    stretches += new
             if not there:
                 raise GenSurfError(
                     "keep-not-on-curve", "something to keep unchanged does "
@@ -233,7 +249,8 @@ class SmoothCurve(GSFeature):
                  for e in shape.Edges]
         found = chains(edges, limits.gap)
         self._round = all(chain.closed for chain in found)
-        kept, ground = self._kept(obj, found), self._ground(obj, found)
+        kept, ground = self._kept(obj, found, limits.gap), \
+            self._ground(obj, found)
         ends = [CONTINUITY.index(obj.StartKeeps),
                 CONTINUITY.index(obj.EndKeeps)]
         outcomes, needed = [], []

@@ -21,6 +21,7 @@ from .fillet_radii import smooth_run
 from . import stretches
 from .picks import shape_of, split_path, whole_of
 from .registry import register
+from .sewing import facing_out
 
 
 def edges_on_one_object(links, what):
@@ -48,7 +49,8 @@ def edges_on_one_object(links, what):
                 raise GSFeatureError(
                     f"{what}: expected an edge, got {shape.ShapeType}")
             edges.append(shape)
-    return whole_of(source, path), edges
+    whole = whole_of(source, path)
+    return facing_out(whole) if whole.ShapeType == "Solid" else whole, edges
 
 
 def spread_edges(feature, obj, shape, edges):

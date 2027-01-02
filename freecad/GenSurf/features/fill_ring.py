@@ -88,6 +88,16 @@ class Side:
     def picks(self):
         return (self.pick,) if self.pick else ()
 
+    def same_as(self, other):
+        """Is it the same line, picked once more?"""
+        near = max(_SAME, 1e-6 * self.length)
+        if abs(self.length - other.length) > near:
+            return False
+        own, its = (s.points(np.array([0.0, 0.3, 0.5, 0.7, 1.0]))
+                    for s in (self, other))
+        return min(np.abs(own - its).max(),
+                   np.abs(own - its[::-1]).max()) < near
+
     def reverse(self):
         self.forward = not self.forward
         self.shift = self.shift[::-1]
@@ -242,6 +252,18 @@ def smooth_parts(edge):
         return [edge]
     at = [first, *cuts, last]
     return [curve.toShape(a, b) for a, b in zip(at, at[1:])]
+
+
+def once(sides):
+    """(the sides without those picked twice, the names of these). The one
+    with the higher continuity counts."""
+    kept, twice = [], []
+    for side in sorted(sides, key=lambda s: -s.order):
+        if any(side.same_as(other) for other in kept):
+            twice.append(side.name())
+        else:
+            kept.append(side)
+    return kept, twice
 
 
 def place_text(point):

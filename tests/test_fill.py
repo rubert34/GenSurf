@@ -331,6 +331,25 @@ def test_bulge_keeps_the_edges(doc, height):
     assert fill.Proxy.unused(fill) == {"PassWithin"}
 
 
+def test_an_edge_picked_twice_counts_once(doc):
+    """In two lists, or as the same line of another object: the higher
+    continuity counts, and the panel says so."""
+    around, names = opening(doc, ball(), ring(5))
+    loose = body(doc, around.Shape.getElement(names[1]).copy(), "loose")
+    fill = make_fill(doc)
+    fill.BoundaryTangent = [(around, names)]
+    doc.recompute()
+    area = fill.Shape.Area
+    fill.Boundary = [(around, [names[0]]), (loose, ["Edge1"])]
+    doc.recompute()
+    assert fill.Shape.isValid() and not fill.Proxy.issues()
+    assert fill.Shape.Area == pytest.approx(area, rel=1e-9)
+    assert "Picked twice" in fill.Proxy.finding
+    assert "loose.Edge1" in fill.Proxy.finding
+    assert len(fill.Proxy.measured) == 5
+    assert all(compared(fill, around, n)[1] < 0.01 for n in names)
+
+
 def test_a_curve_needs_a_neighbour(doc):
     """An edge of no surface cannot be continued; a face picked as its
     neighbour can."""

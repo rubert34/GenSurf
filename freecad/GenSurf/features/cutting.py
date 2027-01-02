@@ -18,6 +18,7 @@ import Part
 from .base import (GSFeatureError, GenSurfError, KERNEL_ERRORS)
 from .boundary_curves import free_boundary_edges
 from .known import Known
+from .sewing import facing_out
 
 #: how far from the cut a side is read, as a share of the cut's length
 _STEP = 1e-2
@@ -70,7 +71,7 @@ def _links(piece):
 
 def _pieces(shape, cuts):
     if shape.Solids:
-        return [s.reversed() if s.Volume < 0 else s for s in shape.Solids]
+        return [facing_out(solid) for solid in shape.Solids]
     if shape.Faces:
         groups = _connected(shape.Faces, lambda f: f.Edges, cuts)
     else:

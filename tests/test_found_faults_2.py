@@ -162,3 +162,125 @@ def test_a_chamfer_around_an_inner_corner(doc, lengths, order):
         box = angle.BoundBox
         box.enlarge(1e-3)
         assert all(box.isInside(p) for p in out.Shape.tessellate(0.1)[0])
+
+
+# -- models that change --------------------------------------------------------
+
+@pytest.mark.parametrize("tool, pick", (
+    ("edge_fillet", "Edges"), ("chamfer", "Edges"), ("extend", "Boundary"),
+    ("untrim", "Elements"), ("point", "Element")))
+def test_a_lost_pick_is_named_by_every_tool(doc, tool, pick):
+    source = _put(doc, Part.makeBox(10, 10, 10))
+    out = getattr(features, f"make_{tool}")(doc)
+    if tool == "point":
+        out.PointType = "Center"
+    several = pick.endswith("s")
+    out.__setattr__(pick, [(source, ("Edge9",))] if several else
+                    (source, ["Edge9"]))
+    source.Shape = Part.makePlane(10, 10)
+    doc.recompute()
+    (issue,) = out.Proxy.issues()
+    assert issue.key == "input-gone" and "Edge9 of" in issue.message
+
+
+@pytest.mark.parametrize("tool", ("offset_curve_on_surface",
+                                  "offset_curve_3d"))
+def test_an_empty_input_is_named(doc, tool):
+    source = _put(doc, Part.makeLine(V(), V(10, 0, 0)))
+    out = getattr(features, f"make_{tool}")(doc)
+    out.Curve = (source, [])
+    doc.recompute()
+    assert not _keys(out)
+    source.Shape = Part.Shape()
+    doc.recompute()
+    assert _keys(out) == ["input-empty"]
+
+
+# -- smooth curve --------------------------------------------------------------
+
+@pytest.mark.parametrize("keep", ("Edge1", "Edge2", "Vertex2", "Vertex3"))
+@pytest.mark.parametrize("gap", (V(0, 0.005, 0), V(-0.005, 0.001, 0)))
+@pytest.mark.parametrize("change", ("Whole curve", "Around breaks"))
+def test_what_is_kept_beside_a_gap(doc, change, gap, keep):
+    """The gap is closed by the other side alone, also where both overlap."""
+    source = _put(doc, Part.makeCompound([
+        Part.Arc(V(-20, 0, 0), V(-10, 1, 0), V(0, 0, 0)).toShape(),
+        Part.makeLine(gap, gap + V(12, -2.4, 0))]))
+    out = features.make_smooth_curve(doc)
+    out.Curve = [(source, ("Edge1", "Edge2"))]
+    out.Keep = [(source, (keep,))]
+    out.Change, out.LargestDeviation = change, 0.05
+    doc.recompute()
+    assert not _keys(out) and len(out.Shape.Wires) == 1
+    assert len(out.Shape.Wires[0].Edges) == len(out.Shape.Edges)
+    assert min(edge.Length for edge in out.Shape.Edges) > 1.0
+    kept = source.Shape.getElement(keep)
+    for point in [kept.Point] if keep[0] == "V" else kept.discretize(20):
+        assert out.Shape.distToShape(Part.Vertex(point))[0] < 1e-7
+
+
+def test_the_length_is_not_measured_at_each_place(monkeypatch):
+    """It took nine tenths of the time: a square with Whole curve and all
+    angles smoothed stopped FreeCAD for more than a minute."""
+    from freecad.GenSurf.features.curve_chain import Piece, apart
+    runs = []
+    for bulge in (1.0, 1.01):
+        curve = Part.BSplineCurve()
+        curve.interpolate([V(), V(10, bulge, 0), V(20, -bulge, 0)])
+        runs.append([Piece(curve, 0.0, curve.LastParameter)])
+    measured, before = [], Piece.before
+    monkeypatch.setattr(Piece, "before", lambda self, t: (
+        measured.append(t), before(self, t))[1])
+    off, _where = apart(*runs, 200)
+    assert 0.009 < off < 0.02
+    assert len(measured) < 10
+
+
+# -- picks that are no more than a point ---------------------------------------
+
+@pytest.mark.parametrize("shape", (
+    Part.makeCone(10, 0, 20), Part.makeSphere(10)))
+def test_the_tip_of_a_cone_is_not_a_curve(doc, shape):
+    """An edge without length stopped the geometry kernel."""
+    source = _put(doc, shape)
+    poles = [n for n, edge in enumerate(shape.Edges, 1) if edge.Degenerated]
+    assert poles
+    out = features.make_two_view_curve(doc)
+    out.Curve2 = (_put(doc, Part.makeLine(V(-20, 0, 3), V(20, 0, 3))), [])
+    for prop in ("Direction1", "Direction2"):
+        out.__setattr__(prop, (_put(doc, Part.makeLine(
+            V(), V(0, 0, 1) if prop[-1] == "1" else V(0, 1, 0))), ["Edge1"]))
+    out.Curve1 = (source, [f"Edge{poles[0]}"])
+    doc.recompute()
+    assert _keys(out) == ["no-curve"]
+    out.Curve1 = (source, [])       # all of it: its poles do not count
+    doc.recompute()
+    assert "internal" not in _keys(out)
+    out.Curve1 = (_put(doc, Part.makeCircle(10)), [])
+    out.Direction1 = (source, [f"Edge{poles[0]}"])
+    doc.recompute()
+    assert _keys(out) and "internal" not in _keys(out)
+
+
+def test_a_polyline_through_an_empty_object(doc):
+    out = features.make_polyline(doc)
+    out.Points = [(doc.addObject("Part::Feature", "Empty"), ("",)),
+                  (_put(doc, Part.Vertex(V(1, 2, 3))), ("Vertex1",))]
+    doc.recompute()
+    assert _keys(out) == ["input-empty"]
+
+
+def test_an_arc_between_twice_the_same_point(doc):
+    """Both picks are reached at one point: no arc, but a whole circle."""
+    source = _put(doc, Part.makeCircle(10))
+    out = features.make_circle(doc)
+    out.CircleType, out.Radius = "Through or touching", 4
+    out.First, out.Second = (source, ["Vertex1"]), (source, ["Edge1"])
+    for extent in ("Arc", "Other arc"):
+        out.Extent = extent
+        doc.recompute()
+        assert _keys(out) == ["arc-without-length"], extent
+    out.Extent = "Whole"
+    doc.recompute()
+    assert not _keys(out)
+    assert out.Shape.Edges[0].Curve.Radius == pytest.approx(4)

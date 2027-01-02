@@ -384,10 +384,10 @@ def _stretches(chain, limits, kept, ends, out):
             return (one, 2), (two, 2)
         breach = chain.breach(i, k)
         place = a.curve.value(a.last)
-        pinned = any(high > chain.pieces[i].length - 1e-9
-                     for _low, high in kept[i]) and any(
-            low < 1e-9 for low, _high in kept[k])
-        held = a_held and b_held or pinned
+        a_held = a_held or any(high > chain.pieces[i].length - 1e-9
+                               for _low, high in kept[i])
+        b_held = b_held or any(low < 1e-9 for low, _high in kept[k])
+        held = a_held and b_held
         share = 0.0 if held else 1.0 if a_held or b_held else 0.5
         if breach.gap * share > limits.deviation or held and breach.kind:
             kind = out.left if held else out.failed
@@ -405,7 +405,7 @@ def _stretches(chain, limits, kept, ends, out):
             out.spots.append(place)
         if a_held:
             return (one, 2), (one, 2)
-        if b_held or pinned:
+        if b_held:
             return (two, 2), (two, 2)
         return None
     stretches = []

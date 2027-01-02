@@ -30,7 +30,7 @@ class Rotate(Moved):
     INPUT_SLOTS = (
         ("Elements", "Elements to rotate", None, False, True),
         ("AxisRef", "Axis: straight edge or datum axis", ("Edge",), False),
-        ("Centre", "Centre (a point)", ("Vertex",), False),
+        ("Centre", "Center: a point", ("Vertex",), False),
         ("From", "From: point, line or plane", ("Vertex", "Edge", "Face"),
          False),
         ("Onto", "Onto: point, line or plane", ("Vertex", "Edge", "Face"),
@@ -38,6 +38,8 @@ class Rotate(Moved):
     )
     ENUMS = {"Mode": ("Angle", "Onto", "Points"),
              "Spacing": SPACINGS, "Result": ("Rotated", ORIGINAL)}
+    FIRST = ("Mode",)
+    LABELS = {"Mode": "Turn by"}
     SEGMENTED = ("Mode", "Spacing", "Result")
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Elements", "Rotate",

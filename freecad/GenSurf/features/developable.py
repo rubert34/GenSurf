@@ -66,7 +66,8 @@ class Developable(GSFeature):
          "point, Stop leaves it uncovered, Spread covers it without an "
          "extra face, for a little twist", None),
         ("App::PropertyInteger", "BendLines", "Developable",
-         "Bending lines drawn on the flat shape (0 = the bare outline)",
+         "How many bending lines are drawn on the flat shape; 0: only its "
+         "outline",
          20),
         ("App::PropertyAngle", "Twist", "Result",
          "Largest twist of a ruling: 0 when the panel flattens exactly",

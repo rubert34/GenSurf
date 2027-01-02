@@ -347,7 +347,7 @@ def extend_several_edges():
         areas.append(round(ex.Shape.Area, 3))
         if areas != [900.0, 1600.0]:
             raise RuntimeError(f"areas {areas}")
-        panel._reset_multi("Boundary")
+        panel._clear("Boundary")
         edge = next(f"Edge{i}" for i, e in enumerate(plate.Shape.Edges, 1)
                     if e.CenterOfMass.x > 19)
         Gui.Selection.addSelection(doc.Name, plate.Name, edge)
@@ -400,7 +400,7 @@ def untrim_face_and_edges():
         if areas != [full, full - 18.0, round(full - hole, 3)]:
             raise RuntimeError(f"areas {areas}")
         hidden = [press["Extend edges"].isVisibleTo(panel.form)]
-        panel._reset_multi("Elements")
+        panel._clear("Elements")
         edge = min(range(len(plate.Shape.Edges)), key=lambda i: plate.Shape
                    .Edges[i].CenterOfMass.distanceToPoint(
                        App.Vector(17, 17)))
@@ -614,7 +614,7 @@ def cut_by_clicking():
                 QtWidgets.QApplication.processEvents()
         if areas != [4000, 1800, 4200] or len(cut.Cutters) != 2:
             raise RuntimeError(f"{areas}, {len(cut.Cutters)} cutters")
-        if panel.count.text() != "3 / 3":
+        if panel.count.text() != "3 of 3":
             raise RuntimeError(f"count: {panel.count.text()}")
         panel.steps[1].click()
         if round(cut.Shape.Area) != 4000:
@@ -730,6 +730,49 @@ def line_where_clicked():
     if [tuple(round(x, 6) for x in s) for s in seen] != [
             (75, 75, 30, 1), (25, 25, 10, 1)]:
         raise RuntimeError(f"{seen}")
+
+
+def network_by_clicking():
+    """Network: curves are clicked one after the other in any order, named
+    in the 3D view, and a support that is picked is met tangent."""
+    from freecad.GenSurf.ui import commands
+    doc = App.ActiveDocument
+    ends = [((0, 0), (60, 0)), ((20, 0), (20, 40)), ((0, 40), (60, 40)),
+            ((60, 0), (60, 40)), ((0, 0), (0, 40))]
+    lines = []
+    for a, b in ends:
+        obj = doc.addObject("Part::Feature", "SmokeGrid")
+        obj.Shape = Part.makeLine((*a, 0), (*b, 0))
+        lines.append(obj)
+    flat = doc.addObject("Part::Feature", "SmokeFlat")
+    flat.Shape = Part.makePlane(60, 20, App.Vector(0, -20, 0))
+    doc.recompute()
+    Gui.Selection.clearSelection()
+    commands._COMMANDS["GenSurf_Network"].Activated()
+    QtWidgets.QApplication.processEvents()
+    panel = _active_panel()
+    obj = panel.obj
+    for made in lines:
+        Gui.Selection.addSelection(made, "Edge1")
+        QtWidgets.QApplication.processEvents()
+    area, told = obj.Shape.Area, panel.notes.text()
+    named = sorted(text for _point, text in obj.Proxy.marks().names)
+    drawn = panel.overlay.content.getNumChildren()
+    panel._arm("FirstAlongSupport")
+    Gui.Selection.addSelection(flat, "Face1")
+    QtWidgets.QApplication.processEvents()
+    chosen = obj.FirstAlongContinuity, "First along: 0.00°" in \
+        obj.Proxy.finding
+    panel.reject()
+    for made in (*lines, flat):
+        doc.removeObject(made.Name)
+    if abs(area - 2400) > 1e-3 or "2 along, 3 across" not in told:
+        raise RuntimeError(f"area {area}, {told!r}")
+    if named != ["Across 1", "Across 2", "Across 3", "Along 1", "Along 2"] \
+            or drawn < 6:
+        raise RuntimeError(f"{named}, {drawn} drawn")
+    if chosen != ("G1 Tangent", True):
+        raise RuntimeError(f"{chosen}")
 
 
 def keep_one_piece():
@@ -997,7 +1040,7 @@ def smooth_fillet():
         panel = _active_panel()
         labels = {w.text(): w for w in panel.form.findChildren(
             QtWidgets.QLabel)}
-        extra = [labels[n] for n in ("Lead In", "Radius Of")]
+        extra = [labels[n] for n in ("Lead-in", "Radius of")]
         press = {b.text(): b for b in panel.form.findChildren(
             QtWidgets.QPushButton)}
         if any(w.isVisibleTo(panel.form) for w in extra):
@@ -1382,7 +1425,7 @@ def lines_by_clicking():
                 sides() != [True, False]:
             raise RuntimeError(f"{line.LineType}: {sides()}")
         if panel.another.isHidden() or \
-                panel.another.text() != "Another Solution (1 of 4)":
+                panel.another.text() != "Another solution (1 of 4)":
             raise RuntimeError(panel.another.text())
         seen = {tuple(sides())}
         for _ in range(3):
@@ -1991,6 +2034,7 @@ def run():
         check("sweep ruled mode and length", sweep_ruled_mode_and_length)
         check("sweep that touches a surface", sweep_that_touches)
         check("line where the surface is clicked", line_where_clicked)
+        check("network by clicking", network_by_clicking)
         check("keep one piece", keep_one_piece)
         check("number fields", number_fields)
         check("sketches stay", sketches_stay)

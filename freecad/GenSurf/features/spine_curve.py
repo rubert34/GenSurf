@@ -47,8 +47,8 @@ def _section_frame(entry):
     plane = Part.makeCompound(edges).findPlane()
     if plane is None:
         raise GSFeatureError(
-            f"section curve {linked.Label} is not planar — a spine "
-            "section needs a plane direction")
+            f"{linked.Label} is not flat, so it gives the spine no plane to "
+            "cross")
     total = sum(e.Length for e in edges)
     anchor = App.Vector(0, 0, 0)
     for e in edges:
@@ -75,7 +75,7 @@ class SpineCurve(GSFeature):
     INPUT_SLOTS = (
         ("Sections", "Planes or flat curves, in order (2+)",
          ("Face", "Edge", "Wire"), False, True),
-        ("StartPoint", "Start point (replaces the first middle)",
+        ("StartPoint", "Start point (else the middle of the first)",
          ("Vertex",), True),
         ("Rail1", "Rail 1", ("Edge", "Wire"), False),
         ("Rail2", "Rail 2", ("Edge", "Wire"), False),
@@ -84,15 +84,16 @@ class SpineCurve(GSFeature):
     SEGMENTED = ("SpineType",)
     FIRST = ("SpineType",)
     LABELS = {"SpineType": "Type", "Ratio": "Ratio (0 to 1)",
-              "FullLength": "Full length"}
+              "FullLength": "Full length",
+              "ReverseDirection": "Other way round"}
     PROPERTIES = (
         ("App::PropertyEnumeration", "SpineType", "Spine",
          "Across planes: crosses them at right angles. Between rails: runs "
          "in the middle of two curves", None),
         ("App::PropertyLinkSubList", "Sections", "Spine",
-         "Ordered section planes or planar curves", None),
+         "Planes or flat curves that the spine crosses, in order", None),
         ("App::PropertyLinkSub", "StartPoint", "Spine",
-         "Optional start point on the first section", None),
+         "Where it starts, on the first of them", None),
         ("App::PropertyBool", "Closed", "Spine",
          "From the last plane back to the first", False),
         ("App::PropertyLinkSub", "Rail1", "Spine",
@@ -106,7 +107,7 @@ class SpineCurve(GSFeature):
          "Go on straight until planes across the spine have passed the ends "
          "of both rails: what is built along it is then not cut short", True),
         ("App::PropertyBool", "ReverseDirection", "Spine",
-         "Reverse the spine's travel direction", False),
+         "Run from the other end", False),
     )
 
     #: what the last build found out, for the panel
@@ -218,7 +219,7 @@ class SpineCurve(GSFeature):
             travel = next_pt - prev_pt
             d = App.Vector(n)
             if d.Length < 1e-12:
-                raise GSFeatureError(f"section {i + 1} has no normal")
+                raise GSFeatureError(f"section {i + 1} gives no plane")
             d.normalize()
             if d.dot(travel) < 0:
                 d = d.negative()

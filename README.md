@@ -59,9 +59,12 @@ groups that bring related operators together:
     finished surface; optional spine; seam point and direction per
     section, matched automatically, with a twist warning; sections
     matched by length, by parameter, at vertices, tangent breaks or
-    curvature breaks, or at points picked by hand); Fill (G0 / G1 / G2 per edge, measured, with a
-    warning where it is not reached; passing points); Blend (G0 / G1 / G2 per side, with tension; each of
+    curvature breaks, or at points picked by hand); Fill (one surface that
+    continues every neighbour, G0 / G1 / G2 per edge, measured; holes,
+    points and curves inside); Blend (G0 / G1 / G2 per side, with tension; each of
     its four corners in line with the support or free);
+    Network (through a grid of crossing curves, with a continuity for each
+    border);
     Developable Surface (the panel between two rails that can be cut from
     a flat sheet, with its flat shape and bending lines).
 - **Edit**

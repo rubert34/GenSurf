@@ -13,6 +13,7 @@ from PySide import QtCore, QtWidgets
 from freecad.GenSurf.features.continuity import TANGENT
 from freecad.GenSurf.features.fill import SLOTS, WORDS
 from freecad.GenSurf.features.picks import shape_of, whole_of
+from freecad.GenSurf.ui import look
 from freecad.GenSurf.ui.overlay import RED, Overlay, Recomputed
 from freecad.GenSurf.ui.picking import (from_observer, kind_of, label_of,
                                         place_of)
@@ -20,11 +21,6 @@ from freecad.GenSurf.ui.task_panels import FeatureTaskPanel
 
 GREEN = (0.16, 0.55, 0.27)
 _LABELS = 12        # with more edges only those that miss are named
-_SHORT = ("G0", "G1", "G2")
-_TIPS = ("Position: only passes through the edge",
-         "Tangent: no crease to the neighbouring surface",
-         "Curvature: also bends as the neighbouring surface does, so "
-         "reflections flow on")
 _MOST = 9           # edges shown without scrolling
 
 
@@ -57,15 +53,14 @@ class FillTaskPanel(FeatureTaskPanel):
     def _add_rows(self, layout):
         """One list for the three kinds of edge."""
         self.ring = QtWidgets.QGroupBox("Edges of the ring")
-        column = QtWidgets.QVBoxLayout(self.ring)
+        column = look.narrow(QtWidgets.QVBoxLayout(self.ring))
         row = QtWidgets.QHBoxLayout()
         row.setSpacing(2)
-        for slot, word, tip in zip(SLOTS, WORDS, _TIPS):
-            button = QtWidgets.QPushButton(word)
-            button.setCheckable(True)
-            button.setToolTip(f"The edges clicked next. {tip}")
-            button.clicked.connect(lambda _=False, s=slot: self._arm(s))
-            row.addWidget(button)
+        row.addWidget(QtWidgets.QLabel("Click as"))
+        for slot, word, hover in zip(SLOTS, WORDS, look.ORDER_TIPS):
+            button = look.button(word, f"For the edges clicked next. {hover}",
+                                 lambda s=slot: self._arm(s), choice=True)
+            row.addWidget(button, 1)
             field = self._widgets[slot][0]
             self._widgets[slot] = field, button
         column.addLayout(row)
@@ -82,13 +77,10 @@ class FillTaskPanel(FeatureTaskPanel):
         area.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         area.setWidget(self.holder)
         column.addWidget(area)
-        self.clear = QtWidgets.QPushButton("Remove All")
-        self.clear.setToolTip("Take all edges out of the ring")
-        self.clear.clicked.connect(lambda: self._set({s: [] for s in SLOTS}))
+        self.clear = look.button(
+            "Clear", "Take all edges out of the ring",
+            lambda: self._set({s: [] for s in SLOTS}))
         column.addWidget(self.clear)
-        self.ring.setStyleSheet(
-            "QPushButton:checked { background: palette(highlight); "
-            "color: palette(highlighted-text); }")
         layout.insertWidget(0, self.ring)
 
     def start(self):
@@ -110,10 +102,12 @@ class FillTaskPanel(FeatureTaskPanel):
     # -- the picks -------------------------------------------------------
 
     def _picks(self):
-        """[(object, sub-element, order)]"""
-        return [(linked, sub, order) for order, slot in enumerate(SLOTS)
-                for linked, subs in getattr(self.obj, slot) or []
-                for sub in subs or ("",)]
+        """[(object, sub-element, order)]; picked twice, the higher order
+        counts."""
+        found = {(linked, sub): order for order, slot in enumerate(SLOTS)
+                 for linked, subs in getattr(self.obj, slot) or []
+                 for sub in subs or ("",)}
+        return [(*pick, order) for pick, order in found.items()]
 
     def _set(self, links):
         for slot, value in links.items():
@@ -226,28 +220,14 @@ class FillTaskPanel(FeatureTaskPanel):
         """One line of the list: its buttons and the place of the result."""
         name = QtWidgets.QLabel(label_of(picked, sub))
         self.lines.addWidget(name, number, 0)
-        holder = QtWidgets.QWidget()
-        row = QtWidgets.QHBoxLayout(holder)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(1)
-        holder.setStyleSheet(
-            "QPushButton { min-width: 0px; padding: 2px 5px; }")
-        group = QtWidgets.QButtonGroup(holder)
-        buttons = []
-        for order, (text, tip) in enumerate(zip(_SHORT, _TIPS)):
-            button = QtWidgets.QPushButton(text)
-            button.setCheckable(True)
-            button.setToolTip(tip)
-            button.clicked.connect(
-                lambda _=False, k=order: self._put(picked, sub, k))
-            group.addButton(button)
-            row.addWidget(button)
-            buttons.append(button)
+        holder, buttons = look.order_buttons(
+            0, lambda order: self._put(picked, sub, order))
         self.lines.addWidget(holder, number, 1)
         result = QtWidgets.QLabel("")
-        result.setToolTip("Measured on the finished surface: the gap, the "
-                          "angle to the neighbour, the difference in "
-                          "curvature; the worst place along the edge")
+        result.setToolTip(look.tip(
+            "Measured on the finished surface: the gap, the angle to the "
+            "neighbour, the difference in curvature; the worst place along "
+            "the edge"))
         self.lines.addWidget(result, number, 2)
         out = QtWidgets.QToolButton()
         out.setText("×")
@@ -271,7 +251,7 @@ class FillTaskPanel(FeatureTaskPanel):
                 continue
             self.overlay.label(
                 place.multVec(edge.middle),
-                f"{_SHORT[edge.order]}  {result_text(edge)}",
+                f"{look.ORDERS[edge.order]}  {result_text(edge)}",
                 GREEN if edge.good else RED)
 
 

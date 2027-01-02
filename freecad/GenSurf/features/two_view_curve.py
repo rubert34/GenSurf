@@ -36,9 +36,9 @@ class TwoViewCurve(GSFeature):
     INPUT_SLOTS = (
         ("Curve1", "First view: curve or sketch", ("Edge", "Wire"), False),
         ("Curve2", "Second view: curve or sketch", ("Edge", "Wire"), False),
-        ("Direction1", "Seen along (nothing: square to the first curve)",
+        ("Direction1", "First view, seen along (else square to its curve)",
          ("Edge", "Face"), True),
-        ("Direction2", "Seen along (nothing: square to the second curve)",
+        ("Direction2", "Second view, seen along (else square to its curve)",
          ("Edge", "Face"), True),
     )
     LABELS = {"AllSolutions": "All solutions"}
@@ -79,7 +79,8 @@ class TwoViewCurve(GSFeature):
                 crossing = Crossing(one, two, *along)
                 for chain, closed in crossing.chains:
                     found.append(_Found(*crossing.drawn(chain, closed),
-                                        crossing.shares(chain)))
+                                        crossing.shares(chain),
+                                        crossing.beyond(chain)))
                 found += [_Found(wire, 0.0, None)
                           for wire in crossing.straight_across()]
                 apart.append(crossing)
@@ -147,6 +148,12 @@ class TwoViewCurve(GSFeature):
             if len(found) == 1 and shown and shown[0] < 0.9995:
                 notes.append(f"It shows {100 * shown[0]:.3g} % of the {name} "
                              "curve")
+            beyond = max(one.beyond[k] for one in found)
+            if beyond > 1e-3:
+                self.report(obj, GenSurfError(
+                    "view-doubles-back", f"the {name} curve runs out by "
+                    f"{beyond:.4g} mm and straight back: this part is not in "
+                    "the result", (f"Curve{k + 1}",), severity=WARNING))
         off = max(one.off for one in found)
         notes.append("Exact" if off == 0.0 else
                      f"At most {off:.1e} mm off the two views")
@@ -159,10 +166,12 @@ class TwoViewCurve(GSFeature):
 
 
 class _Found:
-    """A curve that fits. shares: how much of each view it shows."""
+    """A curve that fits. shares: how much of each view it shows;
+    beyond: how long a part each view has that it cannot show."""
 
-    def __init__(self, wire, off, shares):
+    def __init__(self, wire, off, shares, beyond=(0.0, 0.0)):
         self.wire, self.off, self.shares = wire, off, shares
+        self.beyond = beyond
         self.far = 0.0
 
     def measure(self, shapes):

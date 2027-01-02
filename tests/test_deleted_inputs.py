@@ -7,8 +7,8 @@ import Part
 import pytest
 
 from freecad.GenSurf.features import (
-    make_boundary_curves, make_loft, make_split, make_spline, make_translate,
-    make_trim)
+    make_boundary_curves, make_loft, make_polyline, make_spline,
+    make_split, make_translate, make_trim)
 from freecad.GenSurf.features import loft_sections, turns
 
 V = App.Vector
@@ -282,3 +282,22 @@ def test_the_alignment_table_follows_the_curve():
         shares = [0.0, 0.013, 0.2, 0.47, 0.731, 0.999]
         for share, place in zip(shares, table(shares)):
             assert (section.point_at(share) - V(*place)).Length < 1e-5
+
+
+def test_a_corner_of_a_polyline_keeps_its_own_radius(doc):
+    places = (0, 0), (80, 0), (80, 60), (150, 70), (180, 0)
+    points = []
+    for x, y in places:
+        point = doc.addObject("Part::Feature", "Point")
+        point.Shape = Part.Vertex(x, y, 0)
+        points.append(point)
+    line = make_polyline(doc)
+    line.Points = [(point, ["Vertex1"]) for point in points]
+    line.Radius, line.OwnCorners, line.OwnRadii = 5, [2, 4], [15, 9]
+    doc.recompute()
+    doc.removeObject(points[1].Name)
+    doc.recompute()
+    assert (line.OwnCorners, line.OwnRadii) == ([3], [9])
+    radii = [round(edge.Curve.Radius, 9) for edge in line.Shape.Edges
+             if isinstance(edge.Curve, Part.Circle)]
+    assert radii == [5, 9]
