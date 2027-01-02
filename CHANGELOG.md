@@ -233,6 +233,14 @@ current names of the operators.
     *Fixed*: they stay on the model, along X, Y or Z.
   - The number of stripes, how much is black, and whether edges are shown.
   - Each surface gets a fine mesh of its own, whatever its display settings.
+- Meet Edge (GenSurf Edit): changes a copy of a surface so that one of its
+  edges, or two opposite ones, meets another surface in position, tangent or
+  with its curvature. The rest of the surface changes as little as possible, or
+  not at all beyond the *Reach*. The panel shows distance, angle and curvature
+  before and after, and says where the aim cannot be met.
+- All panels share one look: plain labels, hover help everywhere, rarely used
+  options under *Advanced*, and no options that do nothing in the current
+  mode. Messages say in plain words what is wrong and what to pick.
 - Network (GenSurf Surfaces): a surface through a grid of crossing curves. Pick
   them in any order; the tool finds the crossings and sorts them into two
   directions. Both count the same, and the surface goes through all of them.

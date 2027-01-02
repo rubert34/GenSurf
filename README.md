@@ -87,6 +87,9 @@ groups that bring related operators together:
     mathematics exactly; Tangent goes straight on, Curvature in an arc.
     The result is combined with the element, as one curve or surface where
     possible, or separate.
+  - Meet Edge: one edge of a surface, or two opposite ones, made to meet
+    another surface in position, tangent or with its curvature; the original
+    stays as it is
   - *Transform:* Translate (along a direction, point to point, or X Y Z),
     Rotate GS (by an angle, onto an element, or through points), Scale GS
     (by a ratio, to a size, or per axis), Symmetry (also joined into one),
