@@ -1,8 +1,8 @@
 """A calm inside for surfaces that leave a border square to it.
 
 Where such a surface meets its support, its direction, and its bend, are
-given all along the border. Carried straight inwards they spoil the inside: the
-direction turns with the border, so where the border bends towards the
+given all along the border. Carried straight inwards they spoil the inside:
+the direction turns with the border, so where the border bends towards the
 surface, at a radius R, the lines of the surface are drawn together to
 1 - d / R of their distance when they are d further on. The bend in there
 grows as its inverse, and every small change of the border's bend with it.
