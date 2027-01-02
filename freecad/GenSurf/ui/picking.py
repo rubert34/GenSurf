@@ -48,6 +48,18 @@ def selected():
     return out
 
 
+def clicks():
+    """Where the current selection was clicked: [(object, sub-element name,
+    place)]. What was chosen in the tree has no place, and is not here."""
+    out = []
+    for item in Gui.Selection.getSelectionEx("", _NO_RESOLVE):
+        places = item.PickedPoints
+        if len(places) == len(item.SubElementNames):
+            out += [(*resolve(item.Object, sub), place) for sub, place in zip(
+                item.SubElementNames, places)]
+    return out
+
+
 def watch(observer):
     """Tell observer.addSelection about picks, with their whole path."""
     Gui.Selection.addObserver(observer, _NO_RESOLVE)

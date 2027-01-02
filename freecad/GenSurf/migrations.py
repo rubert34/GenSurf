@@ -97,6 +97,9 @@ PROPERTY_RENAMES = {
     "GenSurf::OffsetCurveOnSurface": {"Constant": "Distance",
                                       "ParallelMode": "DistanceMode"},
     "GenSurf::OffsetCurve3D": {"PullingDirection": "DirectionRef"},
+    # 0.35: a line goes from and to points or curves
+    "GenSurf::Line": {"Point1": "From", "Point2": "To",
+                      "MirroredExtent": "BothSides"},
 }
 
 _G = {"Position": "G0 Position", "Tangency": "G1 Tangent",
@@ -249,7 +252,70 @@ def _several_combed(obj, _saved_type):
     obj.removeProperty("Curve")
 
 
+def _old_line(obj, _saved_type):
+    """Before 0.35 a line had four other types. What it was stays known, so
+    that it is built as it was."""
+    from freecad.GenSurf.features.line_before import NOW
+    before = getattr(obj, "LineType", None)
+    if before not in NOW:
+        return
+    obj.addProperty("App::PropertyString", "OldRule", "GenerativeSurfaces",
+                    "Former type, from before version 3 of the algorithm")
+    obj.setEditorMode("OldRule", 2)
+    obj.OldRule = before
+    obj.LineType = [NOW[before]]
+
+
+#: types of a circle before 0.35: (type, size, where its points are now)
+_CIRCLES = {
+    "Center and radius": ("Around a center", "Radius", {}),
+    "Center and point": ("Around a center", "Up to", {"Point1": "UpTo"}),
+    "Two points and radius": ("Through or touching", "Radius", {
+        "Point1": "First", "Point2": "Second"}),
+    "Three points": ("Through or touching", "Up to", {
+        "Point1": "First", "Point2": "UpTo", "Point3": "Second"}),
+    "Center and axis": ("Around an axis", "Up to", {"Point1": "UpTo"}),
+}
+_EXTENTS = {"Whole circle": "Whole", "Start/End angles": "Angles",
+            "Trimmed ends": "Arc", "Complementary": "Other arc"}
+
+
+def _old_circle(obj, _saved_type):
+    """Before 0.35 a circle had five other types, and its points were
+    numbered."""
+    found = _CIRCLES.get(getattr(obj, "CircleType", None))
+    if found is None:
+        return
+    kind, size, places = found
+    for old, new in places.items():
+        link = getattr(obj, old, None)
+        obj.addProperty("App::PropertyLinkSub", new, "Circle", "")
+        if link:
+            source, subs = link
+            shape = getattr(source, "Shape", None)
+            # a whole curve with one corner stood for that corner
+            if not any(subs) and shape is not None and shape.Edges and \
+                    len(shape.Vertexes) == 1:
+                subs = ["Vertex1"]
+            setattr(obj, new, (source, list(subs)))
+    if kind == "Around an axis":
+        obj.Center = None       # it was not used
+    for name, values in (("CircleType", [kind]), ("SizeBy", [size]),
+                         ("Extent", [_EXTENTS[obj.Limitation]])):
+        if not hasattr(obj, name):
+            obj.addProperty("App::PropertyEnumeration", name, "Circle", "")
+        setattr(obj, name, values)
+    if kind == "Through or touching" and size == "Radius":
+        obj.addProperty("App::PropertyInteger", "Solution", "Circle", "")
+        obj.Solution = int(obj.SecondSolution)
+    for name in ("Point1", "Point2", "Point3", "Limitation",
+                 "SecondSolution"):
+        obj.removeProperty(name)
+
+
 CUSTOM_STEPS = {
+    "GenSurf::Circle": [_old_circle],
+    "GenSurf::Line": [_old_line],
     "GenSurf::CurvatureComb": [_several_combed],
     "GenSurf::BlendSurface": [_blend_corners],
     "GenSurf::Extract": [_extract_rows],

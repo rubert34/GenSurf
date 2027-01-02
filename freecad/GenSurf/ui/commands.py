@@ -15,7 +15,7 @@ import FreeCADGui as Gui
 from freecad import GenSurf
 from freecad.GenSurf.containers import make_construction_set, is_set
 from freecad.GenSurf.features.picks import split_path
-from freecad.GenSurf.ui.picking import on_one_object, selected
+from freecad.GenSurf.ui.picking import clicks, on_one_object, selected
 from freecad.GenSurf.ui.undo import undo_step
 
 # marks a text for translation and returns it as it is: FreeCAD looks up a
@@ -172,6 +172,12 @@ class _FeatureCommand:
         if hasattr(proxy, "adopt"):   # it knows what fits them
             if picks:
                 proxy.adopt(obj, picks)
+            for prop in getattr(proxy, "CLICKED", ()):
+                link = getattr(obj, prop)
+                for source, sub, place in clicks() if link else ():
+                    if (source, [sub] if sub else []) == (
+                            link[0], list(link[1])):
+                        proxy.clicked(obj, prop, source, sub, place)
             return
         slots = [(s[0], s[2], len(s) > 3 and s[3], len(s) > 4 and s[4])
                  for s in getattr(proxy, "INPUT_SLOTS", ())]
@@ -201,8 +207,9 @@ _FEATURES = (
     ("GenSurf_Line", "GenSurf::Line",
      QT_TRANSLATE_NOOP("GenSurf_Line", "Line GS"),
      QT_TRANSLATE_NOOP("GenSurf_Line",
-                       "Line: point-point, point-direction, tangent, "
-                       "surface normal")),
+                       "Line: between points, touching curves, along a "
+                       "direction, at an angle, square to a surface, axis, "
+                       "where planes meet, midway")),
     ("GenSurf_Plane", "GenSurf::DatumPlane",
      QT_TRANSLATE_NOOP("GenSurf_Plane", "Plane GS"),
      QT_TRANSLATE_NOOP("GenSurf_Plane",
@@ -212,8 +219,8 @@ _FEATURES = (
     ("GenSurf_Circle", "GenSurf::Circle",
      QT_TRANSLATE_NOOP("GenSurf_Circle", "Circle GS"),
      QT_TRANSLATE_NOOP("GenSurf_Circle",
-                       "Circle or arc: center/radius, points, axis "
-                       "definitions")),
+                       "Circle or arc: around a center or an axis, through "
+                       "points, touching one, two or three curves")),
     ("GenSurf_Spline", "GenSurf::Spline",
      QT_TRANSLATE_NOOP("GenSurf_Spline", "Spline"),
      QT_TRANSLATE_NOOP("GenSurf_Spline",

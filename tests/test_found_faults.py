@@ -277,17 +277,19 @@ def test_curve_fillet_touches_or_says_why_not(doc):
 
 
 @pytest.mark.parametrize("kind, names", (
-    ("Two points and radius", ("Point1", "Point2")),
-    ("Center and point", ("Center", "Point1"))))
+    ("Through or touching", ("First", "Second")),
+    ("Around a center", ("Center", "UpTo"))))
 def test_a_circle_goes_through_its_points(doc, kind, names):
     ends = [V(), V(8, 0, 8)]
     picks = {name: _put(doc, Part.Vertex(p), "Vertex1")
              for name, p in zip(names, ends)}
-    out = Tool(doc, "circle", CircleType=kind, Radius="10 mm", **picks)
+    size = "Up to" if "UpTo" in names else "Radius"
+    out = Tool(doc, "circle", CircleType=kind, SizeBy=size, Radius="10 mm",
+               **picks)
     assert out.near(8, 0, 8) < 1e-7 and not out.keys
     flat = _put(doc, Part.makePlane(40, 40, V(-10, -10, 0)), "Face1")
-    out = Tool(doc, "circle", CircleType=kind, Radius="10 mm", Support=flat,
-               **picks)
+    out = Tool(doc, "circle", CircleType=kind, SizeBy=size, Radius="10 mm",
+               Support=flat, **picks)
     assert "point-off-plane" in out.keys
 
 
