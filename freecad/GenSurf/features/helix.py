@@ -40,7 +40,7 @@ class Helix(GSFeature):
         "Way": ("Inward", "Outward"),
     }
     LABELS = {"HelixType": "Given", "Revolutions": "Turns",
-              "StartingAngle": "Start angle", "Way": "Gets",
+              "StartingAngle": "Start angle", "Way": "Taper goes",
               "ReverseDirection": "Down the axis"}
     PROPERTIES = (
         ("App::PropertyEnumeration", "HelixType", "Helix",

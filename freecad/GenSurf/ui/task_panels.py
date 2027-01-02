@@ -34,6 +34,10 @@ KINDS = {"Vertex": "a point", "Edge": "an edge", "Wire": "a curve",
          "Face": "a face", "Shell": "a surface of several faces",
          "Solid": "a solid", "Compound": "an object of several parts",
          "": "an object without a shape"}
+#: what the panel says when nothing is left to pick
+_DONE = "Everything needed is picked. Press OK to finish."
+_NOT_YET = ("Everything needed is picked, but there is no result yet: "
+            "see above.")
 _LENGTH_TYPES = ("App::PropertyDistance", "App::PropertyLength")
 
 
@@ -506,6 +510,12 @@ class FeatureTaskPanel(Panel):
         self.another.setVisible(count > 1 and self.obj.isValid())
         self.another.setText("Another solution ({} of {})".format(
             getattr(self.obj.Proxy, "taken", 0) + 1, count))
+        if self.hint.text() in (_DONE, _NOT_YET):
+            self._say_done()
+
+    def _say_done(self):
+        """Nothing is left to pick: is the result there too?"""
+        self.hint.setText(_DONE if self.obj.isValid() else _NOT_YET)
 
     def _in_pieces(self):
         """Is the result in several pieces, where one may be meant?"""
@@ -612,7 +622,7 @@ class FeatureTaskPanel(Panel):
         self.armed = None
         for _field, btn in self._widgets.values():
             btn.setChecked(False)
-        self.hint.setText("Everything needed is picked. Press OK to finish.")
+        self._say_done()
 
     def _clicked_again(self):
         """Something picked before was clicked at another place."""
