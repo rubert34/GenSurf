@@ -13,6 +13,10 @@ It is the surface that a Loft makes between two sections with supports
 curve, and Tension says how far it follows each support (1 = as far as
 suits the distance to the other curve).
 
+It is square right at the curve. Further in, each place follows the mean of
+a stretch of the curve (calming): what bends sharply at one point of a curve
+would otherwise crease the blend from there to the other side.
+
 At each of its four corners a side edge of the blend can continue the
 border of the support that ends there (AlignStart1 .. AlignEnd2), or leave
 square to the curve. What the two corners of a curve ask for is shared out

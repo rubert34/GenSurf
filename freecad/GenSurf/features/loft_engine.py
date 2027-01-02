@@ -17,7 +17,10 @@ Described: every point of the surface is found on its own, from its place
      each other, the sections, or the rails.
      In that plane the surface still has a choice of direction. Where no
      rail decides it, a side edge of the surface can go on where the
-     border of the support ends (see Flow).
+     border of the support ends (see Flow). A surface that leaves the
+     border square to it turns with the border; on the way in it follows
+     more and more of the border around a place, so the inside is calm
+     (see calming).
 
 Where a section is not itself tangent to the support of a rail, or a rail
 to the support of a section, no surface can have both. The section and the
@@ -40,6 +43,7 @@ import Part
 
 from . import skinning
 from .base import GenSurfError, WARNING
+from .calming import Calm
 from .continuation import Slopes
 from .loft_frame import (Frame, Pairing, Walk, array, section_normals,
                          unit)
@@ -170,7 +174,7 @@ class Support:
         the side where it lies itself."""
         self.face, self.order = face, order
         self.at_end, self.width, self.name = at_end, width, name
-        self.slot, self._square, self._pull = slot, square, pull
+        self.slot, self.square, self._pull = slot, square, pull
         self._back = back
         self.flow = None
         self.slopes = Slopes(face.Surface)
@@ -213,7 +217,7 @@ class Support:
         leave, how far leave points out of it)"""
         steep = leave.dot(normal)
         across = self.side * unit(np.cross(normal, ahead))
-        if self._square:
+        if self.square:
             return across, steep
         return unit(leave - normal * steep + across * steep ** 2), steep
 
@@ -336,8 +340,12 @@ class Support:
         """How much of the first and second additions reach s, from 0 at
         the border of the loft to 1 at the opposite one."""
         way = -1.0 if self.at_end else 1.0
-        s = np.clip((1 - s if self.at_end else s) / self.width, 0.0, 1.0)
+        s = self.depth(s)
         return way * self.width * _slope(s), self.width ** 2 * _bow(s)
+
+    def depth(self, s):
+        """From 0 at the border to 1 where its effect ends."""
+        return np.clip((1 - s if self.at_end else s) / self.width, 0.0, 1.0)
 
 
 # -- between two or more sections -------------------------------------------
@@ -377,6 +385,7 @@ class Run:
         self.ends = {}        # 0, 1: supports of the sections at v = 0, 1
         self.borders = {}     # of these supports, where the sections end
         self._end_values = {}
+        self._calm = {}       # a Calm for each of these that is left square
         self.corners = []     # v where a rail has one
         self.stops = self.vs  # the sections and these
         if not rails:
@@ -605,23 +614,55 @@ class Run:
             "n,nux->ux", rates[0], rows), np.einsum(
                 "n,nux->ux", rates[1], rows)
 
-    def _end_additions(self, end, us):
+    def _end_values_at(self, end, us):
+        """(what the support of the first or last section adds to the first
+        and the second derivative along the loft at us, both as they come
+        out then, in one row)"""
         key = end, us.tobytes()
         if key not in self._end_values:
-            support = self.ends[end]
-            self._end_values[key] = support.additions(
-                us, support.wanted(*self._edge(end, us), us))
+            support, border = self.ends[end], self._edge(end, us)
+            first, second = support.additions(
+                us, support.wanted(*border, us))
+            _points, _aheads, leaving, bends = border
+            self._end_values[key] = first, second, np.hstack((
+                first + leaving,
+                second + bends if support.order == 2 else second))
         return self._end_values[key]
+
+    def _calm_of(self, end):
+        if end not in self._calm:
+            frame, probe = self.frame, np.linspace(0.02, 0.98, 25)
+            stops = {float(u if np.isscalar(u) else u[-end])
+                     for u in frame.rail_u} | set(frame.cuts)
+            far, along = (np.linalg.norm(d, axis=1).mean() for d in (
+                self._edge(end, probe)[2],
+                self._sections(probe)[1][-end]))
+            self._calm[end] = Calm(
+                np.array(sorted(stops | {0.0, 1.0})),
+                lambda at: self._end_values_at(end, at)[2],
+                self.ends[end].width * far / along,
+                frame.smooth_seam and not stops)
+        return self._calm[end]
+
+    def _end_part(self, end, us, vs):
+        """What the support of the first or last section adds: (v, u,
+        xyz)"""
+        support = self.ends[end]
+        first, second, both = self._end_values_at(end, us)
+        if support.square:
+            change = self._calm_of(end).changes(us, support.depth(vs), both)
+            first = first + change[..., :3]
+            second = second + change[..., 3:]
+        a, b = support.shape(vs)
+        return a[:, None, None] * first + b[:, None, None] * second
 
     # -- the description --------------------------------------------------
 
     def points(self, us, vs):
         """The surface at us and vs: (v, u, xyz)."""
         out = self._with_sides(us, vs)
-        for end, support in self.ends.items():
-            first, second = self._end_additions(end, us)
-            a, b = support.shape(vs)
-            out += a[:, None, None] * first + b[:, None, None] * second
+        for end in self.ends:
+            out += self._end_part(end, us, vs)
         return out
 
     def across(self, u, way, vs):
@@ -638,15 +679,11 @@ class Run:
             for n in (0, 1):
                 out[n] += (rates[n] @ a) * first + (rates[n] @ b) * second \
                     if not at_border else (first, second)[n]
-        for end, support in self.ends.items():
+        for end in self.ends:
             if u in (0.0, 1.0) and int(u) in self.sides:
                 continue    # a support there fixes both: see _twists
-            first, second = (part[::way] for part in self._end_additions(
-                end, (u + offsets)[::way].copy()))
-            a, b = support.shape(vs)
-            for n in (0, 1):
-                out[n] += a[:, None] * (rates[n] @ first) + \
-                    b[:, None] * (rates[n] @ second)
+            out += np.einsum("nu,vux->nvx", rates, self._end_part(
+                end, (u + offsets)[::way].copy(), vs)[:, ::way])
         return out
 
 
