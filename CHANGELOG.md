@@ -324,6 +324,8 @@ current names of the operators.
   code, `package.xml` and the whole test suite on FreeCAD 26.3.
 
 ### Fixed
+- What is picked on a fillet whose radius changes is no longer lost when the
+  model below it changes.
 - Fillets and chamfers no longer change the surface they are made on. One of
   its corners could become loose by as much as the size of the model, and
   what was built on it later failed or came out wrong, without a word.

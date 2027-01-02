@@ -17,6 +17,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from . import steady_names
 from .base import GenSurfError, KERNEL_ERRORS
 from .extract import (PROPAGATION, _edges_shared_vertex, _edges_smooth,
                       _propagate)
@@ -463,7 +464,10 @@ def _by_object(base, rows):
         fillet = doc.addObject("Part::Fillet", "Fillet")
         fillet.Base, fillet.Edges = source, rows
         doc.recompute()
-        out = fillet.Shape.copy() if fillet.isValid() else None
+        out, names = None, {}
+        if fillet.isValid():
+            out = fillet.Shape.copy()
+            names = steady_names.without(fillet.Shape, (source, fillet))
     finally:
         App.closeDocument(doc.Name)
         if active is not None:
@@ -473,4 +477,6 @@ def _by_object(base, rows):
         return None
     while out.ShapeType == "Compound" and len(out.childShapes()) == 1:
         out = out.childShapes()[0]
+    out.Tag = base.Tag
+    out.ElementMap = names
     return out

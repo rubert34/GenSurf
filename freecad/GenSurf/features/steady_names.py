@@ -51,6 +51,23 @@ def steady(obj, shape):
     return shape
 
 
+def without(shape, helpers):
+    """{name: element} that no longer says through which objects, made for
+    the moment and with a new number each time, the shape came to be. Those
+    whose name is then not good for anything are left out."""
+    passed = re.compile(r";:H-?(?:" + "|".join(
+        f"{helper.ID:x}" for helper in helpers) + r")(?=[,:;]|$)")
+    names = shape.ElementMap
+    found = {}
+    for name, full in _in_full(shape, names).items():
+        full = passed.sub(";:H", full)
+        if not _NUMBER.search(full) and not _RANDOM.search(full):
+            found.setdefault(full, []).append(names[name])
+    return {f"GS{elements[0][0]}"
+            f"{hashlib.sha1(full.encode()).hexdigest()[:16]}": elements[0]
+            for full, elements in found.items() if len(elements) == 1}
+
+
 def renew(obj):
     """Give the result of an older version lasting names before the next one
     takes its place, so that what was picked on it is carried over."""
@@ -79,7 +96,9 @@ def _in_full(shape, names):
         if number not in known:
             known[number] = match[0]    # should it lead back to itself
             kept = table.getID(int(number, 16))
-            known[number] = f"({_KEPT.sub(read, kept.Data)})"
+            # the table drops what no shape of the document uses any more
+            if kept is not None:
+                known[number] = f"({_KEPT.sub(read, kept.Data)})"
         return known[number]
 
     if table is None:

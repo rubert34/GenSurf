@@ -161,3 +161,42 @@ def test_the_source_keeps_its_names(doc):
     doc.recompute()
     assert not any(RANDOM.search(name) for name in join.Shape.ElementMap)
     assert dict(source.Shape.ElementMap) == names
+
+
+def test_a_pick_on_a_changing_fillet_follows_the_box(doc):
+    """FreeCAD makes this fillet in an object of its own for the moment; the
+    names told of that object, so that each recompute gave new ones. And a
+    name that the document had dropped stopped the next recompute."""
+    box = doc.addObject("Part::Box", "Box")
+    box.Length, box.Width, box.Height = 100, 40, 30
+    doc.recompute()
+
+    def upright(length):
+        edges = first.Shape.Edges
+        return "Edge%d" % (1 + min(range(len(edges)), key=lambda i: (
+            edges[i].CenterOfMass - App.Vector(length, 40, 15)).Length))
+
+    first = F.make_edge_fillet(doc)
+    first.Edges = [(box, ["Edge1"])]
+    doc.recompute()
+    first.Along = "Changing"
+    doc.recompute()
+    second = F.make_edge_fillet(doc)
+    second.Edges = [(first, [upright(100)])]
+    second.Radius = 2
+    doc.recompute()
+    assert second.isValid()
+    for sizes in ([5.0], [4.0], [5.0]):
+        first.StopAt, first.StopSizes = [30.0], sizes
+        doc.recompute()
+        assert first.isValid() and second.isValid()
+        assert second.Edges[0][1] == (upright(100),)
+    names = dict(first.Shape.ElementMap)
+    first.touch()
+    doc.recompute()
+    assert dict(first.Shape.ElementMap) == names
+    before = second.Shape.Volume
+    box.Length = 120
+    doc.recompute()
+    assert second.isValid() and second.Edges[0][1] == (upright(120),)
+    assert second.Shape.Volume == pytest.approx(before + 24000, abs=400)
