@@ -3,11 +3,11 @@
 Nothing here comes from the way the surface was made: each edge is followed
 on the finished face and on its neighbour, and what the two do there is
 compared. The gap is from the edge to the face, where a gap in the ring was
-closed from the edge as it was moved for that. Tangency is the angle between the
-two. Curvature is compared square to the edge, as the difference in percent
-of the larger one; what is too flat to see for the
-size of the patch counts as equally flat. At a corner where two neighbours
-contradict each other, what cannot be had there is measured apart.
+closed from the edge as it was moved for that. Tangency is the angle between
+the two. Curvature is compared square to the edge, as the difference in
+percent of the larger one; what is too flat to see for the size of the patch
+counts as equally flat. At a corner where two neighbours contradict each
+other, what cannot be had there is measured apart.
 """
 
 import math

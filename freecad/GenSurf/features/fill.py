@@ -25,7 +25,7 @@ import FreeCAD as App
 from . import fill_before
 from .base import (GSFeature, GenSurfError, WARNING, curve_wires,
                    make_feature, resolve_linksublist)
-from .continuity import CURVATURE, TANGENT
+from .continuity import TANGENT
 from .fill_build import Filling
 from .fill_measure import gap_limit
 from .fill_ring import Side, place_text, smooth_parts
@@ -186,7 +186,7 @@ class Fill(GSFeature):
                 names += [f"curve {k}"] * len(own)
         return np.array(places).reshape(-1, 3), names
 
-    # -- making it -----------------------------------------------------------
+    # -- making it ---------------------------------------------------------
 
     def build(self, obj):
         self.finding, self.measured = "", ()
@@ -200,12 +200,12 @@ class Fill(GSFeature):
         through, names = self._inside(obj)
         filling = Filling(sides, obj.CloseGaps.Value, obj.Layout)
         made = filling.make(through, obj.PassWithin.Value, obj.Bulge.Value)
-        self.measured = self._edges(made.found, filling.size)
+        self.measured = self._edges(made.found)
         self._tell(obj, filling, made, through, names)
         return made.face
 
     @staticmethod
-    def _edges(found, size):
+    def _edges(found):
         """What was measured, for each pick."""
         picks = {}
         for f in found:
@@ -220,7 +220,7 @@ class Fill(GSFeature):
                 App.Vector(*longest.side.points(np.array([0.5]))[0])))
         return out
 
-    # -- what to say -----------------------------------------------------------
+    # -- what to say -------------------------------------------------------
 
     def _tell(self, obj, filling, made, through, names):
         notes = [made.kind]
@@ -262,8 +262,8 @@ class Fill(GSFeature):
             what = f"{one.name()} and {two.name()} ask for surfaces that " \
                 f"lean {worst.lean:.3g}° differently"
         else:
-            what = f"{two.name()} runs {worst.lean:.3g}° out of the surface " \
-                f"that is continued at {one.name()}"
+            what = f"{two.name()} runs {worst.lean:.3g}° out of the " \
+                f"surface that is continued at {one.name()}"
         more = f" The same at {len(bad) - 1} more corner" \
             f"{'s' if len(bad) > 2 else ''}." if len(bad) > 1 else ""
         self.report(obj, GenSurfError(

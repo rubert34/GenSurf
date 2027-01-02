@@ -25,7 +25,7 @@ _TIPS = ("Position: only passes through the edge",
          "Tangent: no crease to the neighbouring surface",
          "Curvature: also bends as the neighbouring surface does, so "
          "reflections flow on")
-_ROW = 26           # pixels, about: of the list
+_MOST = 9           # edges shown without scrolling
 
 
 def result_text(edge):
@@ -78,6 +78,8 @@ class FillTaskPanel(FeatureTaskPanel):
         area = self.area = QtWidgets.QScrollArea()
         area.setWidgetResizable(True)
         area.setFrameShape(QtWidgets.QFrame.NoFrame)
+        area.setStyleSheet("QScrollArea { border: none; }")
+        area.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         area.setWidget(self.holder)
         column.addWidget(area)
         self.clear = QtWidgets.QPushButton("Remove All")
@@ -186,18 +188,22 @@ class FillTaskPanel(FeatureTaskPanel):
         self._list()
 
     def _list(self):
-        """The edges; only what has changed is made again."""
-        picks = self._picks()
+        """The edges, in the order in which they came; the rows are only
+        made again when there are others."""
+        known = {name: k for k, name in enumerate(self._rows)}
+        picks = sorted(self._picks(), key=lambda p: known.get(
+            (p[0].Name, p[1]), len(known)))
         found = {(e.pick, e.order): e for e in self.obj.Proxy.measured}
         names = [(o.Name, s) for o, s, _k in picks]
         if names != list(self._rows):
             while self.lines.count():
-                self.lines.takeAt(0).widget().deleteLater()
+                gone = self.lines.takeAt(0).widget()
+                gone.hide()   # it is only deleted later
+                gone.deleteLater()
             self._rows = {}
             for number, (picked, sub, _order) in enumerate(picks):
                 self._rows[picked.Name, sub] = self._row(number, picked, sub)
-            self.lines.setRowStretch(len(picks), 1)
-            self.area.setFixedHeight(_ROW * min(max(len(picks), 1), 9) + 4)
+            self._fit(len(picks))
         for picked, sub, order in picks:
             buttons, result = self._rows[picked.Name, sub]
             buttons[order].setChecked(True)
@@ -208,6 +214,14 @@ class FillTaskPanel(FeatureTaskPanel):
             result.setStyleSheet(color)
         self.clear.setVisible(bool(picks))
 
+    def _fit(self, count):
+        """As high as the list is, up to a limit."""
+        self.area.setVisible(count > 0)
+        if count:
+            row = self.lines.itemAtPosition(0, 1).widget().sizeHint(
+                ).height() + self.lines.verticalSpacing()
+            self.area.setFixedHeight(row * min(count, _MOST) + 2)
+
     def _row(self, number, picked, sub):
         """One line of the list: its buttons and the place of the result."""
         name = QtWidgets.QLabel(label_of(picked, sub))
@@ -216,13 +230,14 @@ class FillTaskPanel(FeatureTaskPanel):
         row = QtWidgets.QHBoxLayout(holder)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(1)
+        holder.setStyleSheet(
+            "QPushButton { min-width: 0px; padding: 2px 5px; }")
         group = QtWidgets.QButtonGroup(holder)
         buttons = []
         for order, (text, tip) in enumerate(zip(_SHORT, _TIPS)):
             button = QtWidgets.QPushButton(text)
             button.setCheckable(True)
             button.setToolTip(tip)
-            button.setFixedWidth(34)
             button.clicked.connect(
                 lambda _=False, k=order: self._put(picked, sub, k))
             group.addButton(button)
@@ -237,6 +252,7 @@ class FillTaskPanel(FeatureTaskPanel):
         out = QtWidgets.QToolButton()
         out.setText("×")
         out.setAutoRaise(True)
+        out.setStyleSheet("QToolButton { border: none; }")
         out.setToolTip("Take this edge out")
         out.clicked.connect(
             lambda _=False: self._put(picked, sub, None))

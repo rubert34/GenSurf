@@ -284,6 +284,12 @@ def rings(sides, widest):
         gap = float(np.linalg.norm(places[a] - places[b]))
         other = sides[ends[b][0]]
         least = _OF_EDGE * min(sides[k].length, other.length)
+        if gap > max(widest, least):
+            raise GenSurfError(
+                "ring-open", "the ring of edges is open between "
+                f"{place_text(places[a])}, an end of {sides[k].name()}, and "
+                f"{place_text(places[b])}, an end of {other.name()}",
+                _inputs([sides[k], other]), sides[k].picks() + other.picks())
         if gap > max(min(widest, least), _SAME):
             raise GenSurfError(
                 "ring-gap", f"the ring of edges has a gap of {gap:.3g} mm at "

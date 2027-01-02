@@ -23,7 +23,8 @@ from .skin import Skin
 
 _SPANS = 10, 16, 26, 40, 56
 _GAIN = 0.7          # refining that gains less is given up
-_ENOUGH = 0.3        # of the limits: no need for more cells
+#: of the limits: no need for more cells, where these are still few
+_ENOUGH, _FEW = 0.3, 20
 _LEVEL = 1e-7        # of the size: this flat is a plane
 _DENSE = 40
 
@@ -142,7 +143,7 @@ class Filling:
         groups = four_sides(loop, self.corners, self.normal)
         return groups and Square(loop, groups, self.size)
 
-    # -- making it -------------------------------------------------------------
+    # -- making it ---------------------------------------------------------
 
     def is_plane(self, through, bulge):
         """Is a flat face all there is to it?"""
@@ -227,6 +228,7 @@ class Filling:
             face = self.plane(turned)
             return Made(face, self._measured(face), "A plane.", False, False,
                         self._misses(face, known, through))
+        height = (-bulge if turned else bulge) / self.size
         best = None
         for layout in self.candidates():
             engine = Engine(self.loops, layout, self.size, self.middle,
@@ -234,13 +236,16 @@ class Filling:
             before = start = None
             for spans in _SPANS:
                 surface = start = engine.solve(spans, start)
+                if bulge:
+                    surface = engine.swollen(*start, height)
                 made = self._finished(engine, surface, turned)
                 if made is None:
                     continue
                 past = max(f.past for f in made.found) + 1e3 * made.folds
                 if best is None or past < best[0]:
-                    best = past, made, engine, surface
-                if past <= _ENOUGH or (before and past > _GAIN * before):
+                    best = past, made, engine, start
+                if past <= (_ENOUGH if spans < _FEW else 1.0) or \
+                        before and past > _GAIN * before:
                     break
                 before = past
             if best is not None and best[0] <= 1.0:
@@ -250,17 +255,11 @@ class Filling:
                 "fill-failed", "no surface could be put into this ring: try "
                 "Position at some edges, or divide the ring in two")
         _past, made, engine, surface = best
-        if within or bulge:
-            if within and len(engine.through):
-                surface = self._nearer(engine, surface, within / self.size)
+        if within and len(engine.through):
+            surface = self._nearer(engine, surface, within / self.size)
             if bulge:
-                surface = engine.swollen(
-                    *surface, (-bulge if turned else bulge) / self.size)
-            made = self._finished(engine, surface, turned)
-            if made is None:
-                raise GenSurfError(
-                    "fill-failed", "the surface cannot bulge this much",
-                    ("Bulge",))
+                surface = engine.swollen(*surface, height)
+            made = self._finished(engine, surface, turned) or made
         return made._replace(misses=self._misses(made.face, known, through))
 
     def _reached(self, through):
