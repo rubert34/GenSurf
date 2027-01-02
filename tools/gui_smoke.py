@@ -1088,8 +1088,8 @@ def plane_definitions():
 
 
 def lines_by_clicking():
-    """Line: touches two circles where they are clicked; a button takes the
-    next solution; each end shows only what its rule needs."""
+    """Line: touches two circles where they are clicked; a button goes
+    on to another one; each end shows only what its rule needs."""
     from freecad.GenSurf.ui import commands
     doc = App.newDocument("SmokeLines")
     try:
