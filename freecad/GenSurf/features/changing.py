@@ -525,9 +525,14 @@ class Changeable:
     CHANGE = None           # its Options
     CHANGES_SINCE = 2       # the algorithm version that can do it
 
-    #: of the last build, for the panel: (place, values in words) of each
-    #: start, end and place in between; the Values; is rail 1 closed?
-    marks, values, ring = (), None, False
+    #: of the last build, for the panel: what it found out; (place, values
+    #: in words) of each start, end and place in between; the Values; is
+    #: rail 1 closed?
+    finding, marks, values, ring = "", (), None, False
+
+    def forget(self):
+        """A new build starts."""
+        self.finding, self.marks, self.values = "", (), None
 
     def idle(self, obj, out):
         """out, the options without effect, and those of the changes."""

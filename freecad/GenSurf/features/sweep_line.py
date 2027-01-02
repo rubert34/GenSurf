@@ -109,8 +109,6 @@ class SweepLine(Changeable, GSFeature):
          "The same for the second surface", False),
     ))
 
-    #: what the last build found out, for the panel
-    finding = ""
 
     def required(self, obj):
         names = {BETWEEN: ("Rail2",), MIDDLE: ("Rail2",), CURVE: ("Rail2",),
@@ -173,7 +171,7 @@ class SweepLine(Changeable, GSFeature):
         """Version 2: the rule at any position along the rails."""
         if self.algo_version(obj) < 2:
             return self._build_v1(obj)
-        self.finding = ""
+        self.forget()
         mode = obj.Mode
         wires = [rail_wire(obj.Rail1, "rail curve 1")]
 

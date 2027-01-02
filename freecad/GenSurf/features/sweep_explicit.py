@@ -151,8 +151,6 @@ class SweepExplicit(Changeable, GSFeature):
          "Rail + direction): in a sharp edge, or rounded", None),
     ))
 
-    #: what the last build found out, for the panel
-    finding = ""
 
     def required(self, obj):
         return self.REQUIRED_LINKS + (
@@ -359,7 +357,7 @@ class SweepExplicit(Changeable, GSFeature):
         profile = rail_wire(obj.Profile, "profile")
         rail = rail_wire(obj.Rail1, "rail curve")
         mode = obj.Mode
-        self.finding = ""
+        self.forget()
         moving = self.changes(obj, "Angle", "Scale")
 
         spine = rail

@@ -142,8 +142,6 @@ class SweepCircle(Changeable, GSFeature):
          "that carries on smoothly", False),
     ))
 
-    #: what the last build found out, for the panel
-    finding = ""
 
     def required(self, obj):
         names = {THREE: ("Rail2", "Rail3"), TWO_RADIUS: ("Rail2",),
@@ -171,7 +169,7 @@ class SweepCircle(Changeable, GSFeature):
         """Version 2: exact arcs at any position along the rails."""
         if self.algo_version(obj) < 2:
             return self._build_v1(obj)
-        self.finding = ""
+        self.forget()
         mode = obj.Mode
         wires = [rail_wire(obj.Rail1, "rail curve 1")]
         if mode == "Through 3 rails":

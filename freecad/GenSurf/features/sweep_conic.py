@@ -146,8 +146,6 @@ class SweepConic(Changeable, GSFeature):
          0.5),
     ))
 
-    #: what the last build found out, for the panel
-    finding = ""
 
     def required(self, obj):
         return self._picked(obj) + self.drawn(obj)
@@ -193,7 +191,7 @@ class SweepConic(Changeable, GSFeature):
         """Version 2: exact conics at any position along the rails."""
         if self.algo_version(obj) < 2:
             return self._build_v1(obj)
-        self.finding = ""
+        self.forget()
         if obj.Mode in (THREE, FOUR) or \
                 obj.Mode == FIVE and self.algo_version(obj) > 2:
             return self._through_rails(obj)

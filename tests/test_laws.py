@@ -541,6 +541,18 @@ def test_only_what_has_an_effect_is_shown(doc, kind):
             setattr(sweep, p["change"], "Constant")
 
 
+def test_another_mode_has_no_old_marks(doc):
+    sweep = _sweep("explicit", doc, "1 rail", _line(doc),
+                   _line(doc, (0, 10, 0), (100, 10, 0)),
+                   AngleChange="Linear", EndAngle=20)
+    sweep.Profile = (_obj(doc, Part.makeLine(V(), V(0, 10, 0))), "Edge1")
+    assert_recomputes(doc)
+    assert len(sweep.Proxy.marks) == 2
+    sweep.Mode = "2 rails"
+    assert_recomputes(doc)
+    assert not sweep.Proxy.marks and not sweep.Proxy.finding
+
+
 def test_older_sweeps_offer_no_changes(doc):
     strip = _strip(doc, _line(doc))
     strip.GenSurfAlgo = 1
