@@ -159,7 +159,8 @@ class SurfaceFillet(Rounding, GSFeature):
         if not shared:
             raise GSFeatureError(
                 "no common edge between the trimmed supports")
-        return self.rounded(obj, shell, shared, shared)
+        return self.rounded(obj, shell, shared,
+                            self.chains_of(obj, shared, shared))
 
     def _instead(self, obj, err, first, second):
         """The rolling ball where the kernel has given up."""
@@ -207,7 +208,9 @@ class SurfaceFillet(Rounding, GSFeature):
                                    (f"Support{2 - index}",))
 
         shell = Part.Shell(sides[0] + sides[1])
-        result = self.rounded(obj, shell, list(seam), list(seam))
+        seam = list(seam)
+        result = self.rounded(obj, shell, seam,
+                              self.chains_of(obj, seam, seam))
         shells = result.Shells
         return shells[0] if len(shells) == 1 and \
             len(shells[0].Faces) == len(result.Faces) else result

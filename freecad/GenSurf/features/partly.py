@@ -8,7 +8,7 @@ there is a step, which a face closes.
 import Part
 
 from .base import GenSurfError, KERNEL_ERRORS
-from .fillet_engine import _inner_point, new_faces
+from .kernel_fillets import inner_point, new_faces
 from .make_solid import solids_of
 from .sewing import border, sew
 from .skin import array
@@ -42,7 +42,7 @@ def point_inside(face):
         0.02 * face.BoundBox.DiagonalLength,
         0.1 * face.Area / max(face.Length, 1e-9)) or 1e-3)
     if not corners:
-        return _inner_point(face)
+        return inner_point(face)
     best = 0.0, points[0]
     for triangle in corners:    # the middle of the one with most room
         a, b, c = (points[i] for i in triangle)
@@ -98,6 +98,19 @@ class Partly:
         if not self.stays:
             raise GenSurfError("fillet-too-short", "nothing is left of the "
                                "fillet between these limits", ("Limits",))
+        if not self._as_wanted():
+            raise self.failed()
+
+    def _as_wanted(self):
+        """Is the fillet in the middle of each stretch where it has to be,
+        and of none of the others?"""
+        whole = Part.makeCompound([self.faces[i] for i in self.new])
+        left = Part.makeCompound(self.stays)
+        for place, here in self.stretches.middles(2.0 * self.size):
+            far = gap_to(whole, place) + self.room
+            if (gap_to(left, place) < far) != here:
+                return False
+        return True
 
     def _decided(self, pieces):
         """For each piece whether it stays. Pieces that meet other than at
@@ -222,7 +235,7 @@ class Partly:
             if missing < 1e-3 * self.size ** 2 and off < 3.0 * fuzzy:
                 break
         if best is None:
-            raise self._failed()
+            raise self.failed()
         return best[1]
 
     def _change(self, old, now):
@@ -300,7 +313,7 @@ class Partly:
             wire = Part.Wire(small) if len(small) == 1 else \
                 self._wire(small)
             if not wire.isClosed():
-                raise self._failed()
+                raise self.failed()
             for face in cutter.Faces:
                 off = max(gap_to(face, middle_of(e)) for e in edges)
                 if off > self.near:
@@ -317,7 +330,7 @@ class Partly:
                     return made
         except KERNEL_ERRORS:
             pass
-        raise self._failed()
+        raise self.failed()
 
     def _piece(self, face, wire):
         """What a wire cuts out of a curved face."""
@@ -347,7 +360,7 @@ class Partly:
     # -- all together -------------------------------------------------------
 
     @staticmethod
-    def _failed():
+    def failed():
         return GenSurfError(
             "limits-failed", "the fillet cannot end here: move the limit "
             "away from corners and from other fillets, or take one that "
@@ -359,19 +372,19 @@ class Partly:
         whole = sew([f.scaled(scale) for f in faces], 1e-3)
         open_before = len(border(self.shape))
         if self.close and not open_before and border(whole):
-            raise self._failed()
+            raise self.failed()
         whole = whole.scaled(self.size)
         whole = self._healed(whole)
         if not whole.isValid() or len(whole.Faces) != len(faces):
-            raise self._failed()
+            raise self.failed()
         if self.shape.Solids:
             if len(whole.Shells) != len(self.shape.Shells):
-                raise self._failed()
+                raise self.failed()
             solids = solids_of(whole.Shells)
             whole = solids[0] if len(solids) == 1 else \
                 Part.makeCompound(solids)
             if not whole.isValid():
-                raise self._failed()
+                raise self.failed()
             return whole
         return self._facing(whole)
 

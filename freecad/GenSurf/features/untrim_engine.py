@@ -19,7 +19,7 @@ import Part
 
 from .base import GenSurfError, KERNEL_ERRORS
 from .continuation import Slopes
-from .fillet_engine import _inner_point
+from .kernel_fillets import inner_point
 
 _ENDLESS = 1e50      # a parameter beyond it is no limit
 _TOO_FAR = 20.0      # times the size: edges that meet further out do not
@@ -105,7 +105,7 @@ class Sheet:
 
     def __init__(self, face):
         self.face, self.surface = face, face.Surface
-        self.inside = _inner_point(face)
+        self.inside = inner_point(face)
         u0, u1, v0, v1 = face.ParameterRange
         self.range = np.array(((u0, u1), (v0, v1)))
         du, dv = Slopes(self.surface).first(

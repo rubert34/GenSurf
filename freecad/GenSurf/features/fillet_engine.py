@@ -24,6 +24,7 @@ from .base import GenSurfError, KERNEL_ERRORS
 from .continuation import Slopes
 from .fillet_corner import Corner, _Seen
 from .fillet_section import DEGREE, Outcome, Quintics, Sections
+from .kernel_fillets import inner_point, new_faces, rounded
 from .smooth import Cyclic, Cubic, Through, basis
 
 _EVEN = 1.1     # a conic with this middle weight or less is near a parabola
@@ -561,28 +562,6 @@ def _evenly(weight, low=0.0, high=1.0):
     return _evenly(weight, low, at) + [at] + _evenly(weight, at, high)
 
 
-def _inner_point(face):
-    """A point inside the borders of face, near the middle."""
-    u1, u2, v1, v2 = face.ParameterRange
-    shares = (0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9, 0.04, 0.96)
-    for reach in range(1, len(shares) + 1):
-        for i in range(reach):
-            for a, b in ((shares[i], shares[reach - 1]),
-                         (shares[reach - 1], shares[i])):
-                u, v = u1 + (u2 - u1) * a, v1 + (v2 - v1) * b
-                if face.isPartOfDomain(u, v):
-                    return face.valueAt(u, v)
-    return face.CenterOfMass
-
-
-def new_faces(shape, filleted, ball):
-    """Indices of the faces of filleted that are not part of shape."""
-    skin = Part.makeCompound(shape.Faces)
-    return [i for i, face in enumerate(filleted.Faces)
-            if skin.distToShape(Part.Vertex(_inner_point(face)))[0]
-            > 1e-5 * ball]
-
-
 def _tool(surface, faces, room):
     """A face of surface that reaches further than faces, by room."""
     limits = np.array(surface.bounds()).reshape(2, 2)
@@ -721,12 +700,8 @@ class SmoothFillet(RoundFillet, Outcome):
     def __init__(self, shape, edges, ball, radius, filleted=None,
                  radius_at=None):
         if filleted is None:
-            try:
-                filleted = shape.makeFillet(ball, edges)
-            except KERNEL_ERRORS:
-                filleted = None
-            if filleted is None or filleted.isNull() or \
-                    not filleted.Faces or not filleted.isValid():
+            filleted = rounded(shape, edges, ball)
+            if filleted is None:
                 raise GenSurfError(
                     "fillet-failed", "these faces have no room for a fillet "
                     f"that reaches as far as a round one of {ball:g} mm: "
@@ -1052,8 +1027,9 @@ class SmoothFillet(RoundFillet, Outcome):
             new = Part.Face(face.Surface, wires[0])
             new.validate()
             if len(wires) > 1:
-                new = new.cutHoles(wires[1:])
-        point = _inner_point(new)
+                new.cutHoles(wires[1:])     # in place
+                new.validate()
+        point = inner_point(new)
         if new.normalAt(*new.Surface.parameter(point)).dot(
                 face.normalAt(*face.Surface.parameter(point))) < 0:
             new.reverse()

@@ -109,11 +109,14 @@ class EdgeFillet(Rounding, stretches.OnStretches, GSFeature):
     def build(self, obj):
         shape, picked = edges_on_one_object(obj.Edges, "edges to fillet")
         edges = spread_edges(self, obj, shape, picked)
-        pool = inner_edges(shape)
         only = picked if obj.Propagation == "Minimal" and \
             self.algo_version(obj) >= 3 else None
-        whole = self.rounded(obj, shape, edges, pool, only)
-        return self.partly(obj, shape, whole, self.chains, self.size, only)
+        return self.on_stretches(
+            obj, shape, edges, self.chains_of(obj, edges, inner_edges(shape)),
+            only)
+
+    def on_edges(self, obj, shape, edges, chains, only):
+        return self.rounded(obj, shape, edges, chains, only), self.size
 
 
 def make_edge_fillet(doc, name="EdgeFillet"):
