@@ -41,6 +41,29 @@ def _between(a, b, share):
             + np.sin(share * angle) * b) / np.sin(angle)
 
 
+def resting(sides, ball, tips):
+    """(centre, where it touches) of a ball that touches three faces, from
+    a guess of these places; None if there is none nearby."""
+    x = np.array([side.surface.parameter(App.Vector(*tip))
+                  for side, tip in zip(sides, tips)])
+    for _round in range(20):
+        (a, da), (b, db), (c, dc) = (
+            side.centre(*at, ball, np.zeros(3)) for side, at in zip(sides, x))
+        miss = np.concatenate((a - b, a - c))
+        if np.abs(miss).max() < 1e-12 * (1.0 + ball):
+            break
+        none = np.zeros((3, 2))
+        try:
+            x = x - np.linalg.solve(np.block(
+                [[da, -db, none], [da, none, -dc]]), miss).reshape(3, 2)
+        except np.linalg.LinAlgError:
+            return None
+    else:
+        return None
+    found = np.array([side.surface.value(*at) for side, at in zip(sides, x)])
+    return a, found
+
+
 class _Seen:
     """A strip, seen from the centre of the ball at its end."""
 
