@@ -16,7 +16,8 @@ from freecad.GenSurf.features.extract import PROPAGATION
 from freecad.GenSurf.features.picks import shape_of
 from freecad.GenSurf.ui.numbers import number_field
 from freecad.GenSurf.ui.picking import from_observer, label_of
-from freecad.GenSurf.ui.task_panels import Panel, build_params_box, error_text
+from freecad.GenSurf.ui.task_panels import (
+    Panel, build_params_box, issues_text)
 
 
 class ExtractTaskPanel(Panel):
@@ -62,13 +63,18 @@ class ExtractTaskPanel(Panel):
         self.hint.setWordWrap(True)
 
         params = build_params_box(obj, set(),
-                                  lambda m: self.hint.setText(m))
+                                  lambda m: self.hint.setText(m),
+                                  lambda _name: self._tell())
         if params is not None:
             layout.addWidget(params)
+        self.notes = QtWidgets.QLabel("")
+        self.notes.setWordWrap(True)
+        layout.addWidget(self.notes)
         layout.addWidget(self.hint)
         layout.addStretch()
 
         self.refresh()
+        self._tell()
         self._arm()
 
     # -- actions -----------------------------------------------------------
@@ -115,10 +121,14 @@ class ExtractTaskPanel(Panel):
         self.obj.Elements = [(o, [s] if s else [""]) for o, s in rows]
 
     def _recompute(self):
-        try:
-            self.obj.Document.recompute()
-        except Exception as err:
-            self.hint.setText(error_text(err))
+        super()._recompute()
+        self._tell()
+
+    def _tell(self):
+        """What was wrong at the last recompute."""
+        text = issues_text(self.obj)
+        self.notes.setText(text)
+        self.notes.setVisible(bool(text))
 
     def _set_row_int(self, prop, row, value, default):
         vals = list(getattr(self.obj, prop) or [])

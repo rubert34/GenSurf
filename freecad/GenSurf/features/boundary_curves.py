@@ -180,6 +180,11 @@ class BoundaryCurves(GSFeature):
          "Corner threshold for tangent propagation", "0.5 deg"),
     )
 
+    def unused(self, obj):
+        names = set() if obj.Propagation == "Tangent" else {"CornerAngle"}
+        return names | {"Limit1", "Limit2"} \
+            if obj.Propagation == "Whole boundary" else names
+
     @staticmethod
     def _limit_point(link):
         if not link:

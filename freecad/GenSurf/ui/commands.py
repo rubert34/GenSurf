@@ -15,7 +15,7 @@ import FreeCADGui as Gui
 from freecad import GenSurf
 from freecad.GenSurf.containers import make_construction_set, is_set
 from freecad.GenSurf.features.picks import split_path
-from freecad.GenSurf.ui.picking import kind_of, on_one_object, selected
+from freecad.GenSurf.ui.picking import on_one_object, selected
 from freecad.GenSurf.ui.undo import undo_step
 
 # marks a text for translation and returns it as it is: FreeCAD looks up a
@@ -165,47 +165,27 @@ class _FeatureCommand:
 
     @staticmethod
     def _prefill_from_selection(obj):
-        """Seed input slots from whatever was selected before the command.
-        A multi slot consumes all remaining matching picks in order."""
-        slots = [(s[0], s[2], s[4] if len(s) > 4 else False)
-                 for s in getattr(obj.Proxy, "INPUT_SLOTS", ())]
-        if not slots:
-            return
+        """Fill the inputs with what was selected before the command."""
+        from freecad.GenSurf.features.slots import share_out
+        proxy = obj.Proxy
         picks = [(o, sub) for o, sub in selected() if o is not obj]
-        if hasattr(obj.Proxy, "adopt"):   # it knows what fits them
+        if hasattr(proxy, "adopt"):   # it knows what fits them
             if picks:
-                obj.Proxy.adopt(obj, picks)
+                proxy.adopt(obj, picks)
             return
-
-        def matches(expect, picked, sub):
-            if not (sub and expect):
-                return True
-            return kind_of(picked, sub) in expect
-
-        i = 0
-        for prop, expect, multiple in slots:
-            if i >= len(picks):
-                break
-            if multiple:
-                taken = [(p, [s] if s else [""])
-                         for p, s in picks[i:] if matches(expect, p, s)]
-                if prop in getattr(obj.Proxy, "WHOLE", ()):
-                    whole = dict.fromkeys((p, split_path(s[0])[0])
-                                          for p, s in taken)
-                    taken = [(p, [s]) for p, s in whole]
-                if taken and on_one_object(obj, prop):
-                    taken = taken[0][0], [s for p, subs in taken
-                                          for s in subs if p is taken[0][0]]
-                if taken:
-                    setattr(obj, prop, taken)
-                i = len(picks)
+        slots = [(s[0], s[2], len(s) > 3 and s[3], len(s) > 4 and s[4])
+                 for s in getattr(proxy, "INPUT_SLOTS", ())]
+        several = {s[0] for s in slots if s[3]}
+        for prop, taken in share_out(slots, picks).items():
+            if prop in getattr(proxy, "WHOLE", ()):
+                taken = list(dict.fromkeys((o, split_path(sub)[0])
+                                           for o, sub in taken))
+            if prop in several and not on_one_object(obj, prop):
+                setattr(obj, prop, [(o, [sub]) for o, sub in taken])
             else:
-                picked, sub = picks[i]
-                if prop in getattr(obj.Proxy, "WHOLE", ()):
-                    sub = split_path(sub)[0]
-                if matches(expect, picked, sub):
-                    setattr(obj, prop, (picked, [sub] if sub else []))
-                i += 1
+                first = taken[0][0]
+                setattr(obj, prop, (first, [sub for o, sub in taken
+                                            if o is first and sub]))
 
 
 #: (command name, type identifier, menu text, tooltip); the icon is

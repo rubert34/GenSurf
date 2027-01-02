@@ -1,8 +1,6 @@
 """More cases that once gave a wrong result without a word, or were refused
 for no reason, in the older tools."""
 
-import math
-
 import FreeCAD as App
 import Part
 import pytest
@@ -70,7 +68,8 @@ def test_two_planes_without_end_meet_wherever_they_are(
 
 
 def test_planes_that_lie_alike_do_not_meet(doc):
-    out = _make(doc, "intersection", Element1=_plane(doc, (0, 0, 7), (0, 0, 1)),
+    out = _make(doc, "intersection",
+                Element1=_plane(doc, (0, 0, 7), (0, 0, 1)),
                 Element2=_plane(doc, (0, 0, 0), (0, 0, 1)))
     assert _keys(out) == ["no-intersection"]
 
@@ -170,3 +169,102 @@ def test_the_border_goes_on_where_a_gap_was_joined(doc, gap):
                 Limit1=(joined, [ends[0]]), Limit2=(joined, [ends[1]])).Shape
     assert out.ShapeType == "Wire" and len(out.Edges) == 2
     assert out.Length == pytest.approx(20, abs=0.02)
+
+
+# -- what the panel is told --------------------------------------------------
+
+def test_join_tells_which_input_it_left_out(doc):
+    plate = _put(doc, _plate(0))
+    out = _make(doc, "join", Elements=[(plate, ["Face1", "Face99"])],
+                IgnoreErroneous=True)
+    assert len(out.Shape.Faces) == 1
+    assert _keys(out) == ["input-skipped"]
+    assert "Face99" in out.Proxy.issues()[0].message
+
+
+def test_a_pick_of_several_curves_is_told(doc):
+    def two(z):
+        return _put(doc, Part.makeCompound([
+            _line((0, y, z), (10, y, z)) for y in (0, 20)]))
+    one = _put(doc, _line((0, 0, 10), (10, 0, 10)))
+    blend = _make(doc, "blend_surface", Curve1=(two(0), []), Curve2=(one, []))
+    assert "several-curves" in _keys(blend) and blend.Shape.Faces
+    loft = _make(doc, "loft", Sections=[(two(0), ""), (one, "")])
+    assert "several-curves" in _keys(loft) and loft.Shape.Faces
+
+
+def test_loft_tells_that_a_support_in_between_does_nothing(doc):
+    plate = _put(doc, _plate(0, z=10))
+    loft = _make(doc, "loft", Sections=[
+        (_put(doc, _line((0, 0, 0), (10, 0, 0))), ""), (plate, "Edge2"),
+        (_put(doc, _line((0, 0, 20), (10, 0, 20))), "")],
+        SectionSupports=[(plate, "Face1")], SectionSupportRows=[1],
+        SectionContinuities=[0, 1, 0])
+    assert "support-in-between" in _keys(loft)
+
+
+def test_what_was_found_is_forgotten_at_the_next_build(doc):
+    one, two = (_put(doc, Part.makeBox(1, 1, 1, V(x, 0, 0))) for x in (0, 5))
+    solid = _make(doc, "make_solid", Elements=[(one, ""), (two, "")])
+    assert solid.Proxy.finding == "2 separate solids."
+    solid.Elements = [(one, "")]
+    doc.recompute()
+    assert solid.Proxy.finding == ""
+
+
+# -- what was selected before the tool was started ---------------------------
+
+def _shared_out(doc, tool, *picks):
+    from freecad.GenSurf.features.slots import share_out
+    slots = _make(doc, tool).Proxy.INPUT_SLOTS
+    return {name: [sub for _obj, sub in taken] for name, taken in share_out(
+        [(s[0], s[2], s[3], len(s) > 4 and s[4]) for s in slots],
+        picks).items()}
+
+
+def test_each_input_takes_the_first_selected_thing_that_fits(doc):
+    box = _put(doc, Part.makeBox(10, 10, 10))
+    assert _shared_out(doc, "blend_surface", (box, "Edge1"),
+                       (box, "Edge5")) == {
+        "Curve1": ["Edge1"], "Curve2": ["Edge5"]}
+    assert _shared_out(doc, "bridge_curve", (box, "Vertex1"),
+                       (box, "Vertex5")) == {
+        "Point1": ["Vertex1"], "Point2": ["Vertex5"]}
+    assert _shared_out(doc, "projected_curve", (box, "Face1"),
+                       (box, "Edge9")) == {
+        "Base": ["Edge9"], "Support": ["Face1"]}
+    assert _shared_out(doc, "isoparametric_curve", (box, "Vertex1"),
+                       (box, "Face2"), (box, "Face1")) == {
+        "Surfaces": ["Face2", "Face1"], "Points": ["Vertex1"]}
+
+
+def test_whole_objects_go_where_they_fit(doc):
+    from freecad.GenSurf.features.slots import share_out
+    plate = _put(doc, _plate(0)), ""
+    curve = _put(doc, _line((0, 0, 1), (10, 0, 1))), ""
+    datum = _plane(doc, (0, 0, 0), (0, 0, 1))[0], ""
+    slots = (("Base", ("Edge", "Wire"), False, False),
+             ("Support", ("Face", "Shell"), False, False))
+    assert share_out(slots, [plate, curve]) == {
+        "Base": [curve], "Support": [plate]}
+    assert share_out(slots, [datum, curve]) == {
+        "Base": [curve], "Support": [datum]}
+    # what fits nowhere goes to the input that is needed, which tells why
+    assert share_out(slots[:1], [plate]) == {"Base": [plate]}
+
+
+# -- options without effect --------------------------------------------------
+
+def test_options_that_do_nothing_are_hidden(doc):
+    curves = _make(doc, "join", Elements=[
+        (_put(doc, _line((0, 0, 0), (1, 0, 0))), "")])
+    assert curves.Proxy.unused(curves) == {
+        "CheckManifold", "CheckTangency", "AngularThreshold", "Simplify"}
+    plates = _make(doc, "join", Elements=[(_put(doc, _plate(0)), "")])
+    assert plates.Proxy.unused(plates) == {"AngularThreshold"}
+    plates.CheckTangency = True
+    assert not plates.Proxy.unused(plates)
+    border = _make(doc, "boundary_curves", Propagation="Whole boundary")
+    assert border.Proxy.unused(border) == {"Limit1", "Limit2", "CornerAngle"}
+    border.Propagation = "Tangent"
+    assert not border.Proxy.unused(border)

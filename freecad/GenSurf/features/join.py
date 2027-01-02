@@ -16,7 +16,6 @@ Checks and options:
 
 import math
 
-import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
@@ -99,6 +98,18 @@ class Join(GSFeature):
          "Skip inputs that fail to resolve", False),
     )
 
+    def unused(self, obj):
+        names = set() if obj.CheckTangency else {"AngularThreshold"}
+        for linked, subs in obj.Elements or ():
+            try:
+                surfaces = shape_of(linked, subs[0] if subs else "").Faces
+            except Exception:  # noqa: BLE001 - gone: the next one tells
+                continue
+            return names if surfaces else {
+                "CheckManifold", "CheckTangency", "AngularThreshold",
+                "Simplify"}
+        return names
+
     @staticmethod
     def _components(items, touch):
         """Connected components under the `touch` predicate."""
@@ -136,13 +147,13 @@ class Join(GSFeature):
                     else:
                         raise GSFeatureError(
                             f"{linked.Label} has no geometry to join")
-                except Exception as err:
-                    if obj.IgnoreErroneous:
-                        App.Console.PrintWarning(
-                            f"[GenSurf] Join: skipping {linked.Label} "
-                            f"({err})\n")
-                    else:
+                except Exception:
+                    if not obj.IgnoreErroneous:
                         raise
+                    self.report(obj, GenSurfError(
+                        "input-skipped", f"left out: {sub or 'the shape'} of "
+                        f"{linked.Label}, which is gone or is no surface "
+                        "and no curve", ("Elements",), severity=WARNING))
         if faces and edges:
             raise GSFeatureError(
                 "mixing surfaces and curves in one Join is not supported")

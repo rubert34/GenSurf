@@ -249,6 +249,7 @@ class Zebra:
     def __init__(self, document, objects=()):
         self.document, self.settings = document, Settings()
         self.chosen = [o for obj in objects for o in _inside(obj)]
+        self.everything = not self.chosen
         self.coats, self.changed = {}, set()
         self._timer = QtCore.QTimer()
         self._timer.setSingleShot(True)
@@ -258,7 +259,8 @@ class Zebra:
 
     def _look(self):
         """Put stripes on what should have them and has none."""
-        bare = [obj for obj in self.chosen or self.document.Objects
+        bare = [obj for obj in (self.document.Objects if self.everything
+                                else self.chosen)
                 if obj.Name not in self.coats and obj.ViewObject is not None
                 and obj.ViewObject.Visibility and _paintable(obj)]
         faces = sum(len(obj.Shape.Faces) for obj in bare)
@@ -300,8 +302,11 @@ class Zebra:
 
     def slotDeletedObject(self, obj):
         if obj.Document == self.document:
-            self.coats.pop(obj.Name, None)
+            coat = self.coats.pop(obj.Name, None)
+            if coat is not None:    # undo brings the object back as it was
+                coat.remove()
             self.chosen = [o for o in self.chosen if o != obj]
+            self._timer.start(_WAIT)
 
     def slotDeletedDocument(self, document):
         if document == self.document:
@@ -316,7 +321,10 @@ class Zebra:
                 coat.measure()
             if coat is not None and what == "Placement":
                 coat.paint(self.settings)
-        self._look()
+        if self.everything or self.chosen:
+            self._look()
+        else:       # the last one chosen was deleted
+            switch_off(self.document)
 
 
 _running = {}   # document name: Zebra

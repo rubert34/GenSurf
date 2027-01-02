@@ -251,9 +251,11 @@ class BlendSurface(GSFeature):
         wires1 = curve_wires(resolve_linksub(obj.Curve1))
         wires2 = curve_wires(resolve_linksub(obj.Curve2))
         if len(wires1) > 1 or len(wires2) > 1:
-            App.Console.PrintWarning(
-                f"[GenSurf] {obj.Name}: multiple curves in input, "
-                "blending the first of each\n")
+            self.report(obj, GenSurfError(
+                "several-curves", "more than one curve is picked on a side: "
+                "the first one is used",
+                [f"Curve{k}" for k, wires in enumerate((wires1, wires2), 1)
+                 if len(wires) > 1], severity=WARNING))
         w1, w2 = wires1[0], wires2[0]
 
         sup1 = resolve_linksub(obj.Support1, expect="Face") \

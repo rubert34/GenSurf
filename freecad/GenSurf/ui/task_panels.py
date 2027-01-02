@@ -589,6 +589,11 @@ class FeatureTaskPanel(Panel):
                 current = [(o, list(ss))
                            for o, ss in (getattr(self.obj, self.armed)
                                          or [])]
+                if any(o is picked and sub in (ss or [""])
+                       for o, ss in current):
+                    self.hint.setText(
+                        f"{label_of(picked, sub)} is picked already")
+                    return
                 current.append((picked, [sub] if sub else [""]))
                 setattr(self.obj, self.armed, current)
             else:
