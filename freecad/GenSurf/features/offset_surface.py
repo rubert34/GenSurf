@@ -142,11 +142,13 @@ class OffsetSurface(GSFeature):
     def _kinked(obj, faces, offset):
         """An error if one of the faces has no offset at any distance: there
         is a kink in it, however small."""
-        source, subs = obj.Source
         for number, face in enumerate(faces, 1):
+            if getattr(face.Surface, "Continuity", "") != "C0":
+                continue
             try:
                 face.makeOffsetShape(offset / 100, 1e-6)
             except KERNEL_ERRORS:
+                source, subs = obj.Source
                 name = f"Face{number}" if not subs or not subs[0] else \
                     subs[0].rsplit(".", 1)[-1]
                 raise GenSurfError(
