@@ -45,10 +45,10 @@ class Spline(GSFeature):
     CUSTOM_PANEL = "spline"
     REQUIRED_LINKS = ("Points",)
     INPUT_SLOTS = (
-        ("Points", "Spline points in order (2+)", ("Vertex",), False, True),
-        ("Support", "Support surface (the spline lies on it)",
+        ("Points", "Points, in order", ("Vertex",), False, True),
+        ("Support", "Surface it lies on (optional)",
          ("Face", "Shell"), True),
-        ("TangentDirections", "Tangent directions (row-mapped)",
+        ("TangentDirections", "Tangent directions",
          ("Edge", "Face"), True, True),
     )
     ROWS = {"TangentDirections": ("TangentRows", "Tensions")}
@@ -88,13 +88,13 @@ class Spline(GSFeature):
                     shape = shape.Vertexes[0]
                 else:
                     raise GSFeatureError(
-                        "spline points must be single vertices")
+                        "a spline goes through points: pick corners or points only")
             p = App.Vector(shape.Point)
             if pts and (p - pts[-1]).Length < 1e-9:
                 # silent dedup would desynchronize TangentRows indices
                 raise GSFeatureError(
-                    f"points {len(pts)} and {len(pts) + 1} coincide — "
-                    "remove the duplicate pick")
+                    f"points {len(pts)} and {len(pts) + 1} are at the same "
+                    "place: take one of them out")
             pts.append(p)
         if len(pts) < 2:
             # still being picked: idle quietly, without a stale curve
@@ -109,7 +109,7 @@ class Spline(GSFeature):
             sup = resolve_linksub(obj.Support)
             faces = [sup] if sup.ShapeType == "Face" else sup.Faces
             if not faces:
-                raise GSFeatureError("support contains no surface")
+                raise GSFeatureError("what is picked as the surface has no face")
             face = faces[0]
             pts = self._feet(obj, pts, faces)
 

@@ -76,7 +76,7 @@ class Join(GSFeature):
               "CheckTangency": "Has to be smooth",
               "AngularThreshold": "Smooth up to",
               "Simplify": "Merge faces that are one",
-              "CheckManifold": "Two faces at an edge at most",
+              "CheckManifold": "At most two faces at an edge",
               "IgnoreErroneous": "Leave out what is broken"}
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Elements", "Join",
@@ -158,9 +158,10 @@ class Join(GSFeature):
                         "and no curve", ("Elements",), severity=WARNING))
         if faces and edges:
             raise GSFeatureError(
-                "mixing surfaces and curves in one Join is not supported")
+                "pick only surfaces or only curves: they cannot be joined "
+                "with each other")
         if not faces and not edges:
-            raise GSFeatureError("nothing to join")
+            raise GSFeatureError("nothing is picked to join")
 
         tol = obj.MergingDistance.getValueAs("mm").Value
         faces, edges = once(faces), once(edges)
@@ -193,15 +194,16 @@ class Join(GSFeature):
             comps = self._components(faces, _near(tol))
             if len(comps) > 1:
                 raise GSFeatureError(
-                    f"surfaces form {len(comps)} disconnected groups "
-                    f"(within merging distance {tol} mm)")
+                    f"the surfaces form {len(comps)} separate groups: between "
+                    f"them are gaps of more than {tol} mm")
 
         result = sew(faces, tol)
         sewn_faces = result.Faces
 
         if obj.CheckManifold and (worst := crowded(result)) > 2:
             raise GSFeatureError(
-                f"non-manifold result: an edge is shared by {worst} faces")
+                f"{worst} surfaces meet at one edge, where only two can "
+                "be joined")
 
         if obj.CheckTangency:
             limit = obj.AngularThreshold.getValueAs("rad").Value + 1e-9
@@ -209,9 +211,9 @@ class Join(GSFeature):
                          for edge, pair in _joints(result)), default=0.0)
             if worst > limit:
                 raise GSFeatureError(
-                    f"tangency check failed: faces meet at an angle of "
-                    f"{math.degrees(worst):.4g}°, more than the "
-                    f"{math.degrees(limit):.4g}° allowed")
+                    "the result is not smooth: two faces meet at an angle of "
+                    f"{math.degrees(worst):.4g}°, and at most "
+                    f"{math.degrees(limit):.4g}° is allowed")
 
         if result.ShapeType != "Shell" and len(sewn_faces) > 1:
             if crowded(result) > 2:

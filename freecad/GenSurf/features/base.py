@@ -343,11 +343,12 @@ class GSFeature:
         was_empty = obj.Shape.isNull() if getattr(obj, "Shape", None) else True
         if missing:
             labels = self._labels()
-            names = ", ".join(labels.get(n, n) for n in missing)
+            names = ", ".join(labels.get(n, n).split(":")[0]
+                              for n in missing)
             issue = GenSurfError(
-                "input-missing", f"waiting for input(s): {names}" if was_empty
-                else f"input(s) gone: {names}. What is shown is the last "
-                "result", faulty_properties=missing,
+                "input-missing", f"still to be picked: {names}" if was_empty
+                else f"deleted or taken out: {names}. What is shown is the "
+                "last result", faulty_properties=missing,
                 severity=INFO if was_empty else ERROR)
             self._issues.append(issue)
             self._print(obj, issue)
