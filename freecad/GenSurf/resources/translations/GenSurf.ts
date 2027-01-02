@@ -10582,7 +10582,7 @@ Solution {} of 0 to {}.</source>
     </message>
     <message>
         <location filename="../../ui/sketch_start.py"/>
-        <source>Click a plane or a flat face to sketch on. A sketch opens again.</source>
+        <source>Click a plane or a flat face to sketch on, or a sketch to open it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

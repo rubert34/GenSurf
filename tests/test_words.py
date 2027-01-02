@@ -21,7 +21,8 @@ def dutch(monkeypatch):
     """A few words of another language."""
     said = {
         "{} is {:.1f} mm away": "op {1:.1f} mm van {0}", "rail {}": "lijn {}",
-        "the point": "het punt", ", and it ends there": ", en het eindigt daar",
+        "the point": "het punt",
+        ", and it ends there": ", en het eindigt daar",
         "first": "eerste"}
     monkeypatch.setattr(words, "App", SimpleNamespace(Qt=SimpleNamespace(
         translate=lambda context, text: said.get(text, text))))

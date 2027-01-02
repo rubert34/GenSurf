@@ -108,8 +108,8 @@ class LoftTaskPanel(Panel):
 
     @staticmethod
     def _make_table(title, each, layout, buttons, extra=(), more=()):
-        """A group with a table and its buttons; `each`: what one
-        row of it is; `more`: a second row of buttons, for closed sections only."""
+        """A group with a table and its buttons; `each`: what one row of it
+        is; `more`: a second row of buttons, for closed sections only."""
         box = QtWidgets.QGroupBox(title)
         column = look.narrow(QtWidgets.QVBoxLayout(box))
         table = look.table(

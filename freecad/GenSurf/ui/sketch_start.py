@@ -18,8 +18,8 @@ from freecad.GenSurf.ui.undo import undo_step
 from freecad.GenSurf.words import mark, tr
 
 _SKETCH = "Sketcher::SketchObject"
-_ASK = mark("Click a plane or a flat face to sketch on. A sketch opens "
-            "again.")
+_ASK = mark("Click a plane or a flat face to sketch on, or a sketch to open "
+            "it.")
 #: the planes of the document: what they are called, and the turn to them
 _PLANES = (
     (mark("XY"), App.Rotation()),

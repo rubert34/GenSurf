@@ -90,8 +90,8 @@ class Stretches:
                     abs(x - y) * chain.length > 1e-5 for y in at)]
             if whole and len(at) % 2:
                 raise GenSurfError(
-                    "limits-closed-edge", "the edge is closed: say with a limit "
-                    "where the fillet starts, and with another where it "
+                    "limits-closed-edge", "the edge is closed: say with a "
+                    "limit where the fillet starts, and with another where it "
                     "ends", ("Limits",))
             # one at the very end of an edge says nothing
             self.at.append(sorted(at) if chain.closed else sorted(

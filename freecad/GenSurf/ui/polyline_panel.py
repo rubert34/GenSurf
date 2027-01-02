@@ -30,7 +30,8 @@ class PolylineTaskPanel(FeatureTaskPanel):
         for text, action, tip in (
                 (tr("Remove"), self._remove, tr("Remove the chosen point")),
                 (tr("Same as all"), self._as_all, tr(
-                    "The chosen corner gets the radius of all corners again"))):
+                    "The chosen corner gets the radius of all corners "
+                    "again"))):
             row.addWidget(look.button(text, tip, action), 1)
         column.addLayout(row)
         layout.addWidget(box)
