@@ -1,102 +1,122 @@
-"""Names of edges and faces that stay the same from recompute to recompute.
+"""Names for the faces, edges and corners of a result.
 
-FreeCAD remembers a pick by the name of the element in the result it was
-picked on. Where several elements of a result would have the same name (the
-halves of a mirrored surface, a border that two sewn faces share), FreeCAD
-marks all but one with a random number. The next recompute draws other
-numbers, and the pick is lost although the edge is still there. Here such
-numbers give way to a count: how many there are, and which of them it is.
-When there are more or fewer than before, all their names change. The tool
-then asks for the pick again, rather than taking another edge for it.
+FreeCAD gives the elements of a shape names that outlive their numbers:
+after a change upstream it finds the "Edge5" that was picked under its new
+number, or marks the pick as lost. Three kinds of elements have no name
+that is good for this:
+
+* those of a shape that is built from bare curves and surfaces: no name;
+* those of such a shape after another operation: "Edge5" is their name, and
+  after a change that is another edge, without a word;
+* those of a shape where several share a name: FreeCAD tells them apart by a
+  random number, a new one at every recompute, so that picks get lost for no
+  reason. It happens where faces that share an edge are put in a compound,
+  and there the names have also moved on to other edges: none is right.
+
+They are named here after their number, how many there are, and what the
+input consists of. While those stay the same the number means the same
+element, whatever the sizes are. When one of them changes the pick is lost,
+and the feature that uses it says so; when the change is taken back, the
+pick is found again.
 """
 
+import hashlib
 import re
-from collections import Counter
 
-# ";D4ce;": a count starts with 0, which a random number never does
-_RANDOM = re.compile(r";D[1-9a-f][0-9a-f]*(?=;:H)")
-_COUNTED = re.compile(r";D0[0-9a-f]+(?=;:H)")
-# ";:H956:6,E": made by object 956, from the 6 signs before
-_LENGTH = re.compile(r";:H[0-9a-f]*:([0-9a-f]+)(?=[,:;]|$)")
-# what a name ends in once its shape has been given to an object
-_STORED = re.compile(r";:H(:[0-9a-f]+)?,[A-Z]$")
-_ELEMENT = re.compile(r"([A-Za-z]+)(\d+)$")
+from . import deleted, picks
+
+_KINDS = (("Face", "Faces"), ("Edge", "Edges"), ("Vertex", "Vertexes"))
+#: an element's number in a shape that belongs to no object
+_NUMBER = re.compile(
+    r"(?:^|[(,|;])(?:Face|Edge|Vertex)\d+(?:;:[A-GI-Z]\w*)*;:H[,:]")
+_RANDOM = re.compile(r";D[0-9a-f]+;:H")
+#: a part of a name that is kept in the document's table
+_KEPT = re.compile(r"#([0-9a-f]+)")
+#: what is not the same in a copy of the chain, or after a recompute: the
+#: object that a name went through, and random numbers
+_PASSING = re.compile(r";(?::H[^;,]*|D[0-9a-f]+)")
 
 
-def steady(shape, before=None):
-    """Give what has a random name a steady one. before: the last result;
-    names that it had for the same elements are kept, so that picks made on
-    it hold."""
-    names = shape.ElementMap
-    loose = sorted((name for name in names if _RANDOM.search(name)),
-                   key=lambda name: _place(names[name]))
-    if not loose:
-        return shape
-    last, often = _names_of(before)
-    many = Counter(_plain(name) for name in loose)
-    used, count, renamed = set(names), Counter(), {}
-    for name in loose:
-        element, plain = names[name], _plain(name)
-        count[plain] += 1
-        new = last.get((element, plain))
-        if new is None or new in used or often[plain] != many[plain]:
-            new = _numbered(name, many[plain], count[plain])
-        used.add(new)
-        renamed[name] = new
-        shape.ElementMapSize        # without a look at it, the next name fails
-        shape.setElementName(element, new, overwrite=True)
-    left = shape.ElementMap
-    if any(name in left for name in renamed):
-        # FreeCAD does not take every name singly. It does take all at once,
-        # but then writes the other names a little differently, too.
-        shape.ElementMap = {renamed.get(name, name): element
-                            for name, element in left.items()}
+def steady(obj, shape):
+    """The result of obj, with a lasting name for every element."""
+    names = _lasting(shape) if shape.ElementMapSize else {}
+    named = set(names.values())
+    counts = [len(getattr(shape, many)) for _one, many in _KINDS]
+    made_of = "-".join(map(str, counts)) + _inputs(obj)
+    new = {f"GS{one[0]}{k}of{made_of}": f"{one}{k}"
+           for (one, _many), count in zip(_KINDS, counts)
+           for k in range(1, count + 1) if f"{one}{k}" not in named}
+    if new:
+        shape.ElementMap = {**names, **new}
     return shape
 
 
-def _place(element):
-    kind, number = _ELEMENT.match(element).groups()
-    return kind, int(number)
+def renew(obj):
+    """Give the result of an older version lasting names before the next one
+    takes its place, so that what was picked on it is carried over."""
+    last = obj.Shape
+    if not last.isNull() and last.ElementMapSize and \
+            len(_lasting(last)) < last.ElementMapSize:
+        obj.Shape = steady(obj, last.copy())
 
 
-def _names_of(shape):
-    """{(element, its name without numbers): its name} of those that have a
-    number, and how many share each name."""
-    found, often = {}, Counter()
-    if shape is not None and not shape.isNull():
-        for name, element in shape.ElementMap.items():
-            if not (_RANDOM.search(name) or _COUNTED.search(name)):
+def _lasting(shape):
+    """{name: element} of those with a name that lasts."""
+    names = shape.ElementMap
+    full = _in_full(shape, names)
+    if any(_RANDOM.search(text) for text in full.values()):
+        return {}
+    return {name: element for name, element in names.items()
+            if not _NUMBER.search(full[name])}
+
+
+def _in_full(shape, names):
+    """{name: the name with what the document's table holds of it}"""
+    table, known = shape.Hasher, {}
+
+    def read(match):
+        number = match[1]
+        if number not in known:
+            known[number] = match[0]    # should it lead back to itself
+            kept = table.getID(int(number, 16))
+            known[number] = f"({_KEPT.sub(read, kept.Data)})"
+        return known[number]
+
+    if table is None:
+        return {name: name for name in names}
+    return {name: _KEPT.sub(read, name) for name in names}
+
+
+def _inputs(obj):
+    """What the inputs with several pieces consist of. One piece cannot
+    change places with another: such inputs may be exchanged, and more of
+    them added."""
+    found = set()
+    for spec in obj.Proxy.PROPERTIES:
+        if not spec[0].startswith("App::PropertyLink"):
+            continue
+        for source, sub in deleted.rows(getattr(obj, spec[1], None)):
+            if source is None or picks.split_path(sub)[1] or not hasattr(
+                    source, "Shape"):
                 continue
-            for form in {name, _STORED.sub("", name)}:
-                plain = _plain(form)
-                found[element, plain] = form
-                often[plain] += 1
-    return found, often
+            pieces = _pieces(picks.whole_of(source, sub))
+            if len(pieces) > 1:
+                found.add(",".join(pieces))
+    if not found:
+        return ""
+    text = "|".join(sorted(found))
+    return "-" + hashlib.sha1(text.encode()).hexdigest()[:10]
 
 
-def _plain(name):
-    """The name without its numbers, and without the lengths that depend on
-    how many digits they have."""
-    return _LENGTH.sub(";:H", _COUNTED.sub(";D", _RANDOM.sub(";D", name)))
-
-
-def _numbered(name, many, which):
-    """The name with the count for each random number in it."""
-    new = f";D0{many:x}0{which:x}"
-    for found in reversed(list(_RANDOM.finditer(name))):
-        first, end = found.span()
-        name = name[:first] + new + _corrected(
-            name[end:], end - first, len(new))
-    return name
-
-
-def _corrected(rest, was, now):
-    """What follows a number, with the lengths that take it in corrected."""
-    out, at = [], 0
-    for found in _LENGTH.finditer(rest):
-        length = int(found.group(1), 16)
-        first, end = found.span(1)
-        if length >= found.start() + was:
-            out += [rest[at:first], f"{length - was + now:x}"]
-            at = end
-    return "".join(out) + rest[at:]
+def _pieces(shape):
+    """The names of its faces, or of its edges in their order if it has
+    none. The order of faces can change from one recompute to the next."""
+    if shape.isNull() or not shape.ElementMapSize:
+        return []
+    kind = "Face" if shape.Faces else "Edge"
+    names = {element: name for name, element in shape.ElementMap.items()
+             if element.startswith(kind)}
+    full = _in_full(shape, names.values())
+    pieces = [_PASSING.sub("", full[names[element]]) for element in
+              sorted(names, key=lambda e: int(e[4:]))]
+    return sorted(pieces) if kind == "Face" else pieces

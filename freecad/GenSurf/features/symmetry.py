@@ -115,7 +115,8 @@ class Symmetry(Moved):
         _kind, origin, way = self._about
         points = [p for f in shape.Faces for p in f.tessellate(
             max(shape.BoundBox.DiagonalLength, 1e-3) * 1e-3)[0]]
-        points += [p for e in shape.Edges for p in e.discretize(20)]
+        points += [p for e in shape.Edges if not e.Degenerated
+                   for p in e.discretize(20)]
         return [(App.Vector(p) - origin).dot(way) for p in points]
 
     def _lies_in(self, piece):

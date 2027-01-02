@@ -7,7 +7,7 @@ import Part
 import pytest
 
 from freecad.GenSurf import features as F
-from freecad.GenSurf.features import base, steady_names
+from freecad.GenSurf.features import base
 
 V = App.Vector
 RANDOM = re.compile(r";D[1-9a-f][0-9a-f]*;:H")
@@ -45,18 +45,12 @@ def _joined(doc, source):
     return obj
 
 
-def _numbered(obj, kind="Edge"):
-    return [element for name, element in obj.Shape.ElementMap.items()
-            if re.search(r";D[0-9a-f]+;:H", name) and element.startswith(kind)]
-
-
 @pytest.mark.parametrize("make", (_mirrored, _joined))
 def test_names_stay_when_the_source_changes(doc, make):
     source = _add(doc, _roof(20))
     obj = make(doc, source)
     doc.recompute()
     first = dict(obj.Shape.ElementMap)
-    assert _numbered(obj)       # this is such a result
     assert not any(RANDOM.search(name) for name in first)
     for width in (23, 20):
         source.Shape = _roof(width)
@@ -106,17 +100,25 @@ def test_a_mirrored_design_follows(doc):
 
 @pytest.mark.parametrize("make", (_mirrored, _joined))
 def test_picks_of_an_older_version_hold(doc, make, monkeypatch):
-    """The random names in a file are kept."""
+    """Picks that a file holds by random names go over to lasting ones."""
     source = _add(doc, _roof(20))
+    curves = []
     with monkeypatch.context() as older:
-        older.setattr(base, "steady", lambda shape, before=None: shape)
+        older.setattr(base, "steady", lambda obj, shape: shape)
+        older.setattr(base, "renew", lambda obj: None)
         obj = make(doc, source)
         doc.recompute()
-    first = dict(obj.Shape.ElementMap)
-    assert any(RANDOM.search(name) for name in first)
-    source.Shape = _roof(23)
-    doc.recompute()
-    assert dict(obj.Shape.ElementMap) == first
+        for i in range(len(obj.Shape.Edges)):
+            curves.append(F.make_extract(doc))
+            curves[-1].Elements = [(obj, [f"Edge{i + 1}"])]
+        doc.recompute()
+    for width in (23, 31):
+        source.Shape = _roof(width)
+        doc.recompute()
+        for edge, curve in zip(obj.Shape.Edges, curves):
+            assert not curve.Proxy.issues()
+            assert (curve.Shape.BoundBox.Center - edge.BoundBox.Center
+                    ).Length < 1e-6
 
 
 def _prism(sides):
@@ -137,8 +139,7 @@ def test_more_of_the_same_name_are_other_names(doc):
         source.Shape = _prism(sides)
         doc.recompute()
         names = [name for name, element in solid.Shape.ElementMap.items()
-                 if element.startswith("Face")
-                 and steady_names._COUNTED.search(name)]
+                 if element.startswith("Face")]
         assert len(names) >= sides
         return set(names)
 
@@ -160,12 +161,3 @@ def test_the_source_keeps_its_names(doc):
     doc.recompute()
     assert not any(RANDOM.search(name) for name in join.Shape.ElementMap)
     assert dict(source.Shape.ElementMap) == names
-
-
-@pytest.mark.parametrize("name, wanted", (
-    ("Edge2;:H956,E;D4ce;:H956:5,E", "Edge2;:H956,E;D0102;:H956:6,E"),
-    ("Edge2;D4ce;:H956:5,E;:H:f,E", "Edge2;D0102;:H956:6,E;:H:10,E"),
-    ("Face1;SHL;D1118;:H,F;:H763,F", "Face1;SHL;D0102;:H,F;:H763,F"),
-))
-def test_lengths_in_a_name_are_corrected(name, wanted):
-    assert steady_names._numbered(name, 1, 2) == wanted
