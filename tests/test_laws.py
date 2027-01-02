@@ -486,6 +486,26 @@ def test_the_scale_of_a_profile(doc):
     _fails(doc, sweep, "value-impossible", "more than zero")
 
 
+@pytest.mark.parametrize("other", [False, True])
+def test_the_scale_on_a_closed_rail(doc, other):
+    """The sweep starts anew where the values turn, and the profile still
+    stands where it was drawn."""
+    sweep = _sweep("explicit", doc, "1 rail", _ring(doc), FromOtherEnd=other,
+                   ScaleChange="Linear", ScaleStopAt=[40],
+                   ScaleStopValues=[3])
+    sweep.Profile = (_obj(doc, Part.makeLine(V(51, 0, 0), V(53, 0, 4))),
+                     "Edge1")
+    assert_recomputes(doc)
+    edges = Part.Compound(sweep.Shape.Edges)
+    for share, scale in ((0, 1), (0.2, 2), (0.4, 3), (0.7, 2)):
+        turn = App.Rotation(V(0, 0, 1), 360 * share * (-1 if other else 1))
+        place = turn.multVec(V(50 + 3 * scale, 0, 4 * scale))
+        assert edges.distToShape(Part.Vertex(place))[0] < 3e-3
+    distance, share = sweep.Proxy.values.near(V(0, 60, 0))
+    assert distance == pytest.approx(10)
+    assert share == pytest.approx(0.75 if other else 0.25)
+
+
 @pytest.mark.parametrize("mode", ["1 rail", "Rail + direction"])
 def test_an_angle_that_stays_the_same_changes_nothing(doc, mode):
     bend = Part.BSplineCurve()

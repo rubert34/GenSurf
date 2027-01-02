@@ -481,10 +481,10 @@ class Values:
 
     def near(self, point):
         """(distance, share) of the place on rail 1 nearest to a point."""
-        path = self.rails.paths[0]
-        own = path.nearest_fraction(point)
+        own = self.rails.nearest(point)
         share = self._flipped(own + self.rails.shift)
-        return path.point_at(own).distanceToPoint(point), \
+        place = self.rails.paths[0].point_at(own)
+        return place.distanceToPoint(point), \
             share if 0.0 <= share <= 1.0 else share % 1.0
 
     def marks(self, titles):
