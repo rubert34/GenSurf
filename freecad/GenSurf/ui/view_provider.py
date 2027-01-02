@@ -155,6 +155,7 @@ _PANELS = {
     "marked": ("fillet_panel", "MarkedTaskPanel"),
     "spline": ("spline_panel", "SplineTaskPanel"),
     "extract": ("extract_panel", "ExtractTaskPanel"),
+    "smooth": ("smooth_panel", "SmoothTaskPanel"),
 }
 
 
