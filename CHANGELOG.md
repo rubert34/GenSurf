@@ -325,10 +325,20 @@ current names of the operators.
 
 ### Fixed
 - Edges and faces picked on a joined Symmetry, on Join GS, Make Solid and
-  other results made of several faces are no longer lost when something
-  before them changes. FreeCAD gives elements of the same name a random
-  number at each recompute; GenSurf gives them a steady one. Picks in older
-  files hold.
+  other results made of several faces are no longer lost when sizes before
+  them change. FreeCAD gives elements of the same name a random number at
+  each recompute; GenSurf gives them a name that lasts. Picks in older files
+  are carried over.
+- Picks on lofts, sweeps and joined or closed results no longer move to
+  another edge when a sketch before them gets one more line: they are found
+  again, or the tool says which pick is gone.
+- Symmetry, *Joined*, works on surfaces with a pole.
+- Intersection, and cuts that are carried on, give smooth curves, not
+  polygons of thousands of pieces.
+- Edge Fillet with curvature-continuous sides or conic sections also works
+  where three edges meet beside a strongly curved wall, and on long strips.
+- Offset Surface of a closed body fills it to a wall all around, and names
+  the face that has no offset at any distance.
 - Edge Fillet: where three edges meet beside a curved face, the corner is an
   exact piece of a ball. It sagged by some percent of the radius, which showed
   in reflections. Existing fillets: *Upgrade to current algorithm*.
