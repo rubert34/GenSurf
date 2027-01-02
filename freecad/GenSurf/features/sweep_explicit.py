@@ -84,7 +84,7 @@ def _place(rails, profile):
             found.append(1.0)
     if found:
         return min(found, key=away)
-    return path.nearest_fraction(
+    return rails.nearest(
         path.wire().distToShape(profile)[1][0][0])
 
 

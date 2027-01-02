@@ -66,6 +66,7 @@ class Rails:
         self.ring = all(path.closed for path in self.paths)
         self.shift = 0.0  # where rail 1 starts here, along its own length
         self.steady = True  # no value of the section changes along them
+        self.uncut = None   # (rail 1, by how much divide() restarted it)
         own = [self._corners(path) for path in self.paths]
         if self.ring and any(own) and \
                 not any(self._corner_at_start(p) for p in self.paths):
@@ -134,6 +135,7 @@ class Rails:
         stations at others."""
         if kinks and self.closed:  # start at one of them
             seam = (kinks[0] - self.shift) % 1.0
+            self.uncut = self.paths[0], seam
             self.paths = [path.rotated(seam) for path in self.paths]
             self.shift += seam
             self.closed = False
@@ -150,6 +152,13 @@ class Rails:
             owns = [(share - self.shift) % 1.0 for share in stations]
             leg.stations = sorted({leg.position(own) for own in owns
                                    if leg.holds(own)})
+
+    def nearest(self, point):
+        """The fraction of rail 1 nearest to a point."""
+        if self.uncut is None:
+            return self.paths[0].nearest_fraction(point)
+        path, seam = self.uncut     # the search needs its own start
+        return (path.nearest_fraction(point) - seam) % 1.0
 
     def tightest_bend(self, n=2000):
         """Largest curvature along rail 1 (0 when it is straight)."""
@@ -690,6 +699,7 @@ class Cylinder:
 def _smooth_run(curves_at, probes_at, leg, before, after, off):
     """The surface of a leg, running on by the fractions before and
     after past its ends. off: how far it may be from an exact section."""
+    sure = off < _TOL
     start, end = leg.start, leg.end
     count = max(3, math.ceil(_FEW * (end - start)))
     fs = [start + (end - start) * i / (count - 1) for i in range(count)]
@@ -720,7 +730,7 @@ def _smooth_run(curves_at, probes_at, leg, before, after, off):
             mid = (a + b) / 2.0
             if (a, b) not in gaps:
                 gaps[a, b] = _gap(surface, along[i], along[i + 1],
-                                  probes_at(leg, mid))
+                                  probes_at(leg, mid), sure)
             if gaps[a, b] > off:
                 extra.append(mid)
         if not extra or len(fs) + len(extra) > _MOST:
@@ -739,12 +749,18 @@ def _close(surface):
                         surface.getWeight(i, 1))
 
 
-def _gap(surface, v0, v1, points):
+def _gap(surface, v0, v1, points, sure):
+    """How far the surface is from the points. sure: on models of less
+    than a millimetre the kernel can measure too much, so look again."""
     u0, u1, _v0, _v1 = surface.bounds()
     part = surface.copy()
     part.segment(u0, u1, v0, v1)
     face = part.toShape()
-    return max(face.distToShape(Part.Vertex(p))[0] for p in points)
+    gap = max(face.distToShape(Part.Vertex(p))[0] for p in points)
+    if sure and gap > 1e-7:
+        gap = min(gap, max((part.value(*part.parameter(p)) - p).Length
+                           for p in points))
+    return gap
 
 
 def _faces(surface, cuts):
