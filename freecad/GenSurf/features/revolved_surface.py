@@ -87,8 +87,9 @@ def _turned(wire, base, way, angle):
                 "the part on one side of it (Cut GS)", ("Profile", "AxisRef"))
         parts = _between_touches(wire, base, way)
         if len(parts) > 1:
-            return [face for part in parts
-                    for face in _turned(part, base, way, angle)]
+            return [surface for part in parts
+                    for surface in _turned(part, base, way, angle)
+                    if surface.Faces]   # none from a part on the axis
     if surface is None:
         raise GenSurfError(
             "not-turned", "this profile cannot be turned about this axis",

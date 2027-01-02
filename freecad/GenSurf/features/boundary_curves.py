@@ -58,7 +58,8 @@ def _wires(edges, chain):
     """Edges of a chain, or parts of them, as wires."""
     short = max((edge.valueAt(at) - end).Length for edge, _a, _b in chain
                 for at, end in zip(edge.ParameterRange, _ends(edge)))
-    return chained(edges, max(_TOL, 2.0 * short))
+    # two that end as far from their common vertex, and a bit for rounding
+    return chained(edges, max(_TOL, 2.1 * short))
 
 
 def _order_group(edges):

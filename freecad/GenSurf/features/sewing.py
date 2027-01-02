@@ -101,7 +101,9 @@ def chained(edges, tolerance):
             wire = Part.Wire(chain)
         except KERNEL_ERRORS:
             wire = None
-        if wire is None or _almost_closed(wire, tolerance):
+        # the kernel leaves out what it cannot connect, and does not say so
+        if wire is None or len(wire.Edges) < len(chain) or \
+                _almost_closed(wire, tolerance):
             # one point for both sides of each gap
             chain = [edge.copy() for edge in chain]
             for edge in chain:
