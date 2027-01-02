@@ -22,7 +22,7 @@ from .fill_ring import corners, rings, unit
 from .skin import Skin
 
 _SPANS = 10, 16, 26, 40, 56
-_ROUGH = 4           # of these, where no surface can be smooth everywhere
+_ROUGH = 3           # of these, where no surface can be smooth everywhere
 _GAIN = 0.7          # refining that gains less is given up
 #: of the limits: no need for more cells, where these are still few
 _ENOUGH, _FEW = 0.3, 20

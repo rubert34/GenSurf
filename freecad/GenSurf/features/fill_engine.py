@@ -25,7 +25,7 @@ _PER_CELL = 4       # conditions along an edge, for each cell it crosses
 _LEAST = 16         # conditions of an edge
 _LEANS = 0.5        # cosine: a neighbour steeper than this is not a height
 _OUTSIDE = 1e-4     # what the surface beyond the ring matters
-_ROUNDS = 7
+_ROUNDS = 7, 4      # at most: from nothing, from a coarser surface
 _SETTLED = 1e-7     # of the size
 #: for the highest order asked for: weight of bending, and of its change
 _ENERGY = {0: (1.0, 1e-4), 1: (1.0, 3e-3), 2: (1e-2, 1.0)}
@@ -161,7 +161,7 @@ class Engine:
         if not self.order and not len(self.through):
             return surface
         poles = None
-        for k in range(_ROUNDS):
+        for k in range(_ROUNDS[start is not None]):
             ways = self._ways(sampled, *surface)
             new = self._round(
                 grid, sampled, free, base, energy, ways,
