@@ -5,6 +5,15 @@ All notable changes to GenSurf. Versions follow the addon version in
 Entries before 0.29 are back-filled from the git history and use the
 current names of the operators.
 
+## [Unreleased]
+
+### Fixed
+- Blend, and Loft GS between two sections: with a surface to continue on one
+  side only, the other side is free now. The surface bends one way all along;
+  it used to arrive there along the straight line between the two curves,
+  which gave it an S. Surfaces made before keep their shape: right-click one
+  and choose Upgrade to current algorithm.
+
 ## [0.36.0] — 2027-01-02
 
 ### Added

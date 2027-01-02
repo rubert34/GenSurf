@@ -53,10 +53,11 @@ _RAIL_WARN = 1e-2  # a larger gap left at _MAX_STATIONS is reported
 
 class Loft(GSFeature):
     TYPE_ID = "GenSurf::Loft"
-    ALGO_VERSION = 6  # 2: seam points, directions, exact skin;
+    ALGO_VERSION = 7  # 2: seam points, directions, exact skin;
     #                   3: Matching; 4: rails followed on the curve itself;
     #                   5: no more control points than needed;
-    #                   6: one construction for rails and supports
+    #                   6: one construction for rails and supports;
+    #                   7: of two sections, one without a support is free
     CUSTOM_PANEL = "loft"
     REQUIRED_LINKS = ("Sections",)
     INPUT_SLOTS = (
@@ -811,7 +812,7 @@ class Loft(GSFeature):
 
     def _build_on_rails(self, obj, matched, rail_wires, marks,
                         end_supports):
-        """Algorithm version 6: see loft_engine."""
+        """Algorithm versions 6 and up: see loft_engine."""
         section_wires = [s.wire() for s in matched.sections]
         rails = []
         for k, wire in enumerate(rail_wires):
@@ -821,7 +822,8 @@ class Loft(GSFeature):
                 rail.path, loft_sections.AT_TANGENT)[0], points))
         ends = {end: loft_engine.End(
                     face, order, "SectionSupports",
-                    (0, 1) if obj.AlignSides else ())
+                    (0, 1) if obj.AlignSides else (),
+                    freely=self.algo_version(obj) >= 7)
                 for end, (face, order) in end_supports.items()}
         supports = {k: self._rail_support_of(obj, k)
                     for k in range(len(rails))}

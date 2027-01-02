@@ -448,7 +448,7 @@ def _cross_curvature_vector(face, p, edge_dir):
 
 
 @pytest.mark.parametrize("continuity, curvature_gap", [
-    ("G1 Tangent", (0.045, 0.055)),     # nearly flat at the edge
+    ("G1 Tangent", (0.003, 0.005)),     # bends by itself, not as that
     ("G2 Curvature", (0.0, 0.0005)),    # matches the cylinder (1/20)
 ])
 def test_blend_g2_matches_support_curvature(doc, continuity,

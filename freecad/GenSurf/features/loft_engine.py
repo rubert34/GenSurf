@@ -13,7 +13,8 @@ Described: every point of the surface is found on its own, from its place
      leaves it is turned into the plane that touches the support there
      (Tangent), and its bend made that of the support (Curvature). What is
      added fades to nothing, with its slope and bend, by the next rail or
-     section, so the supports of all four sides add up without disturbing
+     section (see _slope_freely for two sections of which only one has a
+     support), so the supports of all four sides add up without disturbing
      each other, the sections, or the rails.
      In that plane the surface still has a choice of direction. Where no
      rail decides it, a side edge of the surface can go on where the
@@ -78,6 +79,25 @@ def _bow(s):
 
 
 _SLOPE_MOST, _BOW_MOST = 0.15, 0.0173   # the largest of both
+
+
+# The same where nothing holds the opposite side: at 1 only the place is
+# given, and the bend is nothing there, as at the free end of a thin strip.
+# So the direction there is free, and a curve that starts unbent, or only
+# tangent, bends one way all along.
+
+
+def _slope_freely(s, order):
+    if order == 1:      # the strip that bends least
+        return s * (1 - s) * (2 - s) / 2
+    return s * (1 - s) * (1 + s - s * s)
+
+
+def _bow_freely(s):
+    return s * s * (1 - s) * (3 - 2 * s) / 6
+
+
+_FREELY_MOST = {1: (0.1925, 0.0), 2: (0.3125, 0.0433)}
 
 
 def _ease(s):
@@ -166,17 +186,22 @@ class Support:
     turn, bend = _TURN, 1e-6
 
     def __init__(self, face, order, at_end, width, name, slot,
-                 square=False, pull=1.0, back=False):
+                 square=False, pull=1.0, back=False, freely=False):
         """order: 1 tangent, 2 curvature; at_end: the border is the last
         one, so the surface arrives there; width: how far into the loft
         it has effect; slot: the property it was picked in; square: leave
         it square to the border instead of straight for the next section;
         pull: how far it is followed (1 = as usual); back: leave it on
-        the side where it lies itself."""
+        the side where it lies itself; freely: its effect ends at a side
+        that nothing holds."""
         self.face, self.order = face, order
         self.at_end, self.width, self.name = at_end, width, name
         self.slot, self.square, self._pull = slot, square, pull
         self._back = back
+        self._freely = freely
+        #: the largest of what shape() gives, for a width of 1
+        self.most = _FREELY_MOST[order] if freely else (
+            _SLOPE_MOST, _BOW_MOST)
         self.flow = None
         self.slopes = Slopes(face.Surface)
         self.foot = Foot(face.Surface, self.slopes)
@@ -342,7 +367,9 @@ class Support:
         the border of the loft to 1 at the opposite one."""
         way = -1.0 if self.at_end else 1.0
         s = self.depth(s)
-        return way * self.width * _slope(s), self.width ** 2 * _bow(s)
+        slope, bow = (_slope_freely(s, self.order), _bow_freely(s)) \
+            if self._freely else (_slope(s), _bow(s))
+        return way * self.width * slope, self.width ** 2 * bow
 
     def depth(self, s):
         """From 0 at the border to 1 where its effect ends."""
@@ -581,14 +608,15 @@ class Run:
         normal = self.sides[side]._plane(points[0])[0]
         across = np.linalg.norm(self.guided(
             np.array([0.0, 1.0]), np.array([float(end)]))[1, 0, side])
-        turn = (support.width * _SLOPE_MOST * abs(rates[0] @ first @ normal)
-                + support.width ** 2 * _BOW_MOST * abs(
+        slope, bow = support.most
+        turn = (support.width * slope * abs(rates[0] @ first @ normal)
+                + support.width ** 2 * bow * abs(
                     rates[0] @ second @ normal)) / max(across, 1e-9)
         if turn > _TURN:
             return True
         if self.sides[side].order < 2:
             return False
-        bend = support.width * _SLOPE_MOST * abs(
+        bend = support.width * slope * abs(
             rates[1] @ first @ normal) / max(across, 1e-9) ** 2
         return bend > 1e-5 + 0.02 * self._most_bend(side)
 
@@ -1075,11 +1103,12 @@ class Check:
 # -- putting it together ----------------------------------------------------
 
 
-class End(namedtuple("End", "face order slot aligned square pull back",
-                     defaults=((0, 1), False, 1.0, False))):
+class End(namedtuple("End", "face order slot aligned square pull back freely",
+                     defaults=((0, 1), False, 1.0, False, True))):
     """The support of the first or last section: aligned are the sides, 0
-    and 1, where the surface continues its borders; for the others see
-    Support."""
+    and 1, where the surface continues its borders; freely: if there is
+    only one other section, and it has no support, the surface arrives
+    there in a direction of its own; for the others see Support."""
 
 
 class Loft:
@@ -1157,7 +1186,9 @@ class Loft:
             width = run.vs[1] if not end else 1.0 - run.vs[-2]
             name = self.names[-end]
             support = Support(at.face, at.order, bool(end), width, name,
-                              at.slot, at.square, at.pull, at.back)
+                              at.slot, at.square, at.pull, at.back,
+                              at.freely and len(self.names) == 2
+                              and 1 - end not in ends)
             for k, angle, gap in run.set_end(end, support, at.aligned):
                 self._clash(Words("rail {}", k + 1), name, angle, gap,
                             ["Rails", at.slot])

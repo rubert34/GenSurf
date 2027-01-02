@@ -65,8 +65,9 @@ def _only_meets(sides):
 
 class BlendSurface(GSFeature):
     TYPE_ID = "GenSurf::BlendSurface"
-    ALGO_VERSION = 3  # 2: side edges continue the supports' borders
-    #                   whichever way those edges run; 3: loft_engine
+    ALGO_VERSION = 4  # 2: side edges continue the supports' borders
+    #                   whichever way those edges run; 3: loft_engine;
+    #                   4: a side without a support is free
     REQUIRED_LINKS = ("Curve1", "Curve2")
     INPUT_SLOTS = (
         ("Curve1", "First curve", ("Edge", "Wire"), False),
@@ -375,7 +376,7 @@ class BlendSurface(GSFeature):
 
 
     def _build_as_loft(self, obj, wires, supports):
-        """Algorithm version 3."""
+        """Algorithm versions 3 and up."""
         matched = loft_sections.match(loft_sections.prepare(
             wires, {}, [], obj.AutoOrient), obj.Matching)
         ends, alone = {}, []
@@ -390,7 +391,8 @@ class BlendSurface(GSFeature):
                     [k for k, end in enumerate(("Start", "End"))
                      if getattr(obj, f"Align{end}{side}")], True,
                     max(getattr(obj, f"Tension{side}"), 0.05),
-                    getattr(obj, f"ReverseTangent{side}"))
+                    getattr(obj, f"ReverseTangent{side}"),
+                    self.algo_version(obj) >= 4)
         try:
             if not ends:
                 self.corners = [Corner(side, end, f"Align{end}{side}",
