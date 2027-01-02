@@ -23,6 +23,13 @@ from .sewing import facing_out
 #: how far from the cut a side is read, as a share of the cut's length
 _STEP = 1e-2
 
+#: a solid cut up has the volume it had, as exactly as the kernel measures
+_SAME = 0.01
+#: how much wider than the loosest border of a solid a cut is tried again,
+#: and mm: never wider than that
+_WIDER = 1.5, 3.0, 6.0
+_WIDEST = 0.05
+
 #: below this the two shapes are taken as tangent where they meet
 _GRAZING = 1e-3
 
@@ -79,6 +86,52 @@ def _pieces(shape, cuts):
     return [_as_shape(members) for members in groups]
 
 
+def _cut_up(shapes, fuzzy):
+    """What a cut of the shapes by each other makes of each of them."""
+    images = _images(shapes, fuzzy)
+    if not any(shape.Solids for shape in shapes):
+        return images
+    whole = not _lost(shapes, images)
+    if whole and _solids(images) > _solids(shapes):
+        return images
+    # A border of a solid runs beside the cutter, within its own tolerance:
+    # the seam of a round fillet in the middle plane of a housing, say. The
+    # kernel then loses the solid or half of it, or does not divide it. It
+    # does when it is told to take the two for one.
+    loosest = max(s.getTolerance(1) for s in shapes if s.Solids)
+    for times in _WIDER:
+        if fuzzy < times * loosest <= _WIDEST:
+            wider = _images(shapes, times * loosest)
+            if _lost(shapes, wider):
+                continue
+            if _solids(wider) > _solids(shapes):
+                return wider
+            if not whole:
+                images, whole = wider, True
+    return images
+
+
+def _solids(shapes):
+    return sum(len(shape.Solids) for shape in shapes)
+
+
+def _images(shapes, fuzzy):
+    result, _map = shapes[0].generalFuse(shapes[1:], fuzzy)
+    images = result.childShapes()
+    if len(images) != len(shapes):
+        raise GSFeatureError("the cut failed")
+    return images
+
+
+def _lost(shapes, images):
+    """Whether a part of a solid is missing after the cut."""
+    return any(
+        abs(sum(abs(s.Volume) for s in image.Solids)
+            - sum(abs(s.Volume) for s in shape.Solids))
+        > _SAME * sum(abs(s.Volume) for s in shape.Solids)
+        for shape, image in zip(shapes, images) if shape.Solids)
+
+
 class Trace:
     """A line that carries a cut on, across the element, where the cutter
     stops short of its border. ``edge`` lies on the element; ``way`` is +1
@@ -106,12 +159,9 @@ class Cut:
 
     def __init__(self, *shapes, fuzzy=0.0, traces=()):
         self.shapes, self.traces = shapes, list(traces)
-        first, *others = [Part.makeCompound([s]) for s in shapes] \
-            + [Part.makeCompound([t.edge]) for t in self.traces]
-        result, _map = first.generalFuse(others, max(fuzzy, 1e-6))
-        images = result.childShapes()
-        if len(images) != 1 + len(others):
-            raise GSFeatureError("the cut failed")
+        images = _cut_up([Part.makeCompound([s]) for s in shapes]
+                         + [Part.makeCompound([t.edge]) for t in self.traces],
+                         max(fuzzy, 1e-6))
         self.images = images[:len(shapes)]
         parts = [Known(i.Faces + i.Edges + i.Vertexes) for i in self.images]
         for trace, image in zip(self.traces, images[len(shapes):]):

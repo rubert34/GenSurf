@@ -324,6 +324,14 @@ current names of the operators.
   code, `package.xml` and the whole test suite on FreeCAD 26.3.
 
 ### Fixed
+- Cut GS: a body with a round fillet can be cut down its middle. Where the
+  fillet's own seam lies in the cut, it was refused with "the cutter does not
+  go all the way through".
+- Trim and Cut: a cut that is carried on to the border leaves a smooth
+  border, and is faster.
+- Curvature fillets along very long edges stay on both faces up to the end.
+- Offset Curve on Surface: a line up to the border ends exactly on it,
+  without a tiny curl, and can cut the surface.
 - Edges and faces picked on a joined Symmetry, on Join GS, Make Solid and
   other results made of several faces are no longer lost when sizes before
   them change. FreeCAD gives elements of the same name a random number at

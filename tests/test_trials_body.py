@@ -144,3 +144,51 @@ def test_the_wall_of_a_dome(doc, distance):
     other = 100 + distance
     assert wall.Shape.Volume == pytest.approx(
         2 / 3 * math.pi * abs(other ** 3 - 100 ** 3), rel=1e-4)
+
+
+def _oval(doc, centre, ways, sizes, count=14):
+    """A closed spline through points of an ellipse."""
+    curve = Part.BSplineCurve()
+    curve.interpolate([
+        V(*centre) + ways[0] * (sizes[0] * math.cos(t))
+        + ways[1] * (sizes[1] * math.sin(t))
+        for t in (2 * math.pi * k / count for k in range(count))],
+        PeriodicFlag=True)
+    return _put(doc, curve.toShape(), "Oval")
+
+
+def _lofted_solid(doc, ovals):
+    loft = _make(doc, "loft", Sections=[(o, ["Edge1"]) for o in ovals])
+    ends = [Part.Face(Part.Wire(o.Shape.Edges))
+            for o in (ovals[0], ovals[-1])]
+    return Part.makeSolid(Part.makeShell(loft.Shape.Faces + ends))
+
+
+@pytest.mark.parametrize("beside", (0.0, 0.003, 0.01))
+def test_a_housing_is_cut_along_the_seam_of_a_fillet(doc, beside):
+    """The seam of a round fillet is right beside the cut, nearer than the
+    fillet is exact: the kernel lost the solid, and the tool said that the
+    cutter did not go all the way through."""
+    across, along, up = V(0, 1, 0), V(1, 0, 0), V(0, 0, 1)
+    barrel = _lofted_solid(doc, [
+        _oval(doc, (x, 0, 0), (across, up), sizes) for x, *sizes in (
+            (0, 30, 30), (40, 36, 37), (100, 32, 33), (160, 24, 24))])
+    grip = _lofted_solid(doc, [
+        _oval(doc, (x, 0, z), (along, across), sizes) for z, x, *sizes in (
+            (-10, 55, 20, 15), (-60, 50, 17, 14), (-130, 40, 19, 16))])
+    body = _put(doc, barrel.fuse(grip), "Body")
+    junction = [f"Edge{i + 1}" for i, e in enumerate(body.Shape.Edges)
+                if e.BoundBox.ZMin > -45 and e.BoundBox.ZMax < -20
+                and e.BoundBox.YLength > 10 and e.BoundBox.XLength > 5]
+    assert junction
+    fillet = _make(doc, "edge_fillet", Edges=[(body, junction)], Radius=8)
+    assert not _keys(fillet)
+    plane = _put(doc, Part.makePlane(400, 400, V(-50, beside, 200),
+                                     V(0, -1, 0)), "Middle")
+    for other in (0, 1):
+        half = _make(doc, "split", Element=(fillet, []),
+                     Cutters=[(plane, ["Face1"])], OtherSides=[other])
+        assert not _keys(half)
+        assert half.Shape.isValid()
+        assert half.Shape.Volume == pytest.approx(
+            fillet.Shape.Volume / 2, rel=3e-3)
