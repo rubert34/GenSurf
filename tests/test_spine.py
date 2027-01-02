@@ -271,7 +271,7 @@ def test_across_planes_the_curvature_goes_on(doc, closed):
                 App.Vector(0, 1, 0.1)))))
         planes.append((disc, ["Face1"]))
     spine = features.make_spine_curve(doc)
-    spine.Mode = "Across planes"
+    spine.SpineType = "Across planes"
     spine.Sections = planes
     spine.Closed = closed
     doc.recompute()
