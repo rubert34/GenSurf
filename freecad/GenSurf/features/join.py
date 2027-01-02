@@ -21,7 +21,7 @@ import Part
 from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
                    WARNING, make_feature)
 from .extract import joint_angle
-from .known import Known
+from .known import once
 from .picks import shape_of
 from .pieces import pieces
 from .registry import register
@@ -35,15 +35,6 @@ def _joints(shape):
             faces = shape.ancestorsOfType(edge, Part.Face)
             if len(faces) == 2:
                 yield edge, faces
-
-
-def _once(shapes):
-    """Without those that are there already."""
-    known = Known()
-    for shape in shapes:
-        if shape not in known:
-            known.add(shape)
-    return list(known)
 
 
 def _near(tolerance):
@@ -161,7 +152,7 @@ class Join(GSFeature):
             raise GSFeatureError("nothing to join")
 
         tol = obj.MergingDistance.getValueAs("mm").Value
-        faces, edges = _once(faces), _once(edges)
+        faces, edges = once(faces), once(edges)
 
         if edges:
             if _one_over_another(edges, max(tol, 1e-7)):

@@ -18,6 +18,7 @@ import Part
 
 from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
                    WARNING, make_feature, resolve_linksublist)
+from .known import once
 from .registry import register
 from .sewing import sew
 
@@ -47,10 +48,9 @@ class Heal(GSFeature):
         return set() if obj.FixSmallEdges else {"SmallEdgeThreshold"}
 
     def build(self, obj):
-        faces = []
-        for shape in resolve_linksublist(obj.Elements):
-            if shape.Faces:
-                faces.extend(f.copy() for f in shape.Faces)
+        faces = [face.copy() for face in once(
+            f for shape in resolve_linksublist(obj.Elements)
+            for f in shape.Faces)]
         if not faces:
             raise GSFeatureError("the selection contains no surface")
 

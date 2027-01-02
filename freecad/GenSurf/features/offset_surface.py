@@ -100,16 +100,17 @@ class OffsetSurface(GSFeature):
                 obj, "the surface bends with a radius of "
                 f"{radius:.4g} mm on that side, so an offset of "
                 f"{abs(offset):g} mm would cross itself")
-        if solid:
-            return self._filled(src, offset)
-
         try:
             result = src.makeOffsetShape(offset, 1e-6)
         except KERNEL_ERRORS as err:
+            if solid:   # the offset alone is not needed
+                return self._filled(src, offset)
             raise GSFeatureError(
                 f"offset failed at {offset} mm — surface may self-intersect "
                 f"at this distance ({err})")
         if result.isNull() or not result.Faces:
+            if solid:
+                return self._filled(src, offset)
             raise GSFeatureError("offset produced no surface")
         near = _nearest(result, src)
         if near < abs(offset) * (1.0 - _SHORT) - 1e-4:
@@ -117,7 +118,7 @@ class OffsetSurface(GSFeature):
                 obj, f"the offset comes as close as {near:.4g} mm to the "
                 f"surface instead of {abs(offset):g} mm, because another "
                 "part of the surface is in its way")
-        return result
+        return self._filled(src, offset) if solid else result
 
     def _too_far(self, obj, why):
         """An error; in an old file, where it was shown, a warning."""
