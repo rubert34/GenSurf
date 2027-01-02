@@ -171,6 +171,9 @@ def test_a_line_offset_up_to_the_border_cuts_the_surface(doc):
     ends = [v.Point for v in line.Shape.OrderedVertexes]
     for end in (ends[0], ends[-1]):     # 0.0001 mm beside it before
         assert face.distToShape(Part.Vertex(end))[0] < 2e-7
+    for edge in line.Shape.Edges:       # curled up at its end before
+        assert max(edge.curvatureAt(t) for t in edge.ParameterRange) < 1e-2
+        assert edge.Curve.NbPoles < 60
     cut = _make(doc, "split", Element=(half, ["Face1"]),
                 Cutters=[(line, [""])], Keep="All parts")
     assert len(cut.Shape.Faces) == 2
