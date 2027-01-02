@@ -279,6 +279,19 @@ def test_a_radius_without_room_is_told_with_the_largest_one(doc, closed):
         assert (not out.obj.Proxy.issues()) == fits
 
 
+def test_a_radius_whose_neighbours_take_all_the_room(doc):
+    points = ((0, 0, 0), (10, 0, 0), (10, 10, 0), (20, 10, 0))
+    out = _polyline(doc, *points, Radius=12)
+    message = out.obj.Proxy.issues()[0].message
+    assert message.startswith("point 2") and "next to point 3" in message
+    most = float(message.split("all of them is ")[1].split()[0])
+    assert most == 5
+    out.obj.Radius = most
+    doc.recompute()
+    assert not out.obj.Proxy.issues()
+    assert _smooth(out.obj.Shape)
+
+
 def test_points_at_one_place_count_once(doc):
     out = _polyline(doc, (0, 0, 0), (5, 0, 0), (5, 0, 0), (5, 5, 0), Radius=1)
     assert out.keys == ["points-coincide"]
