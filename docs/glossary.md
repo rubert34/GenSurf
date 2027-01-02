@@ -74,6 +74,7 @@ so.
 | **Extract** | Faces or edges pulled out of a shape as their own feature, with propagation. |
 | **Boundary Curves** | The free boundary of a surface as a curve. |
 | **Intersection, Projection** | The common geometry of two elements; a curve projected onto a surface. |
+| **Two-View Curve** | The curve in space that looks like one given curve from one side, and like another from another side. It is exact where it can be: with a straight view, and where two circles or splines match. The two directions are square to the curves' planes, unless others are picked. |
 | **Isoparametric curve** | One of a surface's own lines, where one of its two parameters, U or V, stays the same. |
 | **Extremum** | Where something is largest or smallest: height along a direction, distance, or angle around an axis. *Level*: all at the same height, like the top line of a lying tube. |
 | **Piece** | A part of a result that does not hang together with the rest. **Nearest Piece** keeps one. |

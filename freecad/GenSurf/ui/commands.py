@@ -287,6 +287,11 @@ _FEATURES = (
      QT_TRANSLATE_NOOP("GenSurf_Projection", "Projection"),
      QT_TRANSLATE_NOOP("GenSurf_Projection",
                        "Project a curve onto a support surface")),
+    ("GenSurf_TwoViewCurve", "GenSurf::TwoViewCurve",
+     QT_TRANSLATE_NOOP("GenSurf_TwoViewCurve", "Two-View Curve"),
+     QT_TRANSLATE_NOOP("GenSurf_TwoViewCurve",
+                       "Curve in space from its two views: it looks like one "
+                       "curve from one side, and like another from another")),
     # -- surfaces
     ("GenSurf_Extrude", "GenSurf::ExtrudedSurface",
      QT_TRANSLATE_NOOP("GenSurf_Extrude", "Extrude GS"),
@@ -498,11 +503,12 @@ _GROUPS = {
         QT_TRANSLATE_NOOP("GenSurf_Group_DeriveCurves", "Derive curves"),
         QT_TRANSLATE_NOOP("GenSurf_Group_DeriveCurves",
                           "Extract, Boundary Curves, Isoparametric Curve, "
-                          "Intersection GS, Projection, Extremum and "
-                          "Nearest Piece"),
+                          "Intersection GS, Projection, Two-View Curve, "
+                          "Extremum and Nearest Piece"),
         ["GenSurf_Extract", "GenSurf_BoundaryCurves",
          "GenSurf_IsoparametricCurve", "GenSurf_Intersection",
-         "GenSurf_Projection", "GenSurf_Extremum", "GenSurf_NearestPiece"]),
+         "GenSurf_Projection", "GenSurf_TwoViewCurve", "GenSurf_Extremum",
+         "GenSurf_NearestPiece"]),
     "GenSurf_Group_BasicSurfaces": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_BasicSurfaces", "Basic surfaces"),
         QT_TRANSLATE_NOOP("GenSurf_Group_BasicSurfaces",

@@ -200,6 +200,14 @@ ICONS["Projection"] = (
     bcurve("M12 50 Q 32 42 52 46", w=3.8, color="#a40000")
 )
 
+ICONS["TwoViewCurve"] = (
+    surf("M4 40 L 22 30 L 62 46 L 40 61 Z", "bV2", sw=2.2) +
+    surf("M4 40 L 4 6 L 22 2 L 22 30 Z", "gV", sw=2.2) +
+    bcurve("M16 40 Q 34 40 46 50", w=3.6, color="#16437e") +
+    bcurve("M9 32 Q 8 16 18 10", w=3.6, color="#8f5902") +
+    rcurve("M24 34 C 34 34 44 26 56 10", w=4.6)
+)
+
 ICONS["BoundaryCurves"] = (
     '<path d="M12 12 Q 32 3 52 12 Q 61 32 52 52 Q 32 61 12 52 Q 3 32 12 12 Z" '
     'fill="#71b2f8" fill-opacity="0.35"/>' +
