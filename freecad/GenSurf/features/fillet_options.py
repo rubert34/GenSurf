@@ -81,7 +81,7 @@ LABELS = {"Along": "Along the edge", "EndRadius": "Radius at the end",
           "LeadIn": "Lead-in",
           "FromOtherEnd": "Start at the other end"}
 LEAST_LEAD, MOST_LEAD = 5, 90
-_ROUGH = 0.5    # degrees: an angle that shows
+ROUGH = 0.5    # degrees: an angle that shows
 
 
 def _mm(value):
@@ -292,7 +292,7 @@ class Rounding:
         self.finding = f"Same contact lines as a round fillet of " \
             f"{_range(least, most)}.\nTangent within " \
             f"{max(fillet.angle, 0.001):.1g}°."
-        if fillet.angle > _ROUGH:
+        if fillet.angle > ROUGH:
             self.report(obj, GenSurfError(
                 "fillet-not-smooth", "where three of these edges meet, the "
                 f"fillet has an angle of up to {fillet.angle:.1f}°: a conic "

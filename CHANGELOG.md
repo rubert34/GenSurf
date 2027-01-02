@@ -131,6 +131,12 @@ current names of the operators.
 - Edge Fillet: *Section* Conic, with a parameter from 0.05 (flat) to 0.95
   (full), constant or changing. It touches the faces along the same lines as
   a round fillet of that radius.
+- Edge Fillet: *Untouched edges*. Where the fillet is wider than the face
+  beside it, it ends on the edge you pick, which stays exactly as it is. The
+  radius stays; the fillet is tangent to the other side only.
+- Edge Fillet: *Spine*. Sections square to a curve instead of a rolling ball.
+- Edge Fillet: *Corner Reach*. Where three or more fillets meet, they end
+  that far before the corner, and one smooth surface closes it.
 - A radius that is too large is refused with the largest one that fits.
 - Blend: each of its four corners can be aligned by itself. *Align sides 1*
   and *Align sides 2* have a Start and an End button: where one is on, the

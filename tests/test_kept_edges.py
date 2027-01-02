@@ -1,7 +1,9 @@
 """Edge Fillet with edges that stay untouched, which the fillet ends on
-where it is wider than the face beside it; and with a spine."""
+where it is wider than the face beside it; with a spine; and with corners
+that reach further than the fillets do by themselves."""
 
 import math
+import re
 
 import numpy as np
 import pytest
@@ -332,3 +334,108 @@ def test_two_edges_beside_each_other(doc):
         assert _off(shape.getElement(name), solid) < 1e-6
     assert shape.Volume - solid.Volume == pytest.approx(
         80.0 * _taken(3.0, 5.0), rel=1e-5)
+
+
+# -- corners ---------------------------------------------------------------
+
+def _rounded(doc, shape, corner, reach, **options):
+    """All edges at a corner, or, without one, all edges"""
+    base = _add(doc, shape)
+    out = make_edge_fillet(doc)
+    out.Edges = [(base, [f"Edge{i + 1}" for i, e in enumerate(
+        shape.Edges) if corner is None or any(
+            v.Point.distanceToPoint(V(*corner)) < 1e-6
+            for v in e.Vertexes)])]
+    out.Radius, out.CornerReach = 3, reach
+    for name, value in options.items():
+        setattr(out, name, value)
+    doc.recompute()
+    return out
+
+
+def _steepest(solid, near, reach):
+    """The largest angle, in degrees, along the edges of the surface at a
+    corner"""
+    face = min((f for f in solid.Faces
+                if f.Surface.TypeId == "Part::GeomBSplineSurface"),
+               key=lambda f: f.CenterOfMass.distanceToPoint(V(*near)))
+    assert face.CenterOfMass.distanceToPoint(V(*near)) < reach
+    assert len(face.OuterWire.Edges) >= 6
+    worst = 0.0
+    for edge in face.Edges:
+        other = next(f for f in solid.ancestorsOfType(edge, Part.Face)
+                     if not f.isSame(face))
+        for x in np.linspace(0.02, 0.98, 15):
+            p = edge.valueAt(edge.FirstParameter + x * (
+                edge.LastParameter - edge.FirstParameter))
+            one, two = (f.normalAt(*f.Surface.parameter(p))
+                        for f in (face, other))
+            worst = max(worst, math.degrees(one.getAngle(two)))
+    return worst
+
+
+STEP = Part.makeBox(40, 30, 20).cut(Part.makeBox(20, 15, 10, V(20, 15, 10)))
+
+
+@pytest.mark.parametrize("shape, corner", (
+    (Part.makeBox(40, 30, 20), (0, 0, 0)),
+    (Part.makeCylinder(20, 30, V(), V(0, 0, 1), 120), (20, 0, 30)),
+    (STEP, (20, 15, 10)),       # an inner corner
+    (STEP, (20, 15, 20)),       # one inner edge and two outer ones
+), ids=("box", "round side", "inner", "both"))
+def test_a_corner_with_more_reach(doc, shape, corner):
+    plain = _good(_rounded(doc, shape, corner, 0))
+    out = _rounded(doc, shape, corner, 8)
+    solid = _good(out)
+    assert _steepest(solid, corner, 8) < 0.1
+    assert "smooth surface closes the corner" in out.Proxy.finding
+    # a fillet is as it was, up to that far from the corner
+    for face in plain.Faces:
+        for p in face.tessellate(1.0)[0]:
+            if p.distanceToPoint(V(*corner)) > 12.0:
+                assert solid.distToShape(Part.Vertex(p))[0] < 1e-4
+
+
+def test_all_corners_of_a_box(doc):
+    shape = Part.makeBox(40, 30, 20)
+    out = _rounded(doc, shape, None, 5, Radius=2)
+    solid = _good(out)
+    assert len(solid.Faces) == 26
+    assert "close 8 corners" in out.Proxy.finding
+    # the same from all sides
+    middle = solid.CenterOfMass
+    assert (middle - V(20, 15, 10)).Length < 1e-4
+
+
+def test_a_corner_that_continues_the_curvature(doc):
+    out = _rounded(doc, Part.makeBox(40, 30, 20), (0, 0, 0), 9,
+                   Continuity="Curvature")
+    assert _steepest(_good(out), (0, 0, 0), 9) < 0.1
+    assert "curvature within" in out.Proxy.finding.splitlines()[-1]
+
+
+def test_reaches_that_do_not_work_say_what_would(doc):
+    shape = Part.makeBox(40, 30, 20)
+    out = _rounded(doc, shape, None, 2, Radius=2)
+    assert _keys(out) == ["corner-reach-short"]
+    least = float(re.search(r"about ([\d.]+) mm",
+                            out.Proxy.issues()[0].message)[1])
+    assert 2.0 < least < 2.2
+    out.CornerReach = least
+    doc.recompute()
+    _good(out)
+    out.CornerReach = 10
+    doc.recompute()
+    assert _keys(out) == ["corner-reach-long"]
+    assert "less than 10 mm" in out.Proxy.issues()[0].message
+
+
+def test_corner_reach_shows_only_where_there_is_a_corner(doc):
+    shape = Part.makeBox(40, 30, 20)
+    out = _make(doc, shape, "Edge1", Radius=3)
+    assert "CornerReach" in out.Proxy.unused(out)
+    out.CornerReach = 8
+    doc.recompute()
+    assert "changes nothing" in out.Proxy.finding
+    both = _rounded(doc, shape, (0, 0, 0), 0)
+    assert "CornerReach" not in both.Proxy.unused(both)

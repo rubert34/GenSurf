@@ -11,16 +11,20 @@ the faces are options it shares with Surface Fillet (``fillet_options``).
 What the kernel cannot do is left to GenSurf's own rolling ball
 (``edge_rolled``): untouched edges, which the fillet rests on where it is
 wider than the face beside it, and sections square to a spine.
+
+Where three or more of the edges meet, the fillets may end before the
+corner, which a surface of its own closes (``corner_reach``).
 """
 
 import Part
 
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    make_feature)
-from .fillet_options import (BUTTONS, ENUMS, LABELS, OPTIONS, SECTION,
-                             SECTIONS, Rounding)
+from .fillet_options import (BUTTONS, CURVATURE, ENUMS, LABELS, OPTIONS,
+                             ROUGH, SECTION, SECTIONS, Rounding)
 from .fillet_radii import smooth_run
 from . import edge_rolled, stretches
+from .corner_reach import WiderCorners, corners
 from .picks import shape_of, split_path, whole_of
 from .registry import register
 from .sewing import facing_out
@@ -103,10 +107,21 @@ class EdgeFillet(Rounding, stretches.OnStretches, GSFeature):
          "Tangency follows smooth edge chains; Minimal only the picks",
          None),
     ) + OPTIONS + SECTION + stretches.options("Fillet") \
-        + edge_rolled.OPTIONS
+        + edge_rolled.OPTIONS + (
+        ("App::PropertyLength", "CornerReach", "Fillet",
+         "Where three or more of the edges meet: how far before the corner "
+         "the fillets end. A smooth surface closes the corner. 0: the "
+         "fillets go up to it", "0 mm"),
+    )
+    #: how many corners there are that CornerReach has an effect on
+    corner_count = None
 
     def unused(self, obj):
-        return super().unused(obj) | self.unused_limits(obj)
+        out = super().unused(obj) | self.unused_limits(obj)
+        if edge_rolled.wants_rolling(obj) or \
+                self.corner_count == 0 and not obj.CornerReach.Value:
+            out.add("CornerReach")
+        return out
 
     def hides(self, obj):
         return ["Edges"] if obj.Result == stretches.COMBINED else []
@@ -135,14 +150,45 @@ class EdgeFillet(Rounding, stretches.OnStretches, GSFeature):
         if edge_rolled.wants_rolling(obj):
             return edge_rolled.RolledEdges(self, obj, self.untouched).build(
                 shape, chains)
+        found = corners(shape, chains)
+        self.corner_count = len(found)
         try:
-            return self.rounded(obj, shape, edges, chains, only), self.size
+            whole = self.rounded(obj, shape, edges, chains, only)
+            return self._with_reach(obj, shape, whole, found), self.size
         except GenSurfError as err:
             if err.key == "fillet-failed":
                 err.message += ". If it would run over an edge beside it, " \
                     "pick that one as an untouched edge: the fillet then " \
                     "ends there"
             raise
+
+    def _with_reach(self, obj, shape, whole, found):
+        """The same with the corners made again, as CornerReach says."""
+        reach = obj.CornerReach.getValueAs("mm").Value
+        if not reach:
+            return whole
+        if not found:
+            self._add("There is no corner where three of these edges meet: "
+                      "Corner Reach changes nothing.")
+            return whole
+        order = 2 if obj.Continuity == CURVATURE else 1
+        made = WiderCorners(shape, whole, found, self.size, reach, order)
+        whole = made.build()
+        self._add(("A smooth surface closes the corner" if len(found) == 1
+                   else f"Smooth surfaces close {len(found)} corners")
+                  + f", tangent within {max(made.angle, 0.001):.1g}°"
+                  + (f", curvature within {max(made.bend, 0.001):.1%}"
+                     if order == 2 else "") + ".")
+        if made.angle > ROUGH:
+            self.report(obj, GenSurfError(
+                "corner-not-smooth", "the surface at the corner has an angle "
+                f"of up to {made.angle:.1f}° with what is around it: another "
+                "corner reach may make it smoother", ("CornerReach",),
+                severity=WARNING))
+        return whole
+
+    def _add(self, words):
+        self.finding = "\n".join(filter(None, (self.finding, words)))
 
 
 def make_edge_fillet(doc, name="EdgeFillet"):

@@ -81,7 +81,8 @@ groups that bring related operators together:
     a contact line, along a spine, and between supports that do not meet.
     Both with conic sections, too. Edge Fillet and Chamfer GS also on a part
     of an edge: between points, planes or surfaces, or a length short of its
-    ends.
+    ends. Edge Fillet can also end on an edge that stays as it is, follow a
+    spine, and close corners with one smooth surface.
   - Extend: curves past their ends and surfaces past their edges, by a
     length or up to another element; or shortens them there. Natural continues the underlying
     mathematics exactly; Tangent goes straight on, Curvature in an arc.
