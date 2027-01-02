@@ -324,7 +324,7 @@ class GSFeature:
             return  # feature idles (incomplete inputs signalled by build)
         if not shape.isValid():
             shape.fix(1e-7, 1e-7, 1e-7)
-            if not shape.isValid():
+            if shape.isNull() or not shape.isValid():
                 err = GenSurfError("invalid-shape",
                                    f"{obj.Name}: invalid shape produced")
                 self._issues.append(err)

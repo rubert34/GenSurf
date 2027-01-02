@@ -1,6 +1,8 @@
 """More cases that once gave a wrong result without a word, or were refused
 for no reason, in the older tools."""
 
+import math
+
 import FreeCAD as App
 import Part
 import pytest
@@ -268,3 +270,61 @@ def test_options_that_do_nothing_are_hidden(doc):
     assert border.Proxy.unused(border) == {"Limit1", "Limit2", "CornerAngle"}
     border.Propagation = "Tangent"
     assert not border.Proxy.unused(border)
+
+
+# -- a surface's own lines ---------------------------------------------------
+
+@pytest.mark.parametrize("point, along, ends", (
+    ((15, 5, 0), "V", [(10, 0, 0), (10, 10, 0)]),
+    ((15, 5, 0), "U", [(0, 5, 0), (10, 5, 0)]),
+    ((-3, 20, 1), "U", [(0, 10, 0), (10, 10, 0)]),
+    ((4, 5, 3), "V", [(4, 0, 0), (4, 10, 0)])))
+def test_a_line_through_a_point_beside_the_face_is_on_it(
+        doc, point, along, ends):
+    out = _make(doc, "isoparametric_curve", Where="Points", Lines=along,
+                Surfaces=[(_put(doc, _plate(0)), "Face1")],
+                Points=[(_put(doc, Part.Vertex(V(*point))), "Vertex1")])
+    assert _points(out.Shape) == ends
+
+
+# -- loft --------------------------------------------------------------------
+
+@pytest.mark.parametrize("ruled", (False, True))
+@pytest.mark.parametrize("longer, faces", ((0, 4), (1e-3, 4), (0.5, 6)))
+def test_a_loft_has_no_faces_too_narrow_to_see(doc, ruled, longer, faces):
+    low, high = (_put(doc, _path(
+        (0, 0, z), (10, 0, z), (10, y, z), (0, y, z), (0, 0, z)))
+        for z, y in ((0, 20), (10, 20 + longer)))
+    out = _make(doc, "loft", Sections=[(low, ""), (high, "")],
+                Matching="By length", Ruled=ruled)
+    assert len(out.Shape.Faces) == faces
+    assert len(out.Shape.Shells) == 1
+    for section in (low, high):
+        for spot in section.Shape.discretize(50):
+            assert out.Shape.distToShape(Part.Vertex(spot))[0] < 1e-6
+
+
+# -- revolve and extrude -----------------------------------------------------
+
+def _revolved(doc, profile, angle="360 deg"):
+    return _make(doc, "revolved_surface", Profile=(_put(doc, profile), []),
+                 AxisRef=(_put(doc, _line((0, 0, -5), (0, 0, 5))), "Edge1"),
+                 AngleFwd=angle)
+
+
+@pytest.mark.parametrize("profile", (
+    _line((-3, 0, 0), (5, 0, 8)), _line((-3, 0, 0), (5, 0, 0)),
+    _path((-3, 0, 0), (0, 0, 3), (5, 0, 8)), Part.makeCircle(5, V(2, 0, 0), Y)))
+def test_a_profile_that_crosses_its_axis_is_told(doc, profile):
+    for angle in ("360 deg", "90 deg"):
+        out = _revolved(doc, profile, angle)
+        assert _keys(out) == ["profile-crosses-axis"] and out.Shape.isNull()
+
+
+def test_a_profile_that_touches_its_axis_is_turned(doc):
+    out = _revolved(doc, _path((5, 0, 0), (0, 0, 3), (5, 0, 8)))
+    assert not _keys(out) and len(out.Shape.Faces) == 2
+    assert out.Shape.Area == pytest.approx(
+        5 * math.pi * (math.hypot(5, 3) + math.hypot(5, 5)))
+    assert _keys(_revolved(doc, _line((0, 0, 0), (0, 0, 3)))) == [
+        "profile-on-axis"]

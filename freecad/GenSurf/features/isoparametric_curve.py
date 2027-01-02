@@ -137,11 +137,16 @@ class IsoparametricCurve(GSFeature):
         far = 0.0
         for shape in resolve_linksublist(obj.Points):
             for spot in shape.Vertexes:
-                gaps = [s.face.distToShape(spot)[0] for s in lines.skins]
-                k = int(np.argmin(gaps))
-                far = max(far, gaps[k])
-                at = lines.skins[k].surface.parameter(spot.Point)
-                out += [(k, axis, at[1 - axis]) for axis in axes]
+                gaps = [s.face.distToShape(spot) for s in lines.skins]
+                k = int(np.argmin([gap[0] for gap in gaps]))
+                far = max(far, gaps[k][0])
+                skin = lines.skins[k]
+                at = skin.surface.parameter(spot.Point)
+                near = skin.surface.parameter(gaps[k][1][0][0])
+                for axis in axes:
+                    low, high = skin.range[1 - axis]
+                    beside = not low <= at[1 - axis] <= high
+                    out.append((k, axis, (near if beside else at)[1 - axis]))
         if far > _ON:
             self.finding = (f"Points are up to {length_text(far)} away from "
                             "the surface")

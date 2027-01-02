@@ -48,6 +48,7 @@ from .base import GenSurfError, WARNING
 
 _TOL = 1e-7          # coincident points and lengths
 _ALIGN_SAMPLES = 48  # points compared per section when aligning
+_SLIVER = 1e-3       # mm: a face is wider than this
 _LOOP_SAMPLES = 96   # coarse seam positions tried on a smooth section
 
 
@@ -670,6 +671,26 @@ def _fractions(values):
     return out
 
 
+def _pair_close_joints(bounds, close):
+    """Joints of different sections that are nearly at the same t get the
+    same one, in place: there would be a face too narrow to see between
+    them."""
+    groups = []     # [[(t, section, joint)]]
+    for joint in sorted((t, i, k) for i, row in enumerate(bounds)
+                        for k, t in enumerate(row[:-1]) if k):
+        group = groups[-1] if groups else []
+        if group and joint[0] - group[0][0] < close and \
+                all(joint[1] != other[1] for other in group):
+            group.append(joint)
+        else:
+            groups.append([joint])
+    for group in groups:
+        if group[-1][0] - group[0][0] > 1e-9:
+            middle = sum(t for t, _i, _k in group) / len(group)
+            for _t, i, k in group:
+                bounds[i][k] = middle
+
+
 def _lerp_map(xs, ys, x):
     """Piecewise-linear map through the increasing points (xs, ys)."""
     for k in range(len(xs) - 1):
@@ -710,6 +731,7 @@ def match(sections, mode):
         else:
             bounds = [_fractions([abs(b - a) for _c, a, b in s.pieces])
                       for s in sections]
+        _pair_close_joints(bounds, _SLIVER / max(s.length for s in sections))
         cuts = _merge([t for b in bounds for t in b[1:-1]])
         within = "length" if mode == BY_LENGTH else "parameter"
         return Matched(list(sections), bounds, cuts, within)
