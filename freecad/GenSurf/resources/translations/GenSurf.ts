@@ -7126,6 +7126,31 @@ Solution {} of 0 to {}.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../../features/sketch_bridge.py"/>
+        <source>Some constraints of this sketch repeat or contradict each other: the top of its panel says which. Correct that first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../features/sketch_bridge.py"/>
+        <source>That curve has no ends. Click a line, an arc or an open spline near the end to start from.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../features/sketch_bridge.py"/>
+        <source>The sketch cannot take the bridge there: the constraints that are there already leave no room for it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../features/sketch_bridge.py"/>
+        <source>These two ends are in the same place: there is nothing to bridge.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../features/sketch_bridge.py"/>
+        <source>the poles of the spline are not in the sketch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../features/smooth_curve.py"/>
         <source>. {:.4g} mm is enough for it</source>
         <translation type="unfinished"></translation>
@@ -10596,6 +10621,46 @@ Solution {} of 0 to {}.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../../ui/sketch_bridge.py"/>
+        <source>Click a line, an arc or an open spline near the end to join, or its end point.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/sketch_bridge.py"/>
+        <source>Sketch Bridge</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/sketch_bridge.py"/>
+        <source>Sketch Bridge: tidy up</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/sketch_bridge.py"/>
+        <source>The bridge is as curved as its neighbour now. Where that is neither a line nor an arc nor a spline of this sketch, it only stays tangent when the neighbour changes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/sketch_bridge.py"/>
+        <source>click a curve near the end to start from</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/sketch_bridge.py"/>
+        <source>click the other curve near the end to join</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/sketch_bridge.py"/>
+        <source>stop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/sketch_bridge.py"/>
+        <source>{}: a bridge does not have the curvature of the curve that it meets any more, because that curve was changed or deleted. Make the bridge again there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../ui/sketch_start.py"/>
         <source>Click a plane or a flat face to sketch on, or a sketch to open it.</source>
         <translation type="unfinished"></translation>
@@ -11308,6 +11373,19 @@ Solution {} of 0 to {}.</source>
     </message>
 </context>
 <context>
+    <name>GenSurf_Group_SketchBridge</name>
+    <message>
+        <location filename="../../ui/in_sketch.py"/>
+        <source>Join two curve ends of the sketch: with the same curvature, or tangent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/in_sketch.py"/>
+        <source>Sketch Bridge</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>GenSurf_Group_SurfacesFromCurves</name>
     <message>
         <location filename="../../ui/commands.py"/>
@@ -11642,6 +11720,32 @@ Solution {} of 0 to {}.</source>
     <message>
         <location filename="../../ui/commands.py"/>
         <source>Sketch on a plane or a flat face: the one selected, the one in the open panel, or else the one clicked next</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>GenSurf_SketchBridge</name>
+    <message>
+        <location filename="../../ui/in_sketch.py"/>
+        <source>Join two curve ends of the sketch with a curve that is as curved as they are where it meets them. Click the two curves, near the ends to join; drag the poles to shape the bridge</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/in_sketch.py"/>
+        <source>Sketch Bridge, Curvature</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>GenSurf_SketchBridgeTangent</name>
+    <message>
+        <location filename="../../ui/in_sketch.py"/>
+        <source>Join two curve ends of the sketch with a curve that is tangent to both. Click the two curves, near the ends to join; drag the poles to shape the bridge</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/in_sketch.py"/>
+        <source>Sketch Bridge, Tangent</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

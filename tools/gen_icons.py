@@ -197,6 +197,24 @@ ICONS["BridgeCurve"] = (
     gdot(21, 14, 4.5) + gdot(43, 50, 4.5)
 )
 
+# the two bridges of an open sketch: with the curvature of the bridge drawn
+# as a comb, and with the tangent that it shares
+_BRIDGED = (
+    bcurve("M7 4 L 7 24", w=5) +
+    bcurve("M40 57 L 61 57", w=5) +
+    rcurve("M7 24 C 7 48 16 57 40 57", w=5) +
+    gdot(7, 24, 4.5) + gdot(40, 57, 4.5))
+ICONS["SketchBridge"] = (
+    "".join(bcurve(d, w=2.6, color=CON) for d in (
+        "M8 34 L 26 29", "M12 44 L 42 20", "M20 52 L 44 22",
+        "M30 56 L 35 38")) +
+    bcurve("M7 24 C 22 30 30 28 38 20 C 46 12 52 18 44 26 C 36 34 34 42 "
+           "40 57", w=2.6, color=CON) + _BRIDGED
+)
+ICONS["SketchBridgeTangent"] = (
+    bcurve("M7 24 L 7 57 L 40 57", w=3, dash="5 5", color=CON) + _BRIDGED
+)
+
 ICONS["SmoothCurve"] = (
     bcurve("M3 50 L 14 26 L 21 30 L 32 10 L 42 22 L 50 16 L 61 40", w=3,
            dash="5 4") +

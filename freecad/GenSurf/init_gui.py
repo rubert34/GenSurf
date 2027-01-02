@@ -57,3 +57,7 @@ FreeCADGui.addWorkbench(GenerativeSurfacesWorkbench())
 # view providers for their GenSurf features (lightweight observer)
 from freecad.GenSurf.ui import observers as _observers  # noqa: E402
 _observers.install_restore_repair()
+
+# the tools for an open sketch are buttons in FreeCAD's sketch toolbars
+from freecad.GenSurf.ui import in_sketch as _in_sketch  # noqa: E402
+_in_sketch.install()

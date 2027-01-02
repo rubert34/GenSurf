@@ -5,9 +5,19 @@ All notable changes to GenSurf. Versions follow the addon version in
 Entries before 0.29 are back-filled from the git history and use the
 current names of the operators.
 
-## [Unreleased]
+## [0.37.0] — 2027-01-02
 
 ### Added
+- Sketch Bridge, for a sketch that is open: joins two curve ends with a curve
+  that is as curved as both of them where it meets them, or only tangent. The
+  button is beside the fillets in FreeCAD's Sketcher Tools toolbar, and at the
+  end of the Sketch menu. Click the two curves, near the ends to join; they
+  can also be selected before. Lines, arcs, open splines and projected edges
+  will do. The bridge keeps the curvature while the sketch is dragged and when
+  a dimension changes, by constraints that every FreeCAD has: the sketch
+  works without GenSurf too. Drag its poles to shape it. Where it meets an
+  ellipse, another conic or a projected spline it has the curvature when it is
+  made, and stays tangent after that; a message says so.
 - Where edges or corners of several surfaces lie on each other, every panel
   says what else is there after a click, below the input that was filled:
   "Also here: Right.Edge4". A click on that button takes it instead, and so

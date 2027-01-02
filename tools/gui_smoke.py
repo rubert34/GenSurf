@@ -1406,6 +1406,196 @@ def changing_fillet():
     return "two clicks, a typed radius, a width, cancel"
 
 
+def sketch_bridge():
+    """The bridge in an open sketch: its buttons, two clicks, what is
+    selected before, what it refuses, Esc, Undo, and what is tidied up when
+    the sketch is left."""
+    from PySide6.QtTest import QTest
+    from freecad.GenSurf.features import sketch_bridge as bridges
+    from freecad.GenSurf.ui import in_sketch, sketch_bridge as tool
+    doc = App.newDocument("SmokeSketchBridge")
+    told, tell = [], tool.tell
+    tool.tell = told.append
+
+    def expect(what, found, wanted):
+        if found != wanted:
+            raise RuntimeError(f"{what}: {found}, not {wanted}")
+
+    def press(name="GenSurf_SketchBridge"):
+        Gui.runCommand(name)
+        _pump()
+        return in_sketch.running
+
+    def select(name, *place):
+        where = sketch.getGlobalPlacement().multVec(App.Vector(*place))
+        Gui.Selection.addSelection(doc.Name, sketch.Name, name, *where)
+        _pump()
+
+    def click(*place):
+        """With the mouse, without moving the real one."""
+        view = Gui.activeDocument().activeView()
+        part = view.graphicsView().viewport()
+        x, y = view.getPointOnViewport(
+            sketch.getGlobalPlacement().multVec(App.Vector(*place)))
+        scale = part.devicePixelRatioF()
+        at = QtCore.QPointF(x / scale, part.height() - y / scale)
+        none, left = QtCore.Qt.NoButton, QtCore.Qt.LeftButton
+        for kind, button, held in (
+                (QtCore.QEvent.MouseMove, none, none),
+                (QtCore.QEvent.MouseButtonPress, left, left),
+                (QtCore.QEvent.MouseButtonRelease, left, none)):
+            QtWidgets.QApplication.sendEvent(part, QtGui.QMouseEvent(
+                kind, at, part.mapToGlobal(at), button, held,
+                QtCore.Qt.NoModifier))
+            _pump()
+
+    def made(what, before, *bends):
+        """The bridge that is new, as curved at its ends as it should be."""
+        new = [n for n, curve in enumerate(sketch.Geometry) if n >= before
+               and isinstance(curve, Part.BSplineCurve)]
+        expect(f"{what}: bridges", (len(new), told), (1, []))
+        if in_sketch.running or Gui.Selection.hasSelection():
+            raise RuntimeError(f"{what}: still at work")
+        found = [round(bridges.End(sketch, new[0], pos).bend.Length, 6)
+                 for pos in (1, 2)]
+        if bends:
+            expect(f"{what}: curvature", found, list(bends))
+        return new[0]
+
+    def escape():
+        view = Gui.activeDocument().activeView().graphicsView()
+        for kind in (QtCore.QEvent.KeyPress, QtCore.QEvent.KeyRelease):
+            QtWidgets.QApplication.sendEvent(view, QtGui.QKeyEvent(
+                kind, QtCore.Qt.Key_Escape, QtCore.Qt.NoModifier))
+            _pump()
+
+    try:
+        box = doc.addObject("Part::Box", "Box")
+        box.Placement.Base = App.Vector(-10, 0, 30)
+        doc.recompute()
+        sketch = doc.addObject("Sketcher::SketchObject", "Sketch")
+        sketch.Placement = App.Placement(
+            App.Vector(5, 3, 2), App.Rotation(App.Vector(1, 0, 0), 90))
+        bow = Part.ArcOfCircle(Part.Circle(
+            App.Vector(50, 20), App.Vector(0, 0, 1), 20), 1.7, 3.5)
+        near = bow.value(3.3)
+        sketch.addGeometry(Part.LineSegment(App.Vector(-60, 0),
+                                            App.Vector(-20, 0)))
+        sketch.addGeometry(bow)
+        sketch.addGeometry(Part.Circle(App.Vector(0, -30),
+                                       App.Vector(0, 0, 1), 8))
+        sketch.addExternal("Box", "Edge9")
+        doc.recompute()
+        if Gui.Command.get("GenSurf_SketchBridge").isActive():
+            raise RuntimeError("offered without an open sketch")
+        Gui.activeDocument().setEdit(sketch.Name)
+        for _ in range(4):
+            _pump()
+        # among FreeCAD's own sketch tools, and not grey
+        window = Gui.getMainWindow()
+        shown = [part for part in window.findChildren(QtWidgets.QToolBar)
+                 if any(a.text() == "Sketch Bridge" for a in part.actions())]
+        expect("toolbars", [(part.objectName(), all(
+            a.isEnabled() for a in part.actions()
+            if a.text() == "Sketch Bridge")) for part in shown],
+            [("Sketcher Tools", True)])
+        # (of the menu bar: FreeCAD keeps the menus of earlier sketches)
+        menus = [entry for entry in window.menuBar().actions()
+                 if entry.menu() and [
+                     a.text() for a in entry.menu().actions()][-2:] == [
+                     "Sketch Bridge, Curvature", "Sketch Bridge, Tangent"]]
+        expect("menus", len(menus), 1)
+
+        Gui.activeDocument().activeView().viewFront()
+        Gui.SendMsgToActiveView("ViewFit")
+        for _ in range(4):
+            _pump()
+        count = sketch.GeometryCount
+        running = press()
+        click(-25, 0)
+        expect("first click", [(end.geo, end.pos)
+                               for _n, end in running.ends], [(0, 2)])
+        click(8, -30)       # a circle has no ends
+        expect("a circle", (len(running.ends), len(told)), (1, 1))
+        told.clear()
+        click(near.x, near.y)
+        for _ in range(2):
+            _pump()
+        made("two clicks", count, 0, 0.05)
+        doc.undo()
+        _pump()
+        expect("Undo", (sketch.GeometryCount, sketch.ConstraintCount,
+                        Gui.activeDocument().getInEdit() is not None),
+               (count, 0, True))
+
+        # selected before; an end point; the other kind of bridge
+        select("Vertex2")
+        select("Edge2", near.x, near.y)
+        press("GenSurf_SketchBridgeTangent")
+        first = made("selected before", count)
+        expect("degree", sketch.Geometry[first].Degree, 3)
+        doc.undo()
+        _pump()
+
+        # the two ends of one curve, by clicking it twice
+        far = bow.value(1.8)
+        press()
+        # it was clicked there just now: not a double click
+        QTest.qWait(QtWidgets.QApplication.doubleClickInterval() + 50)
+        click(near.x, near.y)
+        click(far.x, far.y)
+        for _ in range(2):
+            _pump()
+        made("both ends of one arc", count, 0.05, 0.05)
+        doc.undo()
+        _pump()
+
+        # one selected before, the other clicked; an edge from outside
+        select("ExternalEdge1", 0, 27)
+        running = press()
+        expect("one selected", len(running.ends), 1)
+        select("Edge2", near.x, near.y)
+        _pump()
+        made("from outside", count, 0, 0.05)
+        doc.undo()
+        _pump()
+
+        press()
+        escape()
+        expect("Esc", (in_sketch.running, Gui.activeDocument()
+                       .getInEdit() is not None), (None, True))
+        press()
+        Gui.Command.get("Sketcher_CreatePoint").getAction()[0].trigger()
+        _pump()
+        expect("another tool", in_sketch.running, None)
+        escape()
+        expect("Esc in that", Gui.activeDocument().getInEdit() is not None,
+               True)
+
+        # what a deleted neighbour leaves behind goes with the sketch
+        press()
+        select("Edge1", -25, 0)
+        select("Edge2", near.x, near.y)
+        _pump()
+        made("again", count, 0, 0.05)
+        sketch.delGeometry(1)
+        full = sketch.GeometryCount
+        press()
+        Gui.activeDocument().resetEdit()
+        for _ in range(3):
+            _pump()
+        expect("left", (in_sketch.running, full - sketch.GeometryCount,
+                        len(told)), (None, 6, 1))
+        if not sketch.isValid() or "Touched" in sketch.State:
+            raise RuntimeError(f"left: {sketch.State}")
+    finally:
+        tool.tell = tell
+        if Gui.activeDocument().getInEdit() is not None:
+            Gui.activeDocument().resetEdit()
+        App.closeDocument(doc.Name)
+    return "clicks, selected before, Esc, Undo, tidied when left"
+
+
 def sketch_on_a_plane():
     """Sketch GS: on the plane that is selected, by its face or its border,
     on the one in the open panel, or on what is clicked next."""
@@ -2610,6 +2800,7 @@ def run():
         check("changing fillet", changing_fillet)
         check("changing sweep", changing_sweep)
         check("sketch on a plane", sketch_on_a_plane)
+        check("bridge in a sketch", sketch_bridge)
         check("planes on the screen", lambda: planes_on_the_screen(tmp))
         check("points by clicking", points_by_clicking)
         check("plane definitions", plane_definitions)

@@ -23,6 +23,9 @@ groups that bring related operators together:
 - **Picking** — every input takes edges, corners and faces by a click in the
   3D view or in the model tree. Where several lie on each other, the panel
   says what else is there, and one click takes that instead.
+- **In an open sketch** — Sketch Bridge, beside the fillets in FreeCAD's
+  Sketcher Tools toolbar: joins two curve ends with a curve that is as curved
+  as they are, or tangent, and stays so when the sketch changes.
 - **Curves** — Sketch GS (FreeCAD's sketches: click a plane or a flat face and
   draw), Point GS (eight definitions, by
   a click or by numbers, several points at once), Line GS (between points,

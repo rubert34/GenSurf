@@ -71,6 +71,7 @@ so.
 | **Spiral** | A flat curve that winds around a center. *Pitch* is the distance from one turn to the next. *Growth* says how the radius grows: *Even* (the same amount each turn), *Smooth* (gently at both ends, so that it continues a circle without a jump in curvature) or *Proportional* (by the same factor each turn). |
 | **Curve Fillet** | An arc of given radius tangent to two curves, optionally trimming them. |
 | **Bridge Curve** | A curve joining the ends of two curves with chosen continuity (G0 / G1 / G2) and tension at each end. |
+| **Sketch Bridge** | The same inside an open sketch: a spline of the sketch that joins two curve ends, tangent or with the same curvature, and follows them. Helper lines that are not drawn keep the curvature. |
 | **Smooth Curve** | Takes breaks out of a curve without going further from it than a largest deviation. *Around breaks* replaces a short stretch on both sides of each break and leaves everything else exactly as it was; *Whole curve* puts one smooth curve from corner to corner. |
 | **Break** | A place where a curve is not smooth: a small gap, an angle, or a jump of the curvature (its *Step* in the Curvature Comb). Above the sizes given in Smooth Curve it is a corner, and stays. |
 | **Largest deviation** | How far a result may be from what it was made from, anywhere. The *measured* deviation is how far it really is, seen from both curves. |

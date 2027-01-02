@@ -138,5 +138,7 @@ def test_no_unused_icons():
     companions = ast.literal_eval(_constants()["_COMPANIONS"])
     used = {f"{name}.svg" for name, *_r in features + companions} | {
         "GenSurf_ConstructionSet.svg", "GenSurf_SetActive.svg",
-        "GenSurf_Zebra.svg", "GenSurf_Workbench.svg"}
+        "GenSurf_Zebra.svg", "GenSurf_Workbench.svg",
+        # of ui/in_sketch.py
+        "GenSurf_SketchBridge.svg", "GenSurf_SketchBridgeTangent.svg"}
     assert set(os.listdir(ICONS)) - used == set()
