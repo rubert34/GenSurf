@@ -318,6 +318,11 @@ current names of the operators.
   code, `package.xml` and the whole test suite on FreeCAD 26.3.
 
 ### Fixed
+- Edges and faces picked on a joined Symmetry, on Join GS, Make Solid and
+  other results made of several faces are no longer lost when something
+  before them changes. FreeCAD gives elements of the same name a random
+  number at each recompute; GenSurf gives them a steady one. Picks in older
+  files hold.
 - Edge Fillet: where three edges meet beside a curved face, the corner is an
   exact piece of a ball. It sagged by some percent of the radius, which showed
   in reflections. Existing fillets: *Upgrade to current algorithm*.

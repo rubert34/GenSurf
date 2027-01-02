@@ -27,6 +27,7 @@ import Part
 from freecad.GenSurf import migrations
 from . import deleted, picks
 from .picks import PLACES, PLACES_PROPERTY
+from .steady_names import steady
 
 ALGO_PROPERTY = "GenSurfAlgo"
 
@@ -392,7 +393,7 @@ class GSFeature:
                                    f"{obj.Name}: invalid shape produced")
                 self._issues.append(err)
                 raise err
-        obj.Shape = shape
+        obj.Shape = steady(shape, obj.Shape)
         # First successful build: make sure the result is actually shown,
         # even if the object was toggled invisible while it had no shape.
         if was_empty and App.GuiUp and obj.ViewObject:
