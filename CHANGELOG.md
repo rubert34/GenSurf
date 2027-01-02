@@ -25,6 +25,15 @@ current names of the operators.
   - New: *Centroid*, and *Parallel*, where a curve runs along a direction.
     *Center* takes spheres, rings and splines that are circles.
   - What is selected before the tool starts chooses the definition.
+- Spine, *Between rails*: a curve that is exactly as far from one rail as from
+  the other, not just halfway by length. Lines and arcs stay lines and arcs.
+  It has a corner only where both rails have one; where one rail alone has a
+  corner or a very tight bend, it goes on smoothly and the panel says where.
+  *Full length* leads it on until planes across it have passed the ends of
+  both rails, so that a surface along it is not cut short. *Ratio* puts it
+  nearer to one rail. Two curves selected before the tool starts are taken as
+  rails.
+- Spine, *Across planes*, can be closed.
 - Translate, Rotate, Scale and Symmetry do more:
   - Several elements at once. A click on any face picks the whole element.
   - *Result*: the moved elements alone, or *Both*, with the originals.

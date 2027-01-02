@@ -26,7 +26,8 @@ groups that bring related operators together:
   - *Curve shapes:* Circle GS (five definitions, arc limits), Spline
     (point table, per-point tangents from a line, a curve, a face or
     typed numbers, and tensions), Helix GS (pitch / revolutions /
-    height, taper, winding sense), Spine.
+    height, taper, winding sense), Spine (across planes, or exactly in the
+    middle between two rails).
   - *Curve fillet & bridge:* Curve Fillet (trimming, choice among the
     possible fillets), Bridge Curve (G0 / G1 / G2 at each end, with
     tension).
