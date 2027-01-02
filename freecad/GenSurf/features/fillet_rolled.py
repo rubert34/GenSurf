@@ -12,8 +12,8 @@ kernel has no answer to.
 import numpy as np
 
 from .base import (GenSurfError, WARNING, curve_wires, resolve_linksub)
-from .fillet_options import (CHANGING, CURVATURE, RADIUS, RADIUS_OF,
-                             STRAIGHT, TANGENT, WIDTH, _mm, _range)
+from .fillet_options import (CHANGING, CONIC, RADIUS, RADIUS_OF, SECTION,
+                             SECTIONS, STRAIGHT, TANGENT, WIDTH, _mm, _range)
 from .fillet_radii import Course
 from .rolling import Rolling, Wall
 from .rolling_faces import ENDS, RolledFillet, SMOOTH, Strand
@@ -22,7 +22,6 @@ from .rolling_section import Arc, Conic, Eased
 
 TWO, THREE = TOUCHING = ("Two supports", "Three supports")
 LINE = "Contact line"
-ROUND, CONIC = SECTIONS = ("Round", "Conic")
 SUPPORTS = ("Support1", "Support2")
 OPTIONS = (
     ("App::PropertyEnumeration", "Touching", "Fillet",
@@ -37,12 +36,7 @@ OPTIONS = (
     ("App::PropertyLinkSub", "Spine", "Fillet",
      "A curve that the sections of the fillet are square to. Without one, "
      "they are those of a rolling ball", None),
-    ("App::PropertyEnumeration", "Section", "Fillet",
-     "Round: an arc. Conic: fuller or flatter, touching the supports along "
-     "the same lines", None),
-    ("App::PropertyFloat", "ConicParameter", "Fillet",
-     "How full the conic is: 0.5 is a parabola, less an ellipse, more a "
-     "hyperbola, closer to where the supports would meet", 0.5),
+    *SECTION,
     ("App::PropertyEnumeration", "Ends", "Fillet",
      "Where one support ends before the other. Smooth or Straight: from one "
      "border to the other. Shortest, Longest: square, where the first or "
@@ -78,10 +72,6 @@ def unused(obj):
                 "Between", "FromOtherEnd", "RadiusOf"}
     if obj.Touching == THREE or obj.Size != LINE:
         out.add("ContactLine")
-    if obj.Continuity == CURVATURE:
-        out |= {"Section", "ConicParameter"}
-    elif obj.Section != CONIC:
-        out.add("ConicParameter")
     return out
 
 

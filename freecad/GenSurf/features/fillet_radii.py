@@ -134,6 +134,38 @@ class Chain:
         self.edges = edges
         self._measure()
 
+    @classmethod
+    def of(cls, edges):
+        """Of (edge, along) pairs that are in order."""
+        out = cls.__new__(cls)
+        out.edges = edges
+        out.closed = cls._ends(*edges[0])[0].distanceToPoint(
+            cls._ends(*edges[-1])[1]) < _SAME
+        out._measure()
+        return out
+
+    def start_with(self, edges):
+        """A closed chain that only some edges are wanted of: start where
+        the first of them does, after one that is not wanted."""
+        wanted = [any(e.isSame(x) for x in edges) for e, _a in self.edges]
+        for i, here in enumerate(wanted):
+            if here and not wanted[i - 1]:
+                self.edges = self.edges[i:] + self.edges[:i]
+                self._measure()
+                return
+
+    def spans(self, edges):
+        """[(start, end)] in shares of the length, where edges are"""
+        out = []
+        for edge, lengths, _params, _places in self.tables:
+            if not any(edge.isSame(e) for e in edges):
+                continue
+            low, high = float(lengths[0]), float(lengths[-1])
+            if out and low - out[-1][1] < 1e-9:
+                low = out.pop()[0]
+            out.append((low, high))
+        return out
+
     def turn(self):
         """Go the other way."""
         self.edges = [(e, not along) for e, along in self.edges[::-1]]
@@ -177,9 +209,14 @@ class Chain:
 
     def place(self, share):
         """The point at a share of the length."""
+        edge, at = self.parameter(share)
+        return edge.valueAt(at)
+
+    def parameter(self, share):
+        """(edge, parameter on it) at a share of the length"""
         for edge, lengths, params, _places in self.tables:
             if share <= lengths[-1] + 1e-12:
-                return edge.valueAt(float(np.interp(share, lengths, params)))
+                return edge, float(np.interp(share, lengths, params))
         raise ValueError(share)
 
     def near(self, point):
@@ -193,7 +230,10 @@ class Chain:
             i = int(np.argmin(np.linalg.norm(places - array(point), axis=1)))
             low, high = sorted((params[max(i - 1, 0)],
                                 params[min(i + 1, 256)]))
-            at = edge.Curve.parameter(point)
+            try:
+                at = edge.Curve.parameter(point)
+            except KERNEL_ERRORS:   # nothing of it is square to the point
+                at = low - 1.0
             if not low <= at <= high:
                 some = np.linspace(low, high, 65)
                 at = some[np.argmin([edge.valueAt(t).distanceToPoint(point)
@@ -221,8 +261,9 @@ class Chain:
         for edge, lengths, params, _places in self.tables:
             least = _LEAST * float(course(lengths[:1])[0]) / self.length
             if course.dense:
-                wanted = np.union1d(wanted, np.linspace(
-                    lengths[0], lengths[-1], 9))
+                more = np.linspace(lengths[0], lengths[-1], 9)
+                wanted = np.union1d(wanted, more[np.abs(
+                    more[:, None] - wanted).min(axis=1) > least])
             inner = wanted[(wanted > lengths[0] + least)
                            & (wanted < lengths[-1] - least)]
             shares = np.concatenate((lengths[:1], inner, lengths[-1:]))

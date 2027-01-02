@@ -69,7 +69,7 @@ class MakeSolid(GSFeature):
                 f"volume: {left} of the surfaces", ("Elements",),
                 severity=WARNING))
         try:
-            solids = _solids(shells)
+            solids = solids_of(shells)
         except KERNEL_ERRORS as err:
             raise GSFeatureError(f"solidification failed ({err})")
         if len(solids) > 1:
@@ -114,7 +114,7 @@ def _same_plane(plane, other, loop):
         (plane.Position - other.Position).dot(other.Axis)) < _FLAT * size
 
 
-def _solids(shells):
+def solids_of(shells):
     """A solid for each closed shell, less the shells inside it."""
     solids = []
     for shell in shells:

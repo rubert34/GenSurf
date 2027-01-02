@@ -2,7 +2,7 @@
 
 Modes: Length1/Angle (second distance derived as L1·tan(angle)) and
 Length1/Length2. Reverse swaps which side gets which length.
-Propagation Tangency/Minimal as in Edge Fillet.
+Propagation Tangency/Minimal and the limits as in Edge Fillet.
 
 Not implemented: chordal-length and height-based modes, a hold curve,
 and corner capping.
@@ -10,24 +10,34 @@ and corner capping.
 
 import math
 
-
-from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
+from . import stretches
+from .base import (GenSurfError, GSFeature, GSFeatureError, make_feature,
+                   KERNEL_ERRORS)
+from .edge_fillet import edges_on_one_object, inner_edges, spread_edges
+from .fillet_radii import chains
 from .registry import register
-from .edge_fillet import edges_on_one_object, spread_edges
 
 
-class Chamfer(GSFeature):
+class Chamfer(stretches.OnStretches, GSFeature):
     TYPE_ID = "GenSurf::Chamfer"
-    ALGO_VERSION = 2  # 2: Tangency follows smooth chains only
+    # 2: Tangency follows smooth chains only; 3: Minimal stops where the
+    # picked edges do
+    ALGO_VERSION = 3
     HIDE_INPUTS = ("Edges",)
     REQUIRED_LINKS = ("Edges",)
     INPUT_SLOTS = (
         ("Edges", "Edge(s) to chamfer", ("Edge",), False, True),
+        stretches.SLOT,
     )
     ENUMS = {
         "Mode": ("Length1/Angle", "Length1/Length2"),
         "Propagation": ("Tangency", "Minimal"),
+        **stretches.ENUMS,
     }
+    SEGMENTED = stretches.BUTTONS
+    LABELS = {"Length1": "Length 1", "Length2": "Length 2",
+              **stretches.LABELS}
+    CUSTOM_PANEL = "marked"
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Edges", "Chamfer",
          "Edges to bevel (on one surface object)", None),
@@ -44,7 +54,14 @@ class Chamfer(GSFeature):
         ("App::PropertyEnumeration", "Propagation", "Chamfer",
          "Tangency follows smooth edge chains; Minimal only the picks",
          None),
-    )
+    ) + stretches.options("Chamfer")
+
+    def unused(self, obj):
+        return self.unused_limits(obj) | {
+            "Length2" if obj.Mode == "Length1/Angle" else "Angle"}
+
+    def hides(self, obj):
+        return ["Edges"] if obj.Result == stretches.COMBINED else []
 
     def build(self, obj):
         shape, picked = edges_on_one_object(obj.Edges, "edges to chamfer")
@@ -64,16 +81,23 @@ class Chamfer(GSFeature):
         if obj.Reverse:
             d1, d2 = d2, d1
 
-        picked = spread_edges(self, obj, shape, picked)
+        self.marks = ()
+        edges = spread_edges(self, obj, shape, picked)
         try:
-            result = shape.makeChamfer(d1, d2, picked)
-        except KERNEL_ERRORS as err:
-            raise GSFeatureError(
-                f"chamfer {d1} x {d2} mm failed — it may be too large "
-                f"for this geometry ({err})")
-        if result.isNull() or not result.Faces:
-            raise GSFeatureError("chamfer produced no surface")
-        return result
+            result = shape.makeChamfer(d1, d2, edges)
+        except KERNEL_ERRORS:
+            result = None
+        if result is None or result.isNull() or not result.Faces:
+            raise GenSurfError(
+                "chamfer-failed", f"no chamfer of {d1:.4g} x {d2:.4g} mm "
+                "fits here: it is too large for the faces beside the edge, "
+                "or these run on smoothly and there is no corner to cut",
+                ("Edges", "Length1", "Length2"))
+        pool = inner_edges(shape)
+        only = picked if obj.Propagation == "Minimal" and \
+            self.algo_version(obj) >= 3 else None
+        return self.partly(obj, shape, result, chains(edges, pool),
+                           max(d1, d2), only)
 
 
 def make_chamfer(doc, name="Chamfer"):

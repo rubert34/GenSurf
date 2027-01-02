@@ -69,8 +69,10 @@ groups that bring related operators together:
     Fillet, by a radius or a width, constant or changing along the edge,
     each round or curvature-continuous with a true arc in the middle, also
     where three edges meet. Surface Fillet also across three supports, up to
-    a contact line, along a spine, with conic sections, and between supports
-    that do not meet. Chamfer GS.
+    a contact line, along a spine, and between supports that do not meet.
+    Both with conic sections, too. Edge Fillet and Chamfer GS also on a part
+    of an edge: between points, planes or surfaces, or a length short of its
+    ends.
   - Extend: curves past their ends and surfaces past their edges, by a
     length or up to another element; or shortens them there. Natural continues the underlying
     mathematics exactly; Tangent goes straight on, Curvature in an arc.

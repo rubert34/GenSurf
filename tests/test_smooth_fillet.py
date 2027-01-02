@@ -133,8 +133,8 @@ def test_one_edge_of_a_box(doc):
     new = next(f for f in shape.Faces if not isinstance(
         f.Surface, Part.Plane)).Surface
     for u in (0.4, 0.45, 0.5, 0.55, 0.6):
-        assert 1.0 / new.vIso(20).curvature(u) == pytest.approx(2.0, rel=2e-3)
-    ends = [new.value(u, 20) for u in (0, 1)]
+        assert 1.0 / new.uIso(20).curvature(u) == pytest.approx(2.0, rel=2e-3)
+    ends = [new.value(20, u) for u in (0, 1)]
     assert sorted(round(p.z, 6) for p in ends) == [17, 20]
     assert "radius 2 mm over 39%" in fillet.Proxy.finding
 

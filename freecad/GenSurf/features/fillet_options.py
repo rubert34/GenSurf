@@ -10,6 +10,9 @@ any number in between (``StopAt`` and ``StopSizes``).
 
 Continuity: a round fillet, or one whose sides continue the curvature of
 the faces, with a true arc in the middle (``fillet_engine``).
+
+Section, where the sides are tangent: an arc, or a conic that touches the
+faces along the same lines.
 """
 
 import math
@@ -17,14 +20,24 @@ import math
 import numpy as np
 
 from .base import GenSurfError, KERNEL_ERRORS, WARNING
-from .fillet_engine import SmoothFillet
-from .fillet_radii import CHANGES, ROOM, STRAIGHT, Course, chains, meeting
+from .fillet_engine import ConicFillet, SmoothFillet
+from .fillet_radii import (CHANGES, ROOM, STRAIGHT, Chain, Course, chains,
+                           meeting)
 from .fillet_fit import Fitted
 
 CONSTANT, CHANGING = ALONG = ("Constant", "Changing")
 RADIUS, WIDTH = SIZES = ("Radius", "Width")
 TANGENT, CURVATURE = CONTINUITY = ("Tangent", "Curvature")
 RADIUS_OF = ("Arc in the middle", "Round fillet it replaces")
+ROUND, CONIC = SECTIONS = ("Round", "Conic")
+SECTION = (
+    ("App::PropertyEnumeration", "Section", "Fillet",
+     "Round: an arc. Conic: fuller or flatter, touching the faces along the "
+     "same lines", None),
+    ("App::PropertyFloat", "ConicParameter", "Fillet",
+     "How full the conic is: 0.5 is a parabola, less an ellipse, more a "
+     "hyperbola, closer to where the faces would meet", 0.5),
+)
 OPTIONS = (
     ("App::PropertyEnumeration", "Along", "Fillet",
      "The same size along the whole edge, or one that changes", None),
@@ -65,6 +78,7 @@ ENUMS = {"Along": ALONG, "Size": SIZES, "Between": CHANGES,
 LABELS = {"Along": "Along the edge", "Size": "Size is a",
           "FromOtherEnd": "Start at the other end"}
 LEAST_LEAD, MOST_LEAD = 5, 90
+_ROUGH = 0.5    # degrees: an angle that shows
 
 
 def _mm(value):
@@ -86,6 +100,8 @@ class Rounding:
     marks = ()
     #: the chains the size was given along
     runs = ()
+    #: the smooth runs that got a fillet, and about how large it is
+    chains, size = (), 0.0
 
     def unused(self, obj):
         """What has no effect at the moment."""
@@ -99,6 +115,10 @@ class Rounding:
             out |= {"LeadIn", "RadiusOf"}
         elif obj.Size == WIDTH:   # the contact lines are given
             out.add("RadiusOf")
+        if obj.Continuity == CURVATURE:
+            out |= {"Section", "ConicParameter"}
+        elif obj.Section != CONIC:
+            out.add("ConicParameter")
         return out
 
     def stops(self, obj):
@@ -137,38 +157,51 @@ class Rounding:
         closed = bool(self.runs) and self.runs[0].closed
         return float(Course(self.stops(obj), obj.Between, closed)(share))
 
-    def rounded(self, obj, shape, edges, pool):
+    def rounded(self, obj, shape, edges, pool, only=None):
         """shape with the fillet along edges. pool: all edges that may
-        belong to the same smooth run as one of them."""
+        belong to the same smooth run as one of them. only: those of them
+        the size is given along, if the fillet is cut back to these."""
         self.finding, self.marks, self.runs = "", (), ()
         stops = self.stops(obj)
         wider = self._wider(obj)
+        conic = not wider and obj.Section == CONIC
+        runs = chains(edges, pool, obj.Along == CHANGING and obj.FromOtherEnd)
+        self.chains = runs
         if obj.Along == CONSTANT and obj.Size == RADIUS:
             size = stops[0][1]
             ball = size * wider if wider and obj.RadiusOf == RADIUS_OF[0] \
                 else size
-            return self._constant(obj, shape, edges, ball, wider)
-        runs = chains(edges, pool, obj.FromOtherEnd)
-        self.runs = runs
+            self.size = ball
+            return self._constant(obj, shape, edges, ball, wider, conic)
+        self.runs, spans = runs, None
+        if only is not None:
+            self.runs, spans = self._parts(runs, only)
         if obj.Size == RADIUS and wider and obj.RadiusOf == RADIUS_OF[0]:
             sizes = [(at, size * wider) for at, size in stops]
         else:
             sizes = stops
-        laws = [Course(self._held(sizes, run, meets), obj.Between, run.closed)
-                for run, meets in zip(runs, meeting(runs))]
+        laws = [Course(self._held(mine, run, meets), obj.Between, run.closed)
+                for mine, run, meets in zip(
+                    [sizes] * len(runs) if spans is None else
+                    [self._on_spans(sizes, span) for span in spans],
+                    runs, meeting(runs))]
         if wider and obj.Between == STRAIGHT and any(
                 len(law.at) > 2 and np.ptp(law.size) for law in laws):
             raise GenSurfError(
                 "fillet-kinks", "straight changes of size meet at an angle, "
                 "which curvature-continuous sides cannot follow: choose "
                 "Smooth", ("Between", "Continuity"))
-        self.mark(obj, runs, sorted(stops))
+        self.mark(obj, self.runs, sorted(stops))
         try:
             fit = Fitted(shape, list(zip(runs, laws)), obj.Size == WIDTH)
         except GenSurfError as err:
             raise self._no_room(obj, err) from err
-        out = fit.shape
-        if wider:
+        out, self.size = fit.shape, fit.most
+        if conic:
+            out = self._conic(obj, ConicFillet(
+                shape, edges, fit.most, obj.ConicParameter, out, fit.places),
+                fit.least, fit.most)
+        elif wider:
             out = self._smooth(obj, SmoothFillet(
                 shape, edges, fit.most, fit.most / wider, out, fit.places),
                 fit.least, fit.most)
@@ -177,6 +210,34 @@ class Rounding:
         self.finding += f"\n{obj.Size} as given, within " \
             f"{max(100.0 * fit.off, 0.001):.1g} %."
         return out
+
+    @staticmethod
+    def _parts(runs, only):
+        """The pieces of the runs that only some edges make, each as a
+        chain of its own; and for each run where they are on it."""
+        parts, spans = [], []
+        for run in runs:
+            if run.closed:
+                run.start_with(only)
+            spans.append(run.spans(only))
+            for low, high in spans[-1]:
+                edges = [(e, along) for (e, lengths, _p, _q), (_e, along)
+                         in zip(run.tables, run.edges)
+                         if low - 1e-9 < lengths[0] and
+                         lengths[-1] < high + 1e-9]
+                parts.append(Chain.of(edges))
+        return parts, spans
+
+    @staticmethod
+    def _on_spans(stops, spans):
+        """The sizes along a run, given those along each of its spans."""
+        out = {}
+        for low, high in spans:
+            out.update((low + (high - low) * at, size) for at, size in stops)
+        ordered = sorted(out.items())
+        out.setdefault(0.0, ordered[0][1])
+        out.setdefault(1.0, ordered[-1][1])
+        return sorted(out.items())
 
     @staticmethod
     def _held(stops, run, meets):
@@ -203,10 +264,13 @@ class Rounding:
                 f"{LEAST_LEAD} and {MOST_LEAD} %", ("LeadIn",))
         return 1.0 + obj.LeadIn / 100.0
 
-    def _constant(self, obj, shape, edges, ball, wider):
+    def _constant(self, obj, shape, edges, ball, wider, conic):
         if wider:
             return self._smooth(obj, SmoothFillet(
                 shape, edges, ball, ball / wider), ball, ball)
+        if conic:
+            return self._conic(obj, ConicFillet(
+                shape, edges, ball, obj.ConicParameter), ball, ball)
         try:
             out = shape.makeFillet(ball, edges)
         except KERNEL_ERRORS:
@@ -217,6 +281,21 @@ class Rounding:
                 "fillet-failed", f"no fillet with a radius of {_mm(ball)} "
                 "fits here" + _largest(shape, edges, ball), ("Radius",))
         return out
+
+    def _conic(self, obj, fillet, least, most):
+        """The fillet with conic sections; says in the panel what came
+        out."""
+        result = fillet.build()
+        self.finding = f"Same contact lines as a round fillet of " \
+            f"{_range(least, most)}.\nTangent within " \
+            f"{max(fillet.angle, 0.001):.1g}°."
+        if fillet.angle > _ROUGH:
+            self.report(obj, GenSurfError(
+                "fillet-not-smooth", "where three of these edges meet, the "
+                f"fillet has an angle of up to {fillet.angle:.1f}°: a conic "
+                "parameter closer to 0.5 makes it smoother",
+                ("ConicParameter",), severity=WARNING))
+        return result
 
     def _smooth(self, obj, fillet, least_ball, most_ball):
         """The fillet with curvature-continuous sides; says in the panel

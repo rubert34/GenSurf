@@ -2,21 +2,23 @@
 
 Propagation Tangency extends each picked edge along its tangent-
 continuous chain; Minimal fillets exactly the picked edges. All picked
-edges must belong to the same surface object.
+edges must belong to the same surface object. Limits end the fillet before
+its edges do (``stretches``).
 
 The size, constant or changing along the edge, and the way the fillet meets
 the faces are options it shares with Surface Fillet (``fillet_options``).
 
-Not implemented: conic sections, edges to keep, limiting elements, corner
-setbacks, spine-driven fillets and trimmed ribbons.
+Not implemented: edges to keep, corner setbacks, spine-driven fillets.
 """
 
 import Part
 
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    make_feature)
-from .fillet_options import BUTTONS, ENUMS, LABELS, OPTIONS, Rounding
+from .fillet_options import (BUTTONS, ENUMS, LABELS, OPTIONS, SECTION,
+                             SECTIONS, Rounding)
 from .fillet_radii import smooth_run
+from . import stretches
 from .picks import shape_of, split_path, whole_of
 from .registry import register
 
@@ -69,35 +71,49 @@ def spread_edges(feature, obj, shape, edges):
     return every
 
 
-def _inner_edges(shape):
+def inner_edges(shape):
     """The edges between two faces."""
     return [e for e in shape.Edges if not e.Degenerated
             and len(shape.ancestorsOfType(e, Part.Face)) == 2]
 
 
-class EdgeFillet(Rounding, GSFeature):
+class EdgeFillet(Rounding, stretches.OnStretches, GSFeature):
     TYPE_ID = "GenSurf::EdgeFillet"
-    ALGO_VERSION = 2  # 2: Tangency follows smooth chains only
+    # 2: Tangency follows smooth chains only; 3: Minimal stops where the
+    # picked edges do
+    ALGO_VERSION = 3
     HIDE_INPUTS = ("Edges",)
     REQUIRED_LINKS = ("Edges",)
     INPUT_SLOTS = (
         ("Edges", "Edge(s) to fillet", ("Edge",), False, True),
+        stretches.SLOT,
     )
-    ENUMS = {"Propagation": ("Tangency", "Minimal"), **ENUMS}
-    SEGMENTED = BUTTONS
-    LABELS = LABELS
+    ENUMS = {"Propagation": ("Tangency", "Minimal"), **ENUMS,
+             "Section": SECTIONS, **stretches.ENUMS}
+    SEGMENTED = BUTTONS + ("Section",) + stretches.BUTTONS
+    LABELS = {**LABELS, **stretches.LABELS}
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Edges", "Fillet",
          "Edges to round (on one surface object)", None),
         ("App::PropertyEnumeration", "Propagation", "Fillet",
          "Tangency follows smooth edge chains; Minimal only the picks",
          None),
-    ) + OPTIONS
+    ) + OPTIONS + SECTION + stretches.options("Fillet")
+
+    def unused(self, obj):
+        return super().unused(obj) | self.unused_limits(obj)
+
+    def hides(self, obj):
+        return ["Edges"] if obj.Result == stretches.COMBINED else []
 
     def build(self, obj):
         shape, picked = edges_on_one_object(obj.Edges, "edges to fillet")
-        picked = spread_edges(self, obj, shape, picked)
-        return self.rounded(obj, shape, picked, _inner_edges(shape))
+        edges = spread_edges(self, obj, shape, picked)
+        pool = inner_edges(shape)
+        only = picked if obj.Propagation == "Minimal" and \
+            self.algo_version(obj) >= 3 else None
+        whole = self.rounded(obj, shape, edges, pool, only)
+        return self.partly(obj, shape, whole, self.chains, self.size, only)
 
 
 def make_edge_fillet(doc, name="EdgeFillet"):

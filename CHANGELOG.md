@@ -110,6 +110,18 @@ current names of the operators.
   whatever the angle between the faces does. The width may change, too.
 - Both work with round and with curvature-continuous sides. The result is
   measured and corrected, and the panel says how close it is.
+- Edge Fillet and Chamfer can be on a part of an edge:
+  - *Limits*: points on the edge, or planes, datum planes and surfaces that
+    cross it. One limit: the fillet goes up to there; two: it is between
+    them. *On the other side of the limits* turns that around.
+  - *Stop short at start* and *at end*: a length that stays sharp. The 3D
+    view shows which end is which.
+  - Where it ends before the edge does, a flat or matching face closes the
+    step. In a surface that is a choice, in a solid it always does.
+  - *Result*: *Combined*, or *Separate* for the fillet or chamfer alone.
+- Edge Fillet: *Section* Conic, with a parameter from 0.05 (flat) to 0.95
+  (full), constant or changing. It touches the faces along the same lines as
+  a round fillet of that radius.
 - A radius that is too large is refused with the largest one that fits.
 - Blend: each of its four corners can be aligned by itself. *Align sides 1*
   and *Align sides 2* have a Start and an End button: where one is on, the
@@ -290,6 +302,12 @@ current names of the operators.
   of a box rounded the whole box. Objects in existing files stay as they are
   and say so; to put them right, right-click them and choose "Upgrade to
   current algorithm".
+- Edge Fillet and Chamfer with *Minimal* went on along smooth edges all the
+  same. They now stop where the picked edges do. Objects in existing files
+  stay as they are until you right-click them and choose "Upgrade to current
+  algorithm".
+- Edge Fillet with curvature-continuous sides was refused where two edges
+  meet and one of the faces is steeper than the other.
 - Plane: an offset from a face of a solid goes outwards. It went inwards for
   half of the faces of a box. Planes in existing files stay as they are until
   you right-click them and choose "Upgrade to current algorithm".

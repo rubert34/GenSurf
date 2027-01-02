@@ -16,9 +16,41 @@ from freecad.GenSurf.ui.task_panels import FeatureTaskPanel
 _ON = 1e-5   # of its length: an edge this close is part of the run
 
 
-class FilletTaskPanel(FeatureTaskPanel):
+class MarkedTaskPanel(FeatureTaskPanel):
+    """The usual panel, for a feature that names places in the 3D view."""
     overlay = watch = None
 
+    def start(self):
+        super().start()
+        obj = self.obj
+        self.overlay = Overlay(obj.Document)
+        self.watch = Recomputed(obj.Document, self.refresh)
+        if self._marks_missing():
+            obj.touch()     # opened from a file
+            obj.Document.recompute()
+        self.refresh()
+
+    def _marks_missing(self):
+        """Are there places to name that are not known yet?"""
+        obj = self.obj
+        return not obj.Proxy.marks and any(
+            getattr(obj, name, 0.0) for name in ("ShortAtStart",
+                                                 "ShortAtEnd"))
+
+    def refresh(self):
+        self.overlay.clear()
+        place = place_of(self.obj)
+        for point, words in self.obj.Proxy.marks:
+            self.overlay.label(place.multVec(point), words, BLUE)
+
+    def _cleanup(self):
+        super()._cleanup()
+        for helper in (self.watch, self.overlay):
+            if helper is not None:
+                helper.remove()
+
+
+class FilletTaskPanel(MarkedTaskPanel):
     def __init__(self, obj, created=False):
         super().__init__(obj, created)
         layout = self.form.layout()
@@ -130,23 +162,11 @@ class FilletTaskPanel(FeatureTaskPanel):
         place = inwards.multVec(App.Vector(*pos))
         return min(run.near(place) for run in runs)[1]
 
-    # -- the 3D view -----------------------------------------------------
+    # -- what shows ------------------------------------------------------
 
-    def start(self):
-        super().start()
-        obj = self.obj
-        self.overlay = Overlay(obj.Document)
-        self.watch = Recomputed(obj.Document, self.refresh)
-        if self._changing() and not obj.Proxy.runs:
-            obj.touch()  # opened from a file: the places are not known yet
-            obj.Document.recompute()
-        self.refresh()
-
-    def refresh(self):
-        self.overlay.clear()
-        place = place_of(self.obj)
-        for point, words in self.obj.Proxy.marks:
-            self.overlay.label(place.multVec(point), words, BLUE)
+    def _marks_missing(self):
+        return self._changing() and not self.obj.Proxy.runs or \
+            super()._marks_missing()
 
     def _changing(self):
         return self.obj.Along == "Changing" and \
@@ -165,9 +185,3 @@ class FilletTaskPanel(FeatureTaskPanel):
         super()._changed(name)
         if name == "Size":
             self._list()
-
-    def _cleanup(self):
-        super()._cleanup()
-        for helper in (self.watch, self.overlay):
-            if helper is not None:
-                helper.remove()

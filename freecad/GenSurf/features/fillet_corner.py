@@ -7,6 +7,9 @@ its first two derivatives agree, which makes a linear problem of it. The
 three fillets give these on the three sides, the faces at the three tips.
 Inside, the distance varies as evenly as it can: the sum of its squared
 third differences over a triangular grid is the least possible.
+
+Between fillets whose sections are conics only the first derivatives agree:
+where two of them meet on a face, each bends in its own way.
 """
 
 import numpy as np
@@ -70,15 +73,14 @@ class _Seen:
             ("Radius", "LeadIn"))
 
     def _at(self, u, w, du=0, dw=0):
-        skin = self.skin
-        return np.einsum("np,nw,wpx->nx", basis(skin.knots, u, du, 5), basis(
-            skin.along, w, dw, 1 if skin.straight else 3), skin.poles)
+        return self.skin.points(u, w, du, dw)
 
 
 class Corner:
     """The patch. tips: the three directions (from centre) in which the
     ball touches the faces; seen: the strip on the side opposite each tip;
-    bends: of each tip, the curvature of its face in a direction."""
+    bends: of each tip, the curvature of its face in a direction; None to
+    continue the directions of the neighbours, but not their curvature."""
 
     def __init__(self, centre, ball, tips, seen, bends):
         self.centre, self.ball = centre, ball
@@ -127,13 +129,22 @@ class Corner:
                 data[rows[s], :n] = rates @ far
         # at the two far tips both strips have a say
         for strip, s in ((2, 0.0), (1, 1.0)):
-            far = np.mean([self.seen[i].distance(self._direction(
-                (s + steps)[:, None], (1.0 + steps)[None]))
-                for i in (strip, 0)], axis=0)
-            data[np.ix_(rows[s], rows[1.0])] = rates @ far @ rates.T
+            own, other = (rates @ self.seen[i].distance(self._direction(
+                (s + steps)[:, None], (1.0 + steps)[None])) @ rates.T
+                for i in (strip, 0))
+            mean = (own + other) / 2
+            if self.bends is None:  # how a side bends, only its strip knows
+                mean[:2, 2], mean[2, :2] = own[:2, 2], other[2, :2]
+            data[np.ix_(rows[s], rows[1.0])] = mean
         # at the first tip: what the face does
         data[:, 0] = data[:, n] = 0.0
         data[:n, 0] = self.ball
+        if self.bends is None:      # on the two sides, what the strips do
+            for strip, s in ((2, 0.0), (1, 1.0)):
+                far = self.seen[strip].distance(self._direction(
+                    (s + steps)[:, None], steps[None]))
+                data[rows[s][:2], n + 1] = rates[:2] @ far @ rates[2]
+            return data
         data[:n, n + 1] = self._rise(self.nodes)
         for s, where in rows.items():
             data[where[1:], n + 1] = rates[1:] @ self._rise(s + steps)
@@ -151,7 +162,10 @@ class Corner:
     def _solve(self):
         data = self._given()
         known = np.ones(data.shape, bool)
-        known[1:len(self.nodes) - 1, 1:len(self.nodes) - 1] = False
+        n = len(self.nodes)
+        free = [*range(1, n - 1)] + (
+            [n + 1, n + 3] if self.bends is None else [])
+        known[np.ix_(free, free)] = False
         inverse = self.cubic.inverse
         inside, matrix, goal = self._differences()
         s, t = self._place(_unit(inside @ self.tips))
@@ -183,12 +197,13 @@ class Corner:
             for j in range(1, n - i):
                 inside[i, j] = len(inside)
         stencils = []
+        beyond = 0 if self.bends is None else -2
         for di, dj in ((1, 0), (0, 1), (1, -1)):
             for i in range(-2, n + 3):
                 for j in range(-2, n + 3):
                     line = [(i + m * di, j + m * dj) for m in range(4)]
                     lowest = [min(a, b, n - a - b) for a, b in line]
-                    if min(lowest) < -2 or max(lowest) <= 0:
+                    if min(lowest) < beyond or max(lowest) <= 0:
                         continue
                     # not past a tip: no strip is there
                     if any(sorted((a, b, n - a - b))[1] < 0
