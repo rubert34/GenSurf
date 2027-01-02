@@ -16,7 +16,8 @@ Direction modes:
 import FreeCAD as App
 
 from .base import (GSFeature, GSFeatureError, GenSurfError, resolve_linksub,
-                   make_feature, curve_wires, direction_from_link, profile_plane_normal)
+                   make_feature, curve_wires, direction_from_link,
+                   profile_plane_normal)
 from .registry import register
 
 _FLAT = 1e-7    # of length times width: less is no surface

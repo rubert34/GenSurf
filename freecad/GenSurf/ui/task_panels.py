@@ -592,9 +592,6 @@ class FeatureTaskPanel(Panel):
                 return
         if self.armed in getattr(self.obj.Proxy, "WHOLE", ()):
             sub = split_path(sub)[0]   # the object, wherever it is clicked
-            if self._is_multi(self.armed) and any(o is picked and sub in (subs or ("",)) for o, subs in
-                   getattr(self.obj, self.armed) or ()):
-                return
         try:
             clicked = getattr(self.obj.Proxy, "picked_at", None)
             if clicked is not None and clicked(self.obj, self.armed, picked,
@@ -630,7 +627,6 @@ class FeatureTaskPanel(Panel):
         self.obj.Proxy.filled(self.obj, self.armed)
         if clicked is not None:
             Gui.Selection.clearSelection()   # to be clicked again
-            self._params.show_values()
         self._params.show_values()
         self.obj.Document.recompute()  # live preview
         self._tell()

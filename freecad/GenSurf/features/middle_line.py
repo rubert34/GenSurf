@@ -289,7 +289,7 @@ class MiddleLine:
             return None
         return out, jumps
 
-    # -- the curve -------------------------------------------------------------
+    # -- the curve ------------------------------------------------------------
 
     def gap(self, total):
         """The difference at a sum between the first and the last one."""
