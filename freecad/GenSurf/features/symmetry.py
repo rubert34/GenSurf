@@ -19,7 +19,9 @@ from .base import (KERNEL_ERRORS, WARNING, GenSurfError, make_feature)
 from .continuity import breaks
 from .moves import (ORIGINAL, Moved, along, length_text, reference,
                     result_property, stretch)
+from .pieces import pieces
 from .registry import register
+from .sewing import chained, sew
 
 JOINED = "Joined"
 _CLOSE = 1e-3   # mm; halves that are nearer touch
@@ -70,21 +72,33 @@ class Symmetry(Moved):
                 ("Elements", "Reference"), severity=WARNING))
             return Part.makeCompound(shapes + moved)
         if all(s.Solids for s in shapes):
-            return _one_solid(shapes + moved)
+            whole = _one_solid(shapes + moved)
+            self._tell_loose(obj, whole.Solids, halves[0].Solids)
+            return whole
         parts = []
         faces = [f for h in halves for f in h.Faces if h is halves[0]
                  or not self._lies_in(f)]
         if faces:
-            whole = _one_surface(faces)
+            whole = sew(faces, _CLOSE)
             parts.append(whole)
+            self._tell_loose(obj, pieces(whole), pieces(
+                sew(halves[0].Faces, _CLOSE)))
             self._tell(_surface_angle(whole, halves))
         loose = [[e for s in half for e in s.Edges if not s.Faces]
                  for half in (shapes, moved)]
         if loose[0]:
-            parts += _curves(loose[0] + [e for e in loose[1]
-                                         if not self._lies_in(e)])
+            parts += chained(loose[0] + [e for e in loose[1]
+                                         if not self._lies_in(e)], _CLOSE)
             self._tell(_curve_angle(*loose))
         return parts[0] if len(parts) == 1 else Part.makeCompound(parts)
+
+    def _tell_loose(self, obj, whole, half):
+        """Say so when there are more pieces than one half has."""
+        if len(whole) > len(half):
+            self.report(obj, GenSurfError(
+                "halves-apart", "the halves do not meet border to border "
+                f"everywhere, so the result is in {len(whole)} pieces",
+                ("Elements", "Reference"), severity=WARNING))
 
     def _tell(self, angle):
         if angle is not None:
@@ -117,6 +131,10 @@ class Symmetry(Moved):
 
 def _one_solid(solids):
     whole = solids[0].fuse(solids[1:])
+    if len(whole.Solids) > 1:       # a gap too small to see
+        closed = solids[0].fuse(solids[1:], _CLOSE)
+        if closed.isValid() and len(closed.Solids) < len(whole.Solids):
+            whole = closed
     try:
         clean = whole.removeSplitter()
         if clean.isValid():
@@ -124,17 +142,6 @@ def _one_solid(solids):
     except KERNEL_ERRORS:
         pass
     return whole.Solids[0] if len(whole.Solids) == 1 else whole
-
-
-def _one_surface(faces):
-    sewn = Part.makeCompound(faces)
-    sewn.sewShape(_CLOSE)
-    return sewn.Shells[0] if len(sewn.Shells) == 1 and \
-        len(sewn.Shells[0].Faces) == len(sewn.Faces) else sewn
-
-
-def _curves(edges):
-    return [Part.Wire(chain) for chain in Part.sortEdges(edges, _CLOSE)]
 
 
 def _surface_angle(whole, halves):

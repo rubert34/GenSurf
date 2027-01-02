@@ -1,4 +1,4 @@
-"""Surfaces that meet, joined into shells.
+"""Surfaces that meet, joined into shells, and curves into wires.
 
 The kernel sews borders that are closer than a millionth of a millimetre,
 whatever tolerance it is given. Wider gaps are closed by a union that takes
@@ -91,6 +91,31 @@ def _united(faces, width):
                 for p, f in zip(parts, faces)):
         return None
     return parts
+
+
+def chained(edges, tolerance):
+    """The wires that curves form whose ends are up to tolerance apart."""
+    wires = []
+    for chain in Part.sortEdges(edges, tolerance):
+        try:
+            wire = Part.Wire(chain)
+        except KERNEL_ERRORS:
+            wire = None
+        if wire is None or _almost_closed(wire, tolerance):
+            # one point for both sides of each gap
+            chain = [edge.copy() for edge in chain]
+            for edge in chain:
+                edge.fixTolerance(tolerance, Part.Vertex)
+            wire = Part.Wire(chain)
+        wires.append(wire)
+    return wires
+
+
+def _almost_closed(wire, tolerance):
+    if wire.isClosed() or wire.Length < 10.0 * tolerance:
+        return False
+    ends = wire.OrderedVertexes
+    return (ends[0].Point - ends[-1].Point).Length <= tolerance
 
 
 def sew(faces, tolerance=USUAL):

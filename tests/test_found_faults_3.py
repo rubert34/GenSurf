@@ -113,3 +113,60 @@ def test_a_curve_that_lies_in_a_surface_and_crosses_it_too(doc, how, points):
                           "Face1"), CurveResult=how)
     assert _points(out.Shape) == points
     assert out.Shape.Length == pytest.approx(5 if how == "Curve" else 0)
+
+
+# -- borders that do not quite touch -----------------------------------------
+
+def _plate(x, y=0.0, z=0.0):
+    return Part.makePlane(10, 10, V(x, y, z))
+
+
+def _mirrored(doc, *shapes):
+    """Joined with the image on the other side of x = 0."""
+    return _make(doc, "symmetry", Reference=_plane(doc, (0, 0, 0), (1, 0, 0)),
+                 Elements=[(_put(doc, shape), "") for shape in shapes],
+                 Result="Joined")
+
+
+def test_halves_join_over_a_small_gap(doc):
+    out = _mirrored(doc, _plate(4e-4))
+    assert len(out.Shape.Shells) == 1 and len(out.Shape.Faces) == 2
+    assert not _keys(out)
+    out = _mirrored(doc, Part.makeBox(10, 10, 10, V(4e-4, 0, 0)))
+    assert len(out.Shape.Solids) == 1 and not _keys(out)
+    out = _mirrored(doc, _line((4e-4, 0, 0), (5, 5, 0)))
+    assert len(out.Shape.Wires) == 1 and len(out.Shape.Edges) == 2
+
+
+def test_halves_that_only_touch_are_told(doc):
+    leaning = Part.Face(_path((0, 0, 0), (10, 0, 0), (10, 10, 0),
+                              (0.5, 10, 0), (0, 0, 0)))
+    assert _keys(_mirrored(doc, leaning)) == ["halves-apart"]
+    assert _keys(_mirrored(doc, _plate(0), _plate(1, 20))) == ["halves-apart"]
+    # each half in two pieces, and both of them joined
+    assert not _keys(_mirrored(doc, _plate(0), _plate(0, 20)))
+
+
+@pytest.mark.parametrize("gap", (0.0, 5e-4, 5e-3))
+def test_the_border_goes_on_where_a_gap_was_joined(doc, gap):
+    joined = _make(doc, "join", MergingDistance="0.01 mm",
+                   Elements=[(_put(doc, _plate(x)), "") for x in (
+                       0, 10 + gap)])
+    free = [i for i, e in enumerate(joined.Shape.Edges, 1)
+            if len(joined.Shape.ancestorsOfType(e, Part.Face)) == 1]
+    assert len(free) == 6
+    for i in free:
+        for how in ("Connected", "Whole boundary"):
+            out = _make(doc, "boundary_curves", Edge=(joined, [f"Edge{i}"]),
+                        Propagation=how).Shape
+            assert out.ShapeType == "Wire" and out.isClosed()
+            assert out.Length == pytest.approx(60, abs=0.02)
+    # and it is cut at the joint or beyond it
+    ends = [f"Vertex{i}" for i, v in enumerate(joined.Shape.Vertexes, 1)
+            if abs(v.Y) < 1e-6 and abs(v.X - 10) > 1]
+    bottom = next(i for i in free
+                  if joined.Shape.Edges[i - 1].BoundBox.YMax < 1e-6)
+    out = _make(doc, "boundary_curves", Edge=(joined, [f"Edge{bottom}"]),
+                Limit1=(joined, [ends[0]]), Limit2=(joined, [ends[1]])).Shape
+    assert out.ShapeType == "Wire" and len(out.Edges) == 2
+    assert out.Length == pytest.approx(20, abs=0.02)
