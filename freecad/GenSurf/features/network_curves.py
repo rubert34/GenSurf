@@ -27,6 +27,7 @@ SLOT = "Curves"
 _MOST_GAP = 1 / 50    # of the size: a larger gap could be anything
 _FEW, _MANY = 64, 200   # points along a curve to start the search from
 _TRIES = 12           # of the nearest pairs of those points
+_TOUCH = 0.1          # of the distance between two curves: they meet
 _NEAR = 0.05          # of the size: curves this close may be meant to cross
 
 
@@ -86,10 +87,6 @@ class Strand:
         t = a + (b - a) * (place - k)
         return sum(self.section.lengths[:k]) + curve.length(
             min(a, t), max(a, t))
-
-    def turned(self):
-        """Walked the other way."""
-        return Strand(self.label, self.section.reversed())
 
     def part(self, low, high):
         """The Section between two places."""
@@ -159,13 +156,13 @@ def crossings(one, two, limit):
             valley &= away <= wide[i:i + n, j:j + m]
     low |= valley & (away <= limit + one.step + two.step)
     found = sorted(zip(away[low], *np.nonzero(low)))[:_TRIES]
-    out = []
-    for _gap, i, j in found:
-        met = _meet(one, two, one.places[i], two.places[j])
-        if not any(np.linalg.norm(met.a - c.a) <= 2 * max(limit, c.gap)
-                   + 1e-6 * (one.step + two.step) for c in out):
-            out.append(met)
-    out.sort(key=lambda c: c.gap)
+    met = sorted((_meet(one, two, one.places[i], two.places[j])
+                  for _gap, i, j in found), key=lambda c: c.gap)
+    out = []    # the nearest first: a search can end at the end of a curve
+    for c in met:
+        if not any(np.linalg.norm(c.a - o.a) <= 2 * max(limit, o.gap)
+                   + 1e-6 * (one.step + two.step) for o in out):
+            out.append(c)
     return [c for c in out if c.gap <= limit] or out[:1]
 
 
@@ -292,10 +289,14 @@ class Grid:
                       if self.strands[i].section is not None]
             for k, i in enumerate(members):
                 self.strands[i].name = f"{kind} {k + 1}"
-            if len(members) < 2 or not curves:
+            if not curves:
                 _fail("network-one-way", "these curves only run one way; a "
                       "network needs at least two curves each way that "
                       "cross each other. Loft joins curves that do not")
+            if len(members) < 2:
+                _fail("network-one-way", "only one curve runs "
+                      f"{kind.lower()}, {self.strands[members[0]].label}; a "
+                      "network needs at least two each way")
         self._closed(families)
         self._complete(*families)
         self._order(families)
@@ -422,8 +423,13 @@ class Grid:
                 if None in (self.strands[i].section,
                             self.strands[j].section):
                     continue
+                # in a dense network they may run closer than the limit
+                apart = np.mean([np.linalg.norm(
+                    self.found.table[i][k][0].a - self.found.table[j][k][0].a)
+                    for k in others])
+                close = min(self.found.limit, _TOUCH * apart)
                 for met in self.found.table[i][j]:
-                    if met.gap <= self.found.limit and all(
+                    if met.gap <= close and all(
                             self._inside(a, x, others)
                             for a, x in ((i, met.p), (j, met.q))):
                         _fail("network-same-way", f"{_named(self.strands[i])}"
@@ -478,22 +484,16 @@ class Grid:
                     section = strand.section.rotated(shares[0])
                     shares = (shares - shares[0]) % 1.0
                     if self._turn[i]:
-                        section = section.reversed()
-                        shares = (-shares) % 1.0
+                        shares = -shares % 1.0
                 else:
-                    places = [c.p for c in met]
-                    low, high = min(places), max(places)
+                    low, high = min(c.p for c in met), max(c.p for c in met)
                     section = strand.part(low, high)
-                    size = strand.section.length
-                    shares = np.array([0.0] + [
-                        (s - shares.min()) * size / section.length
-                        for s in shares[1:-1]] + [1.0]) if \
-                        not self._turn[i] else np.array([0.0] + [
-                            (shares.max() - s) * size / section.length
-                            for s in shares[1:-1]] + [1.0])
-                    if self._turn[i]:
-                        section = section.reversed()
+                    shares = np.abs(shares - shares[0]) * \
+                        strand.section.length / section.length
+                    shares[-1] = 1.0
                     self._ends(family, strand, low, high)
+                if self._turn[i]:
+                    section = section.reversed()
                 self._smooth(strand, section, family.closed)
                 family.walks.append(section)
                 family.shares.append(shares)

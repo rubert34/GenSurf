@@ -11,6 +11,8 @@ import pytest
 
 from conftest import assert_recomputes
 from freecad.GenSurf.features import make_network
+from freecad.GenSurf.features.loft_sections import Section
+from freecad.GenSurf.features.network_curves import Strand, crossings
 
 V = App.Vector
 POSITION, TANGENT, CURVATURE = "G0 Position", "G1 Tangent", "G2 Curvature"
@@ -272,6 +274,9 @@ def test_curves_that_only_run_one_way(doc):
     lines = [line((0, y, 0), (60, y, 0)) for y in (0, 20, 40)]
     key, text = error(network(doc, lines, good=False))
     assert key == "network-one-way" and "Loft" in text
+    lines.append(line((20, 0, 0), (20, 40, 0)))
+    key, text = error(network(doc, lines, good=False))
+    assert key == "network-one-way" and "only one curve runs across" in text
 
 
 def test_a_corner_in_a_curve_is_refused(doc):
@@ -480,6 +485,17 @@ def test_supports_that_disagree_at_a_corner(doc):
     assert meets(obj, flat, lines[0], 0.1)[0] < 0.05
 
 
+def test_a_support_that_is_not_there(doc):
+    """A small network, built enlarged: the distance said is the real one."""
+    obj = network(doc, straight_grid(2, 2, lambda x, y: (x, y, 0.0), 6, 5))
+    obj.LastAlongSupport = add(doc, patch(
+        lambda x, y: (x, y, 0.05), (0, 6), (5, 7))), ["Face1"]
+    obj.LastAlongContinuity = TANGENT
+    assert_recomputes(doc)
+    (issue,) = obj.Proxy.issues()
+    assert issue.key == "off-support" and "0.05 mm away" in str(issue)
+
+
 def test_picking_a_support_asks_for_tangency(doc):
     obj = network(doc, straight_grid(2, 2, lambda x, y: (x, y, 0.0)))
     assert "FirstAlongContinuity" in obj.Proxy.unused(obj)
@@ -527,6 +543,20 @@ def test_a_tube(doc, flip):
     across, lengthwise = ("Across", "Along") if flip else ("Along", "Across")
     assert f"First{lengthwise}Support" in hidden
     assert f"First{across}Support" not in hidden
+
+
+def test_a_closed_curve_may_start_right_after_a_crossing():
+    """The search for the crossing must not stop at the start."""
+    curve = Part.BSplineCurve()
+    curve.interpolate(Points=[V(*ring(0, b)) for b in np.linspace(
+        0, 2 * math.pi, 97)[:-1]], PeriodicFlag=True)
+    circle = Strand("", Section.from_wire(Part.Wire(curve.toShape())))
+    for before in np.linspace(0.001, 0.06, 60):
+        arc = Part.Arc(*(V(*ring(a, -before)) for a in (-0.1, 0.3, 0.7)))
+        other = Strand("", Section.from_wire(Part.Wire(arc.toShape())))
+        for pair in ((circle, other), (other, circle)):
+            (met,) = crossings(*pair, 0.02)
+            assert met.gap < 1e-3
 
 
 def test_a_tube_goes_on_from_a_tube(doc):
