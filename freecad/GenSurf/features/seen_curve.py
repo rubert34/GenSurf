@@ -234,11 +234,17 @@ class Leg:
 class Node:
     """What lies between two legs. before, after: where the one arrives
     and the other leaves; they differ where the curve runs level between.
-    through: the curve runs on smoothly, as one piece."""
+    through: the curve runs on smoothly, as one piece.
+    level: the places it goes through there, if it runs level."""
 
-    def __init__(self, before, after, through=False):
+    def __init__(self, before, after, through=False, level=()):
         self.before, self.after = before, after
         self.through = through
+        ends = before[1], after[1]
+        across = [place[1] for place in level]
+        #: how far it runs beyond both of them, and straight back
+        self.beyond = max([0.0, *(x - max(ends) for x in across),
+                           *(min(ends) - x for x in across)])
         self.height = (before[0] + after[0]) / 2
 
     def side(self, after):
@@ -392,7 +398,7 @@ class View:
                 b = after.piece.at(after.s0, 1)[0]
                 through = a @ b > 0 and abs(a[0] * b[1] - a[1] * b[0]) < \
                     1e-7 * (a @ b)
-        return Node(arrives, leaves, through)
+        return Node(arrives, leaves, through, ends)
 
     def settle(self):
         """Once the heights of the nodes are known."""

@@ -245,6 +245,15 @@ class Crossing:
                                                    for p in ends))]))
         return out
 
+    def beyond(self, chain):
+        """How far each picture runs level and straight back where a chain
+        passes, which the chain does not show."""
+        sites = [self.site(branch, top) for branch, _up in chain
+                 for top in (False, True)]
+        return [max([view.nodes[site[k][1]].beyond for site in sites
+                     if site[k][0] == "node"], default=0.0)
+                for k, view in enumerate(self.views)]
+
     def shares(self, chain):
         """How much of each picture a chain shows, from 0 to 1."""
         out = []

@@ -199,6 +199,25 @@ def test_what_two_views_do_not_say_is_refused_in_words(doc):
     assert out.keys == ["seen-as-point"]
 
 
+@pytest.mark.parametrize("points, beyond", (
+    (((45, 0, 30), (45, 0, 60)), None),
+    (((60, 0, 30), (45, 0, 30), (45, 0, 60)), 15),     # partly back
+    (((60, 0, 30), (30, 0, 30), (40, 0, 60)), 30),     # all the way back
+    (((60, 0, 30), (10, 0, 30), (10, 0, 60)), 30),     # and further
+))
+def test_a_view_that_runs_out_and_straight_back_is_told(doc, points, beyond):
+    out = _two(doc, _line(doc, (0, 0, 0), (30, 0, 30), *points),
+               _line(doc, (0, 0, 0), (0, 30, 60)),
+               Direction1=_along(doc, ASIDE), Direction2=_along(doc, AHEAD))
+    assert out.shape.isValid()
+    if beyond is None:
+        assert out.keys == []
+        return
+    issue, = out.obj.Proxy.issues()
+    assert issue.key == "view-doubles-back"
+    assert f"first curve runs out by {beyond} mm" in issue.message
+
+
 # -- Polyline ----------------------------------------------------------------
 
 SQUARE = ((0, 0, 0), (10, 0, 0), (10, 10, 0), (0, 10, 0))
