@@ -11,6 +11,7 @@ import pytest
 
 from conftest import assert_recomputes
 from freecad.GenSurf.features import make_meet_edge
+from freecad.GenSurf.features.meet_edge_sheet import split_spans
 
 V = App.Vector
 POSITION, TANGENT, CURVATURE = "G0 Position", "G1 Tangent", "G2 Curvature"
@@ -215,7 +216,7 @@ def saddle_case(doc, **options):
     return obj, edge, target, source
 
 
-# -- how well it meets ----------------------------------------------------------
+# -- how well it meets --------------------------------------------------------
 
 
 @pytest.mark.parametrize("order", [0, 1, 2])
@@ -270,7 +271,7 @@ def test_a_flat_plate_turned_by_five_degrees(doc):
     assert not keys(obj)
 
 
-# -- what does not change -------------------------------------------------------
+# -- what does not change -----------------------------------------------------
 
 
 def test_the_opposite_edge_and_all_beyond_the_reach_stay(doc):
@@ -309,7 +310,7 @@ def test_the_inputs_stay_as_they_are(doc):
     assert obj.Proxy.hides(obj) == ("Edge",)
 
 
-# -- ends -----------------------------------------------------------------------
+# -- ends ---------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("length, ends, far", [
@@ -337,7 +338,7 @@ def test_a_target_of_another_length(doc, length, ends, far):
         assert float(told.split()[-2]) == pytest.approx(far, abs=0.01)
 
 
-# -- both edges ------------------------------------------------------------------
+# -- both edges ---------------------------------------------------------------
 
 
 def test_both_opposite_edges_at_once(doc):
@@ -357,10 +358,11 @@ def test_both_opposite_edges_at_once(doc):
     first = floor.Edges[int(named(floor, (30, 0, 0))[4:]) - 1]
     assert_meets(measured(surface, ("v", 0), first, floor.Surface), 1)
     assert_meets(measured(surface, ("v", 1), near, wall.Surface), 2)
-    assert "Opposite edge" in obj.Proxy.finding
+    assert [name for name, _rows in obj.Proxy.table] == [
+        "edge", "opposite edge"]
 
 
-# -- what it says ------------------------------------------------------------------
+# -- what it says -------------------------------------------------------------
 
 
 def line_and_arc(radius=30.0):
@@ -493,3 +495,53 @@ def test_an_edge_between_two_faces_needs_a_support(doc):
     edge = box.Edges[int(named(box, (50, 0, 0))[4:]) - 1]
     assert_meets(measured(surface_of(obj), ("v", 0), edge,
                           box.Faces[top - 1].Surface), 1)
+
+
+def test_a_target_that_runs_away_from_the_edge(doc):
+    plate = Part.makePlane(100, 50).Faces[0]
+    ahead = Part.makeLine(V(150, 0, 0), V(150, -80, 0))
+    obj = meet(doc, plate, (50, 0, 0), ahead, None, POSITION, good=False)
+    assert error(obj)[0] == "meet-beside"
+
+
+def test_a_bezier_surface_and_its_own_edge(doc):
+    """Weights and all it is changed only within the reach."""
+    bent = Part.BezierSurface()
+    bent.increase(3, 2)
+    for i in range(1, 5):
+        for j in range(1, 4):
+            bent.setPole(i, j, V(30 * i, 25 * j - 24, i * j), 1 + (i * j) % 3)
+    floor = moved(Part.makePlane(200, 50).Faces[0], (0, -50, 0))
+    obj = meet(doc, bent.toShape(), (75, 1, 2), floor, (75, 0, 0), Reach=50)
+    surface = surface_of(obj)
+    edge = floor.Edges[int(named(floor, (75, 0, 0))[4:]) - 1]
+    assert_meets(measured(surface, ("v", 0), edge, floor.Surface), 1)
+    assert all((surface.value(u, v) - bent.value(u, v)).Length < 1e-12
+               for u in (0, 0.3, 0.9) for v in (0.7, 0.9, 1))
+    obj.Target = [(obj.Edge[0], obj.Edge[1][0])]
+    doc.recompute()
+    assert error(obj)[0] == "meet-itself"
+
+
+def test_what_it_warns_of(doc):
+    """Turned back over the target; joined neighbours; folded."""
+    plate = moved(Part.makePlane(100, 50).Faces[0], (0, 0, 2))
+    under = Part.makePlane(100, 50).Faces[0]
+    obj = meet(doc, plate, (50, 0, 2), under, (50, 0, 0))
+    assert "meet-over-target" in keys(obj)
+    pair = plate.fuse(moved(plate, (100, 0, 0)))
+    floor = moved(under, (0, -50, 0))
+    obj = meet(doc, pair, (50, 0, 2), floor, (50, 0, 0))
+    assert keys(obj) == ["meet-sides"] and "2 mm" in said(obj, "meet-sides")
+    assert obj.Proxy.hides(obj) == ()     # the other face would go too
+    beyond = moved(floor, (0, 80, 0))
+    obj = meet(doc, under, (50, 0, 0), beyond, (50, 80, 0), good=False)
+    assert error(obj)[0] == "meet-folds"
+
+
+def test_knots_next_to_each_other_stay_of_similar_width():
+    stops = np.array([0.0, 0.25, 0.5, 0.75, 1.0])
+    new = split_spans(stops, {(0.75, 1.0): 16}, 1e-4)
+    width = np.diff(np.union1d(stops, new))
+    assert (width[1:] / width[:-1]).min() > 0.39
+    assert width[-1] == pytest.approx(1 / 64) and width[0] > 0.1

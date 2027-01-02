@@ -18,6 +18,7 @@ from .smooth import basis
 _TOUCH = 1e-6       # of the range: on a border of the surface
 _FREE = 6           # rows that shape the fading, at the least
 _SNAP = 0.02        # of the reach: a row of knots this close is taken
+_WIDER = 2.5        # what a span between knots may have of the next one
 
 
 def inserted(rows, knots, degree, x):
@@ -72,13 +73,26 @@ def _shapes(knots, degree, reach):
     return rows
 
 
+def _splined(surface):
+    """A Bezier surface as a B-spline of one piece; what FreeCAD makes of it
+    is only near it where there are weights."""
+    out = Part.BSplineSurface()
+    u, v = surface.UDegree, surface.VDegree
+    out.buildFromPolesMultsKnots(
+        surface.getPoles(), [u + 1] * 2, [v + 1] * 2, [0.0, 1.0], [0.0, 1.0],
+        False, False, u, v, surface.getWeights())
+    return out
+
+
 class Sheet:
     """A surface bounded by its own lines, as one B-spline."""
 
     def __init__(self, face):
         low_u, high_u, low_v, high_v = limits = face.ParameterRange
         surface = face.Surface
-        if not isinstance(surface, Part.BSplineSurface):
+        if isinstance(surface, Part.BezierSurface):
+            surface = _splined(surface)
+        elif not isinstance(surface, Part.BSplineSurface):
             surface = face.toNurbs().Faces[0].Surface
         surface = surface.copy()
         if not np.allclose(surface.bounds(), limits, rtol=0, atol=1e-9 * max(
@@ -200,6 +214,10 @@ class Border:
         speed = np.linalg.norm((rate[1][:, :3] - points * rate[1][:, 3:])
                                / rate[0][:, 3:], axis=1)
         return speed.reshape(at.shape) @ sizes * half
+
+    @property
+    def length(self):
+        return float(self._table()[1][-1])
 
     def shares(self, us):
         """How far along the border places are, as parts of its length."""
@@ -380,7 +398,21 @@ def greville(knots, degree):
     return np.clip(places, knots[0], knots[-1])
 
 
-def split_spans(spans, least):
-    """New knots that divide spans, {(from, to): how many parts}."""
-    return [a + (b - a) * k / n for (a, b), n in spans.items()
-            for k in range(1, n) if (b - a) / n > least]
+def split_spans(stops, spans, least):
+    """New knots that divide some of the spans between stops, {(from, to):
+    how many parts}. Spans next to them are divided too where they are much
+    wider: what a wide one misses would shake the curvature of a narrow
+    one."""
+    new = [a + (b - a) * k / n for (a, b), n in spans.items()
+           for k in range(1, n) if (b - a) / n > least]
+    fresh = new
+    while len(fresh):
+        every = np.union1d(stops, new)
+        width, is_new = np.diff(every), np.isin(every, new)
+        # how wide the next one may be: only new ones limit it
+        allowed = np.where(is_new[:-1] | is_new[1:], _WIDER * width, np.inf)
+        allowed = np.minimum(np.append(allowed[1:], np.inf),
+                             np.append(np.inf, allowed[:-1]))
+        fresh = ((every[:-1] + every[1:]) / 2)[width > allowed]
+        new = np.append(new, fresh)
+    return sorted(new)

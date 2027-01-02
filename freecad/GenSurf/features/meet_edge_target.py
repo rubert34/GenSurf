@@ -23,6 +23,8 @@ _TABLE = 129         # places that a search starts from
 _OFF = 0.01          # mm: a curve this far from its support is off it
 _EVEN = 0.01         # of the length: as good as the nearest place
 _NODES = (2, 3, 5, 9)
+_BESIDE = 1e-6       # of the target: just before or after a joint
+_LEAST = 0.02        # of the edge: what it has to cover of the target
 
 #: Places of a target, an array each: points, unit directions; and of the
 #: surface there, or None without one: unit normals, derivatives along its
@@ -127,18 +129,15 @@ class Target:
         return skin.place(u, v), du, dv, normal * sign, \
             [x * sign for x in second]
 
-    def at(self, xs, nudge=None):
-        """Spots at the places xs, from 0 to 1. nudge: -1 or 1 for what is
-        just before or after them."""
+    def at(self, xs):
+        """Spots at the places xs, from 0 to 1."""
         xs = np.asarray(xs, float)
         if self.closed:
             xs = np.where(xs == 1.0, xs, xs % 1.0)
-        points, ahead = self.walk.at(xs, nudge)[:2]
+        points, ahead = self.walk.at(xs)[:2]
         if not self.supported:
             return Spots(points, unit(ahead), None, None, None, None)
-        side = 0.0 if nudge is None else 1e-9 * np.asarray(nudge)
-        found = [self._looked_up(x, point)
-                 for x, point in zip(xs + side, points)]
+        found = [self._looked_up(x, point) for x, point in zip(xs, points)]
         feet, du, dv, normal, second = (
             np.array([row[n] for row in found]) for n in range(5))
         off = np.linalg.norm(feet - points, axis=1)
@@ -172,16 +171,19 @@ class Target:
     # -- what is wrong with it ------------------------------------------------
 
     def _joints(self):
-        """Places where two pieces meet."""
-        inner = self.walk.bounds[1:-1]
-        return np.append(inner, 0.0) if self.closed and len(inner) else inner
+        """Places where two pieces meet, or where a curve has a jump."""
+        split, joints = loft_sections.split_at_breaks(
+            self.section, loft_sections.AT_CURVATURE)
+        bounds = Walk(split).bounds
+        return np.unique(np.concatenate((
+            self.walk.bounds[1:-1], [bounds[j] for j in joints],
+            [0.0] * self.closed)))
 
     def _agree(self):
         """Count the normals of all supports to the same side."""
         for k, x in enumerate(self.walk.bounds[1:-1]):
-            before, after = (self.at([x], [way]).normal[0]
-                             for way in (-1, 1))
-            if before @ after < 0:
+            before, after = self._sides(x)
+            if before.normal[0] @ after.normal[0] < 0:
                 self._signs[k + 1:] *= -1
 
     def kinks(self, low, high, turned=True):
@@ -209,7 +211,8 @@ class Target:
         return self.closed or low + 1e-6 < x < high - 1e-6
 
     def _sides(self, x):
-        return self.at([x if x else 1.0], [-1]), self.at([x], [1])
+        """Just before a place and just after it."""
+        return self.at([x - _BESIDE]), self.at([x + _BESIDE])
 
     def jumps(self, low, high):
         """[(change, place)] of the bend at the joints, in curvature."""
@@ -223,6 +226,11 @@ class Target:
                 out.append((float(np.abs(np.linalg.eigvalsh(
                     forms[0] - forms[1])).max()), float(x)))
         return out
+
+    def apart(self, xs, x):
+        """How far places are from one place, as parts of the length."""
+        away = np.abs(xs - x)
+        return np.abs((away + 0.5) % 1.0 - 0.5) if self.closed else away
 
     def outside(self, xs, across):
         """Of each place: does a small step that way leave the surface it
@@ -263,6 +271,12 @@ class Pairing:
             self.curve = self._through(shares, xs, False)
         self.ends = float(self.curve.at(0.0)[0]), float(
             self.curve.at(1.0)[0])
+        if not target.closed and (self.ends[1] - self.ends[0]) \
+                * target.length < _LEAST * border.length:
+            raise GenSurfError(
+                "meet-beside", "the target does not run beside the edge: all "
+                "of the edge would go to one place of it. Pick another "
+                "target, or set Ends to End to end", ["Edge", target.slot])
         #: whether its two ends had to go back to an end of the target
         self.overhangs = [bool(not target.closed and not end_to_end and
                                x in (0.0, 1.0)) for x in (xs[0], xs[-1])]
@@ -286,7 +300,7 @@ class Pairing:
     def _through(shares, xs, cyclic):
         last = len(xs) - 1
         whole = 1.0 if cyclic else xs[-1] - xs[0]
-        if whole < 1e-6:
+        if whole < 1e-9:
             return Rising([0.0, 1.0], [xs[0], xs[-1]])
         best = None
         for count in _NODES:
