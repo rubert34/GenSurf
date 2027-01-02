@@ -17,6 +17,7 @@ STYLE = (
 _HEADER = ("QHeaderView::section { background: palette(button); "
            "color: palette(button-text); padding: 2px; }")
 _TIP_WIDTH = 62      # characters; plain hover texts do not wrap by themselves
+_PADDING = 18        # pixels: both edges of a button beside its text
 _MOST_BUTTONS = 4    # values of a choice shown as buttons
 _MOST_LETTERS = 36   # in all of them together
 
@@ -109,6 +110,9 @@ def button(text, hover, clicked=None, choice=False):
     out = QtWidgets.QPushButton(text)
     out.setToolTip(tip(hover))
     out.setCheckable(choice)
+    # the style lets a button get narrower than its text
+    out.setMinimumWidth(
+        out.fontMetrics().horizontalAdvance(text) + _PADDING)
     if clicked is not None:
         out.clicked.connect(lambda _=False: clicked())
     return out
@@ -141,6 +145,7 @@ def order_buttons(order, chosen):
     buttons = []
     for number, (text, hover) in enumerate(zip(ORDERS, ORDER_TIPS)):
         each = button(text, hover, lambda n=number: chosen(n), choice=True)
+        each.setMinimumWidth(0)   # the padding is smaller here
         each.setChecked(number == order)
         group.addButton(each)
         row.addWidget(each)

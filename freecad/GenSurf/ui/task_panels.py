@@ -139,7 +139,7 @@ def _with_sign(field, texts, signed):
     holder, row = look.button_row()
     row.addWidget(field)
     group = QtWidgets.QButtonGroup(holder)
-    buttons = [QtWidgets.QPushButton(text) for text in texts]
+    buttons = [look.button(text, "", choice=True) for text in texts]
 
     def follow(*_):
         buttons[signed() < 0.0].setChecked(True)
@@ -150,7 +150,6 @@ def _with_sign(field, texts, signed):
             field.setProperty("rawValue", -value)
         follow()   # a formula keeps its own sign
     for negative, button in enumerate(buttons):
-        button.setCheckable(True)
         button.clicked.connect(lambda _=False, n=bool(negative): turn(n))
         group.addButton(button)
         row.addWidget(button)
@@ -595,9 +594,10 @@ class FeatureTaskPanel(Panel):
         for p, (field, btn) in self._widgets.items():
             btn.setChecked(p == prop)
         title, _empty = self._words(prop)
-        several = ". You can click several" if self._is_multi(prop) else ""
-        self.hint.setText(
-            f"Click in the 3D view or the model tree: {title}{several}.")
+        what = "them one after the other" if self._is_multi(prop) else "it"
+        self.hint.setText(f"{title}." if "click" in title else
+                          f"{title}. Click {what} in the 3D view or in the "
+                          "model tree.")
 
     def _arm_first_empty(self):
         hidden, proxy = unused(self.obj), self.obj.Proxy
