@@ -112,3 +112,21 @@ def test_the_wall_of_a_closed_body(doc, shape, distance):
         wall.Shape.Volume, rel=1e-6)
     assert all(h.Shape.isValid() and len(h.Shape.Solids) == 1
                for h in halves)
+
+
+@pytest.mark.parametrize("solid", (False, True))
+def test_a_face_that_has_no_offset_is_named(doc, solid):
+    bent = Part.BSplineCurve()
+    bent.buildFromPolesMultsKnots(
+        [V(0, 0, 0), V(10, 0, 0), V(20, 9, 0)], [2, 1, 2], [0, 1, 2],
+        False, 1)
+    folded = Part.BSplineSurface()
+    other = bent.copy()
+    other.translate(V(0, 0, 10))
+    folded.buildFromNSections([bent, other])
+    flat = Part.makePlane(10, 10, V(0, 0, 0), V(0, -1, 0))
+    source = _put(doc, Part.makeCompound([flat, folded.toShape()]))
+    out = _make(doc, "offset_surface", Source=(source, ["Face2"]), Offset=1,
+                MakeSolid=solid)
+    assert _keys(out) == ["face-kinked"]
+    assert "Face2 of In" in out.Proxy.issues()[0].message

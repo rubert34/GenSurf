@@ -89,7 +89,7 @@ class OffsetSurface(GSFeature):
 
     def build(self, obj):
         import Part
-        src = resolve_linksub(obj.Source)
+        src = picked = resolve_linksub(obj.Source)
         if src.ShapeType not in ("Face", "Shell"):
             faces = src.Faces
             if not faces:
@@ -116,6 +116,7 @@ class OffsetSurface(GSFeature):
         try:
             result = src.makeOffsetShape(offset, 1e-6)
         except KERNEL_ERRORS as err:
+            self._kinked(obj, picked.Faces, offset)
             if solid:   # the offset alone is not needed
                 return self._filled(src, offset)
             raise GSFeatureError(
@@ -136,6 +137,23 @@ class OffsetSurface(GSFeature):
         if not border(src) and not border(result):
             return self._wall(src, result)
         return self._filled(src, offset)
+
+    @staticmethod
+    def _kinked(obj, faces, offset):
+        """An error if one of the faces has no offset at any distance: there
+        is a kink in it, however small."""
+        source, subs = obj.Source
+        for number, face in enumerate(faces, 1):
+            try:
+                face.makeOffsetShape(offset / 100, 1e-6)
+            except KERNEL_ERRORS:
+                name = f"Face{number}" if not subs or not subs[0] else \
+                    subs[0].rsplit(".", 1)[-1]
+                raise GenSurfError(
+                    "face-kinked", f"{name} of {source.Label} has a kink "
+                    "inside, maybe a very small one, and a face with a kink "
+                    "has no offset at any distance: make that face again, "
+                    "or leave it out", ("Source",), ((source.Name, name),))
 
     def _too_far(self, obj, why):
         """An error; in an old file, where it was shown, a warning."""
