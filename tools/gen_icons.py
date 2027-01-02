@@ -166,6 +166,23 @@ ICONS["Helix"] = (
     rcurve("M9 20 Q 32 10 55 11", w=4.4)
 )
 
+def _spiral(turns=2.7, start=3.0, end=28.0, steps=27):
+    """Rounded through the corners of a polygon that winds outwards."""
+    pts = []
+    for k in range(steps + 1):
+        a, r = 2 * math.pi * turns * k / steps, start + (end - start) * k / steps
+        pts.append((31 + r * math.cos(a), 33 - r * math.sin(a)))
+    d = f"M{_pt(pts[0])}"
+    for p, q in zip(pts[1:], pts[2:]):
+        d += f" Q {_pt(p)} {_pt(((p[0] + q[0]) / 2, (p[1] + q[1]) / 2))}"
+    return d
+
+ICONS["Spiral"] = (
+    bcurve("M31 33 L 62 33", w=2.6, dash="6 4") +
+    rcurve(_spiral(), w=4.2) +
+    dot(31, 33, 4.5)
+)
+
 ICONS["CurveFillet"] = (
     bcurve("M9 2 L 9 28", w=5) +
     bcurve("M36 55 L 62 55", w=5) +

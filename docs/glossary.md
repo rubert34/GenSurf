@@ -67,6 +67,7 @@ so.
 | **Point, Line, Plane, Circle, Spline, Helix** | The classic construction elements, each with several ways to define it. |
 | **Polyline** | Straight lines through points in order, open or closed. One **radius** rounds all corners; a corner can have its own instead (0 keeps it sharp). |
 | **Ratio, Length, Straight, Direction** | In Point, how a place on a curve is measured: by a share of its length, by a length along it, by the straight distance, or by the distance in a direction. |
+| **Spiral** | A flat curve that winds around a center. *Pitch* is the distance from one turn to the next. *Growth* says how the radius grows: *Even* (the same amount each turn), *Smooth* (gently at both ends, so that it continues a circle without a jump in curvature) or *Proportional* (by the same factor each turn). |
 | **Curve Fillet** | An arc of given radius tangent to two curves, optionally trimming them. |
 | **Bridge Curve** | A curve joining the ends of two curves with chosen continuity (G0 / G1 / G2) and tension at each end. |
 | **Offset Curve on Surface** | A curve at a distance from another on the same support, measured straight (*Euclidean*) or along the surface (*geodesic*). The distance is constant, changes along the curve, or follows from a **point** the curve goes through. |

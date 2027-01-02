@@ -248,6 +248,11 @@ _FEATURES = (
      QT_TRANSLATE_NOOP("GenSurf_Helix", "Helix GS"),
      QT_TRANSLATE_NOOP("GenSurf_Helix",
                        "Helix around an axis from a starting point")),
+    ("GenSurf_Spiral", "GenSurf::Spiral",
+     QT_TRANSLATE_NOOP("GenSurf_Spiral", "Spiral GS"),
+     QT_TRANSLATE_NOOP("GenSurf_Spiral",
+                       "Flat curve that winds around a point while its radius "
+                       "grows or shrinks")),
     ("GenSurf_Spine", "GenSurf::SpineCurve",
      QT_TRANSLATE_NOOP("GenSurf_Spine", "Spine"),
      QT_TRANSLATE_NOOP("GenSurf_Spine",
@@ -490,10 +495,10 @@ _GROUPS = {
     "GenSurf_Group_CurveShapes": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_CurveShapes", "Curve shapes"),
         QT_TRANSLATE_NOOP("GenSurf_Group_CurveShapes",
-                          "Circle GS, Polyline GS, Spline, Helix GS and "
-                          "Spine"),
+                          "Circle GS, Polyline GS, Spline, Helix GS, Spiral "
+                          "GS and Spine"),
         ["GenSurf_Circle", "GenSurf_Polyline", "GenSurf_Spline",
-         "GenSurf_Helix", "GenSurf_Spine"]),
+         "GenSurf_Helix", "GenSurf_Spiral", "GenSurf_Spine"]),
     "GenSurf_Group_CurveFilletBridge": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_CurveFilletBridge",
                           "Curve fillet & bridge"),

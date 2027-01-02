@@ -320,3 +320,137 @@ def test_radii_stay_with_their_points(doc):
     assert len(model.point_entries(obj)) == 4
     model.set_radius(obj, 2, None)
     assert model.radius_entries(obj) == {}
+
+
+# -- Spiral ------------------------------------------------------------------
+
+
+def _spiral(doc, **settings):
+    settings.setdefault("Center", _put(doc, Part.Vertex(V(1, 2, 3))))
+    return Tool(doc, "spiral", **settings)
+
+
+def _radius(shape, share, center=V(1, 2, 3)):
+    edge, = shape.Edges
+    a, b = edge.ParameterRange
+    return (edge.valueAt(a + share * (b - a)) - center).Length
+
+
+def _length(shape):
+    """Measured with many straight steps, and their error taken off."""
+    edge, = shape.Edges
+    a, b = edge.ParameterRange
+    sums = []
+    for count in (4000, 8000):
+        points = [edge.valueAt(a + (b - a) * i / count)
+                  for i in range(count + 1)]
+        sums.append(sum(p.distanceToPoint(q)
+                        for p, q in zip(points, points[1:])))
+    return sums[1] + (sums[1] - sums[0]) / 3
+
+
+def test_a_spiral_with_turns_evenly_apart(doc):
+    out = _spiral(doc, StartRadius=10, EndRadius=50, Turns=5)
+    assert not out.keys
+    for share in (0, 0.1, 0.37, 0.5, 0.93, 1):
+        assert _radius(out.shape, share) == pytest.approx(10 + 40 * share,
+                                                          abs=1e-7)
+    assert out.shape.BoundBox.ZLength < 1e-7
+    assert "8.00 mm from turn to turn" in out.finding
+    edge, = out.shape.Edges
+    assert (edge.valueAt(edge.FirstParameter) - V(11, 2, 3)).Length < 1e-9
+    assert edge.tangentAt(edge.FirstParameter).y > 0.9   # counterclockwise
+
+
+@pytest.mark.parametrize("mode", (
+    "Pitch and turns", "Pitch and end radius", "Pitch and length",
+    "End radius and length"))
+@pytest.mark.parametrize("way", ("Outward", "Inward"))
+def test_all_modes_say_the_same_spiral(doc, mode, way):
+    """The sizes that one spiral tells of make the same one again."""
+    radii = (10, 50) if way == "Outward" else (50, 10)
+    first = _spiral(doc, StartRadius=radii[0], EndRadius=radii[1], Turns=4)
+    sizes = dict(Pitch=10, Turns=4, EndRadius=radii[1],
+                 Length=_length(first.shape), Way=way)
+    other = _spiral(doc, StartRadius=radii[0], Mode=mode, **sizes)
+    assert not other.keys
+    for share in (0.0, 0.3, 0.8, 1.0):
+        points = [e.valueAt(a + share * (b - a)) for e in (
+            first.shape.Edges[0], other.shape.Edges[0])
+            for a, b in (e.ParameterRange,)]
+        assert points[0].distanceToPoint(points[1]) < 1e-5
+
+
+@pytest.mark.parametrize("growth", ("Even", "Smooth", "Proportional"))
+def test_the_length_that_is_asked_for(doc, growth):
+    out = _spiral(doc, Mode="End radius and length", StartRadius=10,
+                  EndRadius=40, Length=700, Growth=growth)
+    assert _length(out.shape) == pytest.approx(700, abs=1e-4)
+    assert _radius(out.shape, 1) == pytest.approx(40, abs=1e-7)
+
+
+def test_growth(doc):
+    """Smooth goes on like a circle at both ends; Proportional crosses
+    every line from the center at the same angle."""
+    smooth = _spiral(doc, StartRadius=10, EndRadius=40, Turns=3,
+                     Growth="Smooth").shape.Edges[0]
+    for at, r in zip(smooth.ParameterRange, (10, 40)):
+        assert smooth.curvatureAt(at) == pytest.approx(1 / r, rel=1e-4)
+        arm = smooth.valueAt(at) - V(1, 2, 3)
+        assert abs(smooth.tangentAt(at).dot(arm)) / r < 1e-5
+    even = _spiral(doc, StartRadius=10, EndRadius=40, Turns=3).shape.Edges[0]
+    arm = even.valueAt(even.FirstParameter) - V(1, 2, 3)
+    assert abs(even.tangentAt(even.FirstParameter).dot(arm)) / 10 > 0.1
+    same = _spiral(doc, StartRadius=10, EndRadius=40, Turns=3,
+                   Growth="Proportional")
+    edge, = same.shape.Edges
+    a, b = edge.ParameterRange
+    angles = [edge.tangentAt(a + s * (b - a)).getAngle(
+        edge.valueAt(a + s * (b - a)) - V(1, 2, 3))
+        for s in (0.05, 0.4, 0.77)]
+    assert max(angles) - min(angles) < 1e-6
+    assert _radius(same.shape, 1 / 3) == pytest.approx(10 * 4 ** (1 / 3),
+                                                       abs=1e-5)
+
+
+def test_where_it_starts_and_which_way_round(doc):
+    wall = _put(doc, Part.makePlane(20, 20, V(5, 0, 0), AHEAD), "Face1")
+    out = _spiral(doc, Support=wall, StartPoint=_put(
+        doc, Part.Vertex(V(9, 2, 9))), EndRadius=20, Turns=1)
+    box = out.shape.BoundBox
+    assert box.XLength < 1e-7 and box.XMin == pytest.approx(1)
+    assert out.near(1, 2, 9) < 1e-7     # the point, seen on the plane
+    assert out.obj.Proxy.unused(out.obj) >= {"StartRadius", "StartAngle"}
+    for way, sign in (("Counterclockwise", 1), ("Clockwise", -1)):
+        edge, = _spiral(doc, StartAngle=90, Orientation=way).shape.Edges
+        start = edge.FirstParameter
+        assert (edge.valueAt(start) - V(1, 12, 3)).Length < 1e-7
+        assert edge.tangentAt(start).x * sign < 0
+
+
+def test_spirals_that_cannot_be(doc):
+    for key, settings in (
+            ("center-reached", dict(Mode="Pitch and turns", Way="Inward",
+                                    StartRadius=20, Pitch=8, Turns=3)),
+            ("center-reached", dict(Mode="Pitch and length", Way="Inward",
+                                    StartRadius=20, Length=900)),
+            ("length-too-short", dict(Mode="End radius and length",
+                                      Length=39)),
+            ("radius-same", dict(Mode="Pitch and end radius", EndRadius=10)),
+            ("radius-zero", dict(Growth="Proportional", StartRadius=0)),
+            ("too-many-turns", dict(Turns=1e5)),
+            ("size-zero", dict(Turns=0))):
+        assert _spiral(doc, **settings).keys == [key]
+    out = _spiral(doc, StartRadius=0, EndRadius=30, Turns=3)
+    assert not out.keys and out.near(1, 2, 3) < 1e-9
+
+
+def test_another_mode_keeps_the_spiral(doc):
+    obj = _spiral(doc, StartRadius=10, EndRadius=50, Turns=5).obj
+    before = obj.Shape.Length
+    for mode in ("Pitch and length", "Pitch and turns",
+                 "End radius and length", "End radius and turns"):
+        obj.Mode = mode
+        obj.Proxy.mode_chosen(obj)
+        doc.recompute()
+        assert obj.Shape.Length == pytest.approx(before, abs=1e-4)

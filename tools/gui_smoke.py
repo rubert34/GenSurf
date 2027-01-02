@@ -1429,6 +1429,38 @@ def polyline_corners():
         raise RuntimeError(f"{own}, {same}, {closed}, {left}, {width}")
 
 
+def spiral_modes():
+    """Another mode shows its own options and keeps the spiral."""
+    from freecad.GenSurf.features import make_spiral
+    from freecad.GenSurf.ui import task_panels
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
+    doc = App.ActiveDocument
+    center = doc.addObject("Part::Feature", "SmokeCenter")
+    center.Shape = Part.Vertex(App.Vector(1, 2, 3))
+    spiral = make_spiral(doc)
+    doc.recompute()
+    open_feature_dialog(spiral, created=False)
+    QtWidgets.QApplication.processEvents()
+    panel = _active_panel()
+    Gui.Selection.addSelection(center, "Vertex1")
+    QtWidgets.QApplication.processEvents()
+    before, told = spiral.Shape.Length, panel.notes.text()
+    lengths = []
+    for mode in ("Pitch and length", "End radius and length",
+                 "Pitch and turns", "End radius and turns"):
+        task_panels.choose(spiral, "Mode", mode)
+        panel._recompute()
+        panel._changed("Mode")
+        lengths.append(spiral.Shape.Length)
+    panel.reject()
+    for obj in (spiral, center):
+        doc.removeObject(obj.Name)
+    if "turn to turn" not in told or any(
+            abs(length - before) > 1e-3 for length in lengths):
+        raise RuntimeError(f"{told!r}, {before}, {lengths}")
+    return told
+
+
 def two_view_curve():
     """Two circles picked first: the panel opens with them, tells of both
     solutions, and shows the options for them only then."""
@@ -1582,6 +1614,7 @@ def run():
         check("loft seams and directions", loft_seams_and_directions)
         check("spline points and tangents", spline_points_and_tangents)
         check("polyline corners", polyline_corners)
+        check("spiral sizes", spiral_modes)
         check("curve from two views", two_view_curve)
         check("sweep ruled mode and length", sweep_ruled_mode_and_length)
         check("sweep that touches a surface", sweep_that_touches)
