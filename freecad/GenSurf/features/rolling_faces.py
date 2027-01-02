@@ -45,14 +45,15 @@ class _End:
         return p[0] * (1 - u) ** 3 + 3 * p[1] * u * (1 - u) ** 2 + \
             3 * p[2] * u * u * (1 - u) + p[3] * u ** 3
 
-    def crossings(self, level):
-        """u where it is at that level, inside 0 to 1."""
+    def crossings(self, level, least):
+        """u where it is at that level, inside 0 to 1, and not within
+        least of them."""
         p = self.poles - level
         found = np.roots((p[3] - 3 * p[2] + 3 * p[1] - p[0],
                           3 * p[2] - 6 * p[1] + 3 * p[0],
                           3 * (p[1] - p[0]), p[0]))
         return [x.real for x in found
-                if abs(x.imag) < 1e-12 and 1e-9 < x.real < 1 - 1e-9]
+                if abs(x.imag) < 1e-12 and least < x.real < 1 - least]
 
     def edge(self, surface, a, b):
         """It, on the surface, from u = a to b."""
@@ -167,8 +168,7 @@ class Strand:
             if low is None:
                 faces.append(surface.toShape())
                 continue
-            face = self._cut_to(surface, patch, low, high,
-                                1e-5 * self.size)
+            face = self._cut_to(surface, patch, low, high, self.size)
             if face is not None:
                 faces.append(face)
         if not faces:
@@ -177,17 +177,24 @@ class Strand:
         return faces
 
     @staticmethod
-    def _cut_to(surface, patch, low, high, least):
+    def _cut_to(surface, patch, low, high, size):
         a, b = patch.low, patch.high
         small = 1e-9 * max(1.0, abs(b))
         us = np.linspace(0, 1, 41)
-        if (np.minimum(b, high(us)) - np.maximum(a, low(us))).max() < least:
+        if (np.minimum(b, high(us)) - np.maximum(a, low(us))).max() \
+                < 1e-5 * size:
             return None
         if (low(us) <= a + small).all() and (high(us) >= b - small).all():
             return surface.toShape()
-        breaks = sorted({0.0, 1.0, *(
-            u for end in (low, high) for level in (a, b)
-            for u in end.crossings(level))})
+        # an end that starts or stops at a level meets it there only up to
+        # rounding: an edge shorter than the kernel's tolerance is no edge
+        short = max(2e-6, 5e-7 / size)
+        breaks = [0.0]
+        for u in sorted(u for end in (low, high) for level in (a, b)
+                        for u in end.crossings(level, short)):
+            if u - breaks[-1] > short:
+                breaks.append(u)
+        breaks.append(1.0)
         bottom, top, used = [], [], []
         line = Part.Geom2d.Line2dSegment
         point = App.Base.Vector2d

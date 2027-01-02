@@ -26,6 +26,11 @@ current names of the operators.
   where a plane is, not at how large it is drawn. The size of the face that
   FreeCAD's own tools work with is still in the property editor.
 
+### Fixed
+- Surface Fillet sometimes failed along a contact line, with "the fillet and
+  what is left of the supports do not fit together": rounding could leave an
+  edge without length at one of its corners.
+
 ## [0.35.0] — 2027-01-02
 
 ### Added

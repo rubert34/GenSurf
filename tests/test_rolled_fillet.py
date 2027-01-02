@@ -349,6 +349,18 @@ def test_the_fillet_touches_along_a_wavy_line(doc, swapped):
     assert face.Area == pytest.approx(exact, rel=1e-5)
 
 
+@pytest.mark.parametrize("seed", range(10))
+def test_rounding_leaves_no_edge_without_length(doc, seed):
+    """The same a few millionths of a millionth away: an end of the fillet
+    then lies just short of, or beyond, the end of its contact line."""
+    near = np.random.default_rng(seed).uniform(-1e-10, 1e-10, (4, 2))
+    line = _line(*((x + dx, y + dy, 0) for (x, y), (dx, dy) in zip(
+        ((0, 8), (30, 12), (60, 6), (100, 10)), near)))
+    fillet = _fillet(doc, WALL, FLOOR, line=line, ReverseSide2=True)
+    shape = _good(fillet, 3)
+    assert min(edge.Length for edge in shape.Edges) > 1.0
+
+
 def test_a_short_contact_line_goes_straight_on(doc):
     fillet = _fillet(doc, FLOOR, WALL, line=_line((20, 8, 0), (70, 8, 0)),
                      **CORNER)
