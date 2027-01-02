@@ -335,6 +335,14 @@ class Network(loft_engine.Loft):
                         "cannot be tangent to both there",
                         [one.slot, two.slot])
 
+    def _off_support(self):
+        for border, support in self.supports.items():
+            if support.off > loft_engine._OFF:
+                self._warn("off-support", f"{border.name} does not lie on "
+                           "its support (up to "
+                           f"{self.grid.found.text(support.off)} away)",
+                           [border.slot])
+
     # -- the finished surface -----------------------------------------------
 
     def _measure(self):

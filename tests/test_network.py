@@ -480,6 +480,17 @@ def test_supports_that_disagree_at_a_corner(doc):
     assert meets(obj, flat, lines[0], 0.1)[0] < 0.05
 
 
+def test_a_support_that_is_not_there(doc):
+    """A small network, built enlarged: the distance said is the real one."""
+    obj = network(doc, straight_grid(2, 2, lambda x, y: (x, y, 0.0), 6, 5))
+    obj.LastAlongSupport = add(doc, patch(
+        lambda x, y: (x, y, 0.05), (0, 6), (5, 7))), ["Face1"]
+    obj.LastAlongContinuity = TANGENT
+    assert_recomputes(doc)
+    (issue,) = obj.Proxy.issues()
+    assert issue.key == "off-support" and "0.05 mm away" in str(issue)
+
+
 def test_picking_a_support_asks_for_tangency(doc):
     obj = network(doc, straight_grid(2, 2, lambda x, y: (x, y, 0.0)))
     assert "FirstAlongContinuity" in obj.Proxy.unused(obj)
