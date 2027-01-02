@@ -1144,6 +1144,54 @@ def lines_by_clicking():
     return "where clicked, four solutions, a rule for each end"
 
 
+def circles_by_clicking():
+    """Circle: touches two circles where they are clicked; its size turns
+    from a radius into a diameter, and then needs one more pick."""
+    from freecad.GenSurf.ui import commands
+    doc = App.newDocument("SmokeCircles")
+    try:
+        for name, x, r in (("One", 0, 10), ("Other", 30, 8), ("Far", 10, 4)):
+            doc.addObject("Part::Feature", name).Shape = Part.makeCircle(
+                r, App.Vector(x, 40 if name == "Far" else 0, 0))
+        doc.recompute()
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(doc.Name, "One", "Edge1", 3, -9.5, 0)
+        Gui.Selection.addSelection(doc.Name, "Other", "Edge1", 28, -7.7, 0)
+        commands._COMMANDS["GenSurf_Circle"].Activated()
+        _pump()
+        panel = _active_panel()
+        circle = panel.obj
+
+        def press(text):
+            next(b for b in panel.form.findChildren(QtWidgets.QPushButton)
+                 if b.text() == text and b.isVisibleTo(panel.form)).click()
+            _pump()
+        curve = circle.Shape.Edges[0].Curve
+        if circle.CircleType != "Through or touching" or \
+                curve.Location.y >= 0:
+            raise RuntimeError(f"{circle.CircleType}: {curve.Location}")
+        press("Diameter")
+        if abs(circle.Diameter.Value - 40) > 1e-6 or not circle.isValid():
+            raise RuntimeError(f"Diameter: {circle.Diameter}")
+        press("Up to")
+        if panel.armed != "UpTo":
+            raise RuntimeError(f"Up to: {panel.armed}")
+        Gui.Selection.addSelection(doc.Name, "Far", "Edge1", 10, 36, 0)
+        _pump()
+        if not panel.another.text().endswith("of 8)"):
+            raise RuntimeError(panel.another.text())
+        press("Arc")
+        if len(circle.Shape.Vertexes) != 2:
+            raise RuntimeError("no arc")
+        panel.reject()
+        _pump()
+        if len(doc.Objects) != 3:
+            raise RuntimeError("Cancel left something behind")
+    finally:
+        App.closeDocument(doc.Name)
+    return "where clicked, diameter, three circles, arc"
+
+
 def position_without_support():
     """Blend and Loft: without a support there is only Position, and a
     support alone changes nothing; the options of a support come with
@@ -1564,6 +1612,7 @@ def run():
         check("points by clicking", points_by_clicking)
         check("plane definitions", plane_definitions)
         check("lines by clicking", lines_by_clicking)
+        check("circles by clicking", circles_by_clicking)
         check("untrim", untrim_face_and_edges)
         check("comb on a surface", lambda: comb_on_a_surface(tmp))
         App.setActiveDocument("Smoke")

@@ -64,10 +64,10 @@ class Circle(Choosing, GSFeature):
     FIRST = ("CircleType", "SizeBy")
     CLICKED = ("Center", "First", "Second", "UpTo")
     INPUT_SLOTS = (
-        ("Center", "Center: a point, or a curve that it is on",
-         ("Vertex", "Edge", "Wire"), True),
         ("Axis", "Axis: a line, a round face or edge",
          ("Edge", "Wire", "Face"), True),
+        ("Center", "Center: a point, or a curve that it is on",
+         ("Vertex", "Edge", "Wire"), True),
         ("First", "First: a point, or a curve to touch",
          ("Vertex", "Edge", "Wire"), True),
         ("Second", "Second: a point, or a curve to touch",
