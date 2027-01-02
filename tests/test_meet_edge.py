@@ -26,7 +26,7 @@ def xyz(vector):
 
 def differences(x, step, low, high):
     """(places, weights of the value and two derivatives) along a line that
-    stays between two limits."""
+    stays between a lowest and a highest value."""
     k = np.arange(-3, 4)
     if x - 3 * step < low:
         k = np.arange(0, 7)
