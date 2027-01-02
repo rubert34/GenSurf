@@ -331,29 +331,33 @@ def _one_way(here, there, count):
     """(largest distance from the other one, its place), places of `here`
     being looked at."""
     spots = _spread(here, count)
-    before = [0.0]
-    for piece in here:
-        before.append(before[-1] + piece.length)
+    whole = max(sum(piece.length for piece in here), 1e-300)
 
-    def far(k, t):
+    def far(k, t, share):
+        """share: about where that is, of the whole length; to measure it
+        for each place would take nearly all of the time."""
         point = here[k].curve.value(t)
-        share = (before[k] + here[k].before(t)) / max(before[-1], 1e-300)
         return _from_run(there, point, *_there(there, share))[0], point
-    found = [far(k, t) for k, t, _share in spots]
+
+    def share_of(k, t):
+        return (sum(p.length for p in here[:k]) + here[k].before(t)) / whole
+    found = [far(*spot) for spot in spots]
     best = max(found, key=lambda f: f[0])
     # the top may lie between two places, and beside a lower one
     offs = [-1.0] + [f[0] for f in found] + [-1.0]
     tops = [n for n in range(len(found))
             if offs[n + 1] >= max(offs[n], offs[n + 2], _TOP * best[0])]
     tops = sorted(tops, key=lambda n: -found[n][0])[:_TOPS]
-    between = [(spots[n][0], spots[n][1], spots[m][1])
-               for n in tops for m in (n - 1, n + 1)
+    between = [(spots[n], spots[m]) for n in tops for m in (n - 1, n + 1)
                if 0 <= m < len(spots) and spots[m][0] == spots[n][0]]
-    for k, a, b in between + _before_gaps(here, there):
+    between += [((k, a, share_of(k, a)), (k, b, share_of(k, b)))
+                for k, a, b in _before_gaps(here, there)]
+    for (k, a, one), (_k, b, two) in between:
         low, high = 0.0, 1.0
         for _ in range(16):
             x, y = low + 0.382 * (high - low), low + 0.618 * (high - low)
-            fx, fy = (far(k, a + (b - a) * z) for z in (x, y))
+            fx, fy = (far(k, a + (b - a) * z, one + (two - one) * z)
+                      for z in (x, y))
             best = max(best, fx, fy, key=lambda f: f[0])
             low, high = (low, y) if fx[0] > fy[0] else (x, high)
     return best
