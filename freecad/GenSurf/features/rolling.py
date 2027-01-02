@@ -73,6 +73,10 @@ class _Side:
         """Is that on the face?"""
         return self.face.isPartOfDomain(*self.inside(at))
 
+    def near(self, spot):
+        """The parameters of a point of it."""
+        return np.array(self.surface.parameter(spot))
+
     def frame(self, at):
         u, v = self.inside(at)
         du, dv = self.slopes.first(u, v)
@@ -142,6 +146,7 @@ class Wall:
     def __init__(self, shape):
         self.sides = [_Side(face) for face in shape.Faces]
         faces = [side.face for side in self.sides]
+        self.count = len(faces)
         self.whole = faces[0] if len(faces) == 1 else \
             Part.makeCompound(faces)
         self.edges = self.whole.Edges
@@ -156,7 +161,7 @@ class Wall:
             if note[0] == "Face":
                 return far, note[1], np.array(note[2])
             if number is None:
-                number = min(range(len(self.sides)), key=lambda i: self.sides[
+                number = min(range(self.count), key=lambda i: self.sides[
                     i].face.distToShape(Part.Vertex(place))[0])
                 spot = place
         return far, number, np.array(
@@ -209,6 +214,9 @@ class Rolling:
 
     def __init__(self, walls, across=False):
         self.walls, self.across = walls, across
+        # how far on after the walls have ended; and whether the ball stops
+        # where each of them does, and that distance counts from there
+        self.over, self.past = OVER, False
 
     # -- one ball ---------------------------------------------------------
 
@@ -467,7 +475,7 @@ class Rolling:
             if far > 1e-3 * ball.radius:
                 break
             side = wall.sides[number]
-            at = np.array(side.surface.parameter(spot))
+            at = side.near(spot)
             at = side.foot_within(at, ball.centre, ball.plane) \
                 if self.across else side.foot(at, ball.centre)
             if at is None:
@@ -656,12 +664,16 @@ class Track:
                 if edge is not None:   # there the next face begins
                     new, heading = edge
                     moved = np.linalg.norm(new.centre - ball.centre)
-                    on, step = list(before), max(0.3 * moved, 0.1 * step)
+                    on = rolling.carried_on(new) if rolling.past \
+                        else list(before)
+                    step = max(0.3 * moved, 0.1 * step)
             if not any(on[:2]):
-                over += moved
+                if not rolling.past or not any(before[:2]):
+                    over += moved
             elif len(on) > 2 and not on[2]:
                 alone += moved
-            if over > OVER * new.radius or alone > 2.0 * new.radius:
+            if over > self.rolling.over * new.radius or \
+                    alone > 2.0 * new.radius:
                 self.why[end] = "border"
                 return out + [new]
             if moved > 1e-6 * new.radius:
@@ -704,7 +716,8 @@ class Track:
         if found is None:
             return None
         on = self.rolling.carried_on(found)
-        if any(was and not still for was, still in zip(before, on)):
+        if not self.rolling.past and any(
+                was and not still for was, still in zip(before, on)):
             return None
         heading = self.rolling.heading(found)
         if heading is None:
