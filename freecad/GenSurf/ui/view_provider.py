@@ -152,6 +152,7 @@ _PANELS = {
     "developable": ("developable_panel", "DevelopableTaskPanel"),
     "fillet": ("fillet_panel", "FilletTaskPanel"),
     "loft": ("loft_panel", "LoftTaskPanel"),
+    "network": ("network_panel", "NetworkTaskPanel"),
     "marked": ("fillet_panel", "MarkedTaskPanel"),
     "spline": ("spline_panel", "SplineTaskPanel"),
     "extract": ("extract_panel", "ExtractTaskPanel"),

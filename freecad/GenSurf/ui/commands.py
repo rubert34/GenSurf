@@ -329,6 +329,12 @@ _FEATURES = (
      QT_TRANSLATE_NOOP("GenSurf_Loft",
                        "Surface through ordered sections, optionally "
                        "following rails")),
+    ("GenSurf_Network", "GenSurf::Network",
+     QT_TRANSLATE_NOOP("GenSurf_Network", "Network"),
+     QT_TRANSLATE_NOOP("GenSurf_Network",
+                       "Surface through a grid of crossing curves, picked "
+                       "in any order, with optional tangency or curvature "
+                       "continuity to supports on its borders")),
     ("GenSurf_Fill", "GenSurf::Fill",
      QT_TRANSLATE_NOOP("GenSurf_Fill", "Fill"),
      QT_TRANSLATE_NOOP("GenSurf_Fill",
@@ -514,11 +520,11 @@ _GROUPS = {
         QT_TRANSLATE_NOOP("GenSurf_Group_SurfacesFromCurves",
                           "Surfaces from curves"),
         QT_TRANSLATE_NOOP("GenSurf_Group_SurfacesFromCurves",
-                          "Sweeps, Loft GS, Fill, Blend and Developable "
-                          "Surface"),
+                          "Sweeps, Loft GS, Network, Fill, Blend and "
+                          "Developable Surface"),
         ["GenSurf_SweepCurve", "GenSurf_SweepRuled", "GenSurf_SweepArc",
-         "GenSurf_SweepConic", "GenSurf_Loft", "GenSurf_Fill",
-         "GenSurf_Blend", "GenSurf_Developable"]),
+         "GenSurf_SweepConic", "GenSurf_Loft", "GenSurf_Network",
+         "GenSurf_Fill", "GenSurf_Blend", "GenSurf_Developable"]),
     "GenSurf_Group_CutCombine": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_CutCombine", "Cut & combine"),
         QT_TRANSLATE_NOOP("GenSurf_Group_CutCombine",
