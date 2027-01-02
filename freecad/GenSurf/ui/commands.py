@@ -416,6 +416,12 @@ _FEATURES = (
                        "Continue a curve past its ends or a surface past "
                        "its edges, or shorten it there, by a length or to "
                        "an element")),
+    ("GenSurf_MeetEdge", "GenSurf::MeetEdge",
+     QT_TRANSLATE_NOOP("GenSurf_MeetEdge", "Meet Edge"),
+     QT_TRANSLATE_NOOP("GenSurf_MeetEdge",
+                       "Change a surface so that one of its edges meets "
+                       "another surface: in position, tangent, or with the "
+                       "same curvature")),
     ("GenSurf_Translate", "GenSurf::Translate",
      QT_TRANSLATE_NOOP("GenSurf_Translate", "Translate"),
      QT_TRANSLATE_NOOP("GenSurf_Translate",
@@ -575,7 +581,8 @@ TOOLBARS = (
         "GenSurf_Group_SurfacesFromCurves"]),
     (QT_TRANSLATE_NOOP("Workbench", "GenSurf Edit"), [
         "GenSurf_Group_CutCombine", "GenSurf_Group_EdgesFillets",
-        "GenSurf_Extend", "GenSurf_Group_Transform", "GenSurf_Heal"]),
+        "GenSurf_Extend", "GenSurf_MeetEdge", "GenSurf_Group_Transform",
+        "GenSurf_Heal"]),
     (QT_TRANSLATE_NOOP("Workbench", "GenSurf Inspect"), [
         "GenSurf_Zebra", "GenSurf_CurvatureComb"]),
 )

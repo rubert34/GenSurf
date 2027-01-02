@@ -23,6 +23,7 @@ from . import reposition  # noqa: F401
 from . import extend  # noqa: F401
 from . import loft  # noqa: F401
 from . import network  # noqa: F401
+from . import meet_edge  # noqa: F401
 from . import fill  # noqa: F401
 from . import bridge_curve  # noqa: F401
 from . import boundary_curves  # noqa: F401
@@ -76,6 +77,7 @@ from .reposition import make_reposition  # noqa: F401
 from .extend import make_extend  # noqa: F401
 from .loft import make_loft  # noqa: F401
 from .network import make_network  # noqa: F401
+from .meet_edge import make_meet_edge  # noqa: F401
 from .fill import make_fill  # noqa: F401
 from .bridge_curve import make_bridge_curve  # noqa: F401
 from .boundary_curves import make_boundary_curves  # noqa: F401

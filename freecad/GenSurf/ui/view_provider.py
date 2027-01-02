@@ -156,6 +156,7 @@ _PANELS = {
     "loft": ("loft_panel", "LoftTaskPanel"),
     "network": ("network_panel", "NetworkTaskPanel"),
     "marked": ("fillet_panel", "MarkedTaskPanel"),
+    "meet": ("meet_edge_panel", "MeetEdgeTaskPanel"),
     "polyline": ("polyline_panel", "PolylineTaskPanel"),
     "spline": ("spline_panel", "SplineTaskPanel"),
     "extract": ("extract_panel", "ExtractTaskPanel"),

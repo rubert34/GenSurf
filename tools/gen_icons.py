@@ -391,6 +391,14 @@ ICONS["Extend"] = (
     arrow(38, 10, 60, 10, w=4.6, hw=11, hl=9)
 )
 
+ICONS["MeetEdge"] = (
+    surf("M2 38 L 24 38 L 24 60 L 2 60 Z", "gV") +
+    ghost("M26 20 Q 44 12 62 14 L 62 32 Q 44 32 26 40 Z") +
+    surf("M24 38 Q 40 38 62 24 L 62 46 Q 42 60 24 60 Z") +
+    rcurve("M24 38 L 24 60", w=4) +
+    arrow(32, 3, 32, 26, w=4.6, hw=12, hl=10)
+)
+
 ICONS["EdgeFillet"] = (
     surf("M4 2 L 22 2 L 22 26 Q 22 42 38 42 L 62 42 L 62 60 L 38 60 Q 4 60 4 26 Z") +
     rcurve("M22 26 Q 22 42 38 42", w=4.6) +

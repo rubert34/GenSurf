@@ -98,6 +98,10 @@ so.
 | **Along, Across** (Network) | The two directions of a grid of curves. A curve of one crosses every curve of the other, and none of its own. *Along* is the direction of the curve that was picked first. *First along*, *Last across* and so on are the curves on the borders. |
 | **Gap** (Network) | How far two curves that should cross miss each other. *Accept gaps up to* this size: the surface then runs half-way between them, or stays on those of one direction. |
 | **Unevenness** (Network) | How differently the curves of one direction are divided by those of the other, in percent of their length. The higher it is, the more the surface between the curves is a guess. |
+| **Meet Edge** | A changed copy of a surface, of which one edge meets a *target*: in position, tangent, or with the same curvature. The opposite edge stays where it is, or gets a target of its own. |
+| **Target** (Meet Edge) | The edge, chain of edges or curve that the edge goes to. It never changes. The surface it lies on is its *support*. |
+| **Reach** (Meet Edge) | How much of the surface may change, measured from the edge inwards. The change fades on the way; beyond the reach the surface stays exactly as it was. |
+| **Ends** (Meet Edge) | Where the two ends of the edge go: *Nearest*, to the nearest place on the target, or *End to end*, to the ends of the target. |
 | **Fill** | A surface inside a closed ring of edges that continues the surfaces around it. Each edge has its own continuity; rings inside the ring are holes; it can be led through points and curves. |
 | **Ring** | In Fill: the edges around the surface, in any order. Small gaps between them are closed. |
 | **Four Sides, Trimmed** | In Fill: a surface whose own four borders are the sides of the ring, or a larger one cut along the ring. *Automatic* takes four sides where the ring has four corners. |
