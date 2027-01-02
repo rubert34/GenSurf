@@ -258,6 +258,11 @@ _FEATURES = (
      QT_TRANSLATE_NOOP("GenSurf_BridgeCurve",
                        "Curve joining two curve ends with G0/G1/G2 "
                        "continuity and tension")),
+    ("GenSurf_SmoothCurve", "GenSurf::SmoothCurve",
+     QT_TRANSLATE_NOOP("GenSurf_SmoothCurve", "Smooth Curve"),
+     QT_TRANSLATE_NOOP("GenSurf_SmoothCurve",
+                       "Take small gaps, slight angles and curvature jumps "
+                       "out of a curve, within a largest deviation")),
     ("GenSurf_OffsetCurveOnSurface", "GenSurf::OffsetCurveOnSurface",
      QT_TRANSLATE_NOOP("GenSurf_OffsetCurveOnSurface",
                        "Offset Curve on Surface"),
@@ -485,10 +490,11 @@ _GROUPS = {
          "GenSurf_Spine"]),
     "GenSurf_Group_CurveFilletBridge": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_CurveFilletBridge",
-                          "Curve fillet & bridge"),
+                          "Curve fillet, bridge & smooth"),
         QT_TRANSLATE_NOOP("GenSurf_Group_CurveFilletBridge",
-                          "Curve Fillet and Bridge Curve"),
-        ["GenSurf_CurveFillet", "GenSurf_BridgeCurve"]),
+                          "Curve Fillet, Bridge Curve and Smooth Curve"),
+        ["GenSurf_CurveFillet", "GenSurf_BridgeCurve",
+         "GenSurf_SmoothCurve"]),
     "GenSurf_Group_OffsetCurves": _CommandGroup(
         QT_TRANSLATE_NOOP("GenSurf_Group_OffsetCurves", "Offset curves"),
         QT_TRANSLATE_NOOP("GenSurf_Group_OffsetCurves",

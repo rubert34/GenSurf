@@ -172,6 +172,12 @@ ICONS["BridgeCurve"] = (
     gdot(21, 14, 4.5) + gdot(43, 50, 4.5)
 )
 
+ICONS["SmoothCurve"] = (
+    bcurve("M3 50 L 14 26 L 21 30 L 32 10 L 42 22 L 50 16 L 61 40", w=3,
+           dash="5 4") +
+    rcurve("M3 58 C 16 28 24 18 36 20 C 48 22 54 32 61 52", w=4.8)
+)
+
 ICONS["OffsetCurve3D"] = (
     bcurve("M4 58 Q 18 24 34 42 Q 46 54 60 34", w=4.6) +
     rcurve("M4 36 Q 18 2 34 20 Q 46 32 60 12", w=4.4, dash="9 6") +

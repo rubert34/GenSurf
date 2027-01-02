@@ -37,6 +37,7 @@ from . import offset_curve_on_surface  # noqa: F401
 from . import offset_curve_3d  # noqa: F401
 from . import circle  # noqa: F401
 from . import curve_fillet  # noqa: F401
+from . import smooth_curve  # noqa: F401
 from . import spline  # noqa: F401
 from . import helix  # noqa: F401
 from . import surface_fillet  # noqa: F401
@@ -85,6 +86,7 @@ from .offset_curve_on_surface import make_offset_curve_on_surface  # noqa: F401,
 from .offset_curve_3d import make_offset_curve_3d  # noqa: F401
 from .circle import make_circle  # noqa: F401
 from .curve_fillet import make_curve_fillet  # noqa: F401
+from .smooth_curve import make_smooth_curve  # noqa: F401
 from .spline import make_spline  # noqa: F401
 from .helix import make_helix  # noqa: F401
 from .surface_fillet import make_surface_fillet  # noqa: F401

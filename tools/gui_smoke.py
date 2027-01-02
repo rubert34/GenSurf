@@ -776,6 +776,51 @@ def blend_corners():
     return "four buttons, four names, cancel"
 
 
+def smooth_curve():
+    """Smooth Curve: the options follow the way it works, the panel says
+    what was measured, the 3D view shows where, and Cancel leaves
+    nothing."""
+    from pivy import coin  # noqa: F401 — the 3D view needs it loaded
+    from freecad.GenSurf.features import make_smooth_curve
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
+    doc = App.newDocument("SmokeSmooth")
+    try:
+        line = doc.addObject("Part::Feature", "Bent")
+        line.Shape = Part.makePolygon([
+            App.Vector(0, 0, 0), App.Vector(50, 0, 0), App.Vector(100, 2, 0),
+            App.Vector(100, 60, 0)])
+        doc.recompute()
+        scene = Gui.getDocument(doc.Name).ActiveView.getSceneGraph()
+        nodes = scene.getNumChildren()
+        curve = make_smooth_curve(doc)
+        open_feature_dialog(curve)
+        panel = _active_panel()
+        for n in (1, 2, 3):
+            panel.addSelection(doc.Name, line.Name, f"Edge{n}", (0, 0, 0))
+        doc.recompute()
+        if len(curve.Shape.Edges) != 4 or \
+                "Largest deviation" not in panel.notes.text() or \
+                "1 corner" not in panel.notes.text():
+            raise RuntimeError(f"{len(curve.Shape.Edges)} edges, notes "
+                               f"{panel.notes.text()!r}")
+        # where it deviates, where a break was, and the corner that stays
+        drawn = panel.overlay.content.getNumChildren()
+        if scene.getNumChildren() != nodes + 1 or drawn != 3:
+            raise RuntimeError(f"{drawn} marks in the 3D view")
+        curve.Change = "Whole curve"
+        panel._changed("Change")
+        doc.recompute()
+        if not {"Continuity", "JumpsUpTo"} <= curve.Proxy.unused(curve) or \
+                len(curve.Shape.Edges) != 2:
+            raise RuntimeError(f"whole: {len(curve.Shape.Edges)} edges")
+        panel.reject()
+        if scene.getNumChildren() != nodes:
+            raise RuntimeError("marks stay in the 3D view")
+    finally:
+        App.closeDocument(doc.Name)
+    return "options, notes, three marks, cancel"
+
+
 def smooth_fillet():
     """Edge Fillet: Curvature shows two more options, and says what came
     out."""
@@ -1500,6 +1545,7 @@ def run():
         check("nothing left half done", nothing_left_half_done)
         check("developable surface", developable_panel)
         check("blend corners", blend_corners)
+        check("smooth curve", smooth_curve)
         check("smooth fillet", smooth_fillet)
         check("rolled fillet", rolled_fillet)
         check("changing fillet", changing_fillet)

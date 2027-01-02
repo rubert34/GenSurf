@@ -154,6 +154,7 @@ _PANELS = {
     "loft": ("loft_panel", "LoftTaskPanel"),
     "spline": ("spline_panel", "SplineTaskPanel"),
     "extract": ("extract_panel", "ExtractTaskPanel"),
+    "smooth": ("smooth_panel", "SmoothTaskPanel"),
 }
 
 
