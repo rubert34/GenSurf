@@ -153,6 +153,7 @@ class Dot:
     """A point to pass through."""
     sides = (0,)
     contacts = False    # has it a place along a curve?
+    on = False          # is the centre on it?
 
     def __init__(self, place):
         self.place = np.asarray(place, float)
@@ -188,7 +189,7 @@ class Curve:
     """A curve to touch: an edge, or several that hang together."""
     sides = (1, -1)
     contacts = True
-    on = False      # the centre is on it, instead
+    on = False
 
     def __init__(self, edges, plane):
         self.edges = [_Flat(e, plane) for e in edges]
@@ -373,7 +374,8 @@ class Track(Curve):
 
 class _Given:
     """What is known from the start."""
-    sides, contacts, count, spots = (0,), False, 1, np.zeros((0, 2))
+    sides, contacts, on = (0,), False, False
+    count, spots = 1, np.zeros((0, 2))
 
     def put(self, _t):
         return None

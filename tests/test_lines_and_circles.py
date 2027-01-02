@@ -617,6 +617,18 @@ def test_circle_says_which_radius_would_do(doc):
     assert _fits(circle, arc, 1e-2) and _fits(circle, beam, 1e-2)
 
 
+def test_circle_says_which_radius_would_do_at_a_point(doc):
+    """Only inside the arc, near its end, is there a place for it."""
+    arc = (_obj(doc, Part.makeCircle(20, V(), UP, 80, 100)), ["Edge1"])
+    circle = _round(doc, "Through or touching", First=_dot(doc, 0, 5, 0),
+                    Second=arc, Radius=60)
+    _fails(doc, circle, "nothing-touches")
+    circle.Radius = float(str(circle.Proxy.issues()[0]).split(
+        " mm would do")[0].split()[-1])
+    doc.recompute()
+    assert _fits(circle, arc, 1e-2)
+
+
 def test_circle_has_no_end_of_choices_between_rings(doc):
     circle = _round(doc, "Through or touching", First=_circle(doc, 0, 0, 10),
                     Second=_circle(doc, 0, 0, 20), Radius=5)
