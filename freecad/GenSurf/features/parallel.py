@@ -1544,6 +1544,7 @@ class Parallel:
         ends = [put(p, h) for p, h in zip(places, highs)]
         if lane.kind == "line" and not any(led):
             return Part.makeLine(*ends)
+        lane = self._on_faces(lane, a, b)
         middle = (a + b) / 2
         if lane.kind == "circle" and not any(led) and \
                 abs(lane.height(middle) - highs[0]) < 1e-9:
@@ -1583,6 +1584,22 @@ class Parallel:
                           Parameters=xs, InitialTangent=slopes[0],
                           FinalTangent=slopes[1], Scale=False)
         return curve.toShape()
+
+    @staticmethod
+    def _on_faces(lane, a, b):
+        """The lane from its places on the faces alone. Where it passes the
+        border it has a kink, and a curve through places on both sides would
+        end in a tiny curl there."""
+        if lane.ons is None or lane.ons.all():
+            return lane
+        xs = [float(x) for x in np.linspace(a, b, 9)]
+        spots = [lane.at(x) for x in xs]
+        if any(spot is None for spot in spots):
+            return lane
+        inside = Lane(lane.at, lane.kind, lane.piece, lane.height,
+                      lane.center)
+        inside._fit(xs, spots)
+        return inside
 
     def _height(self, lane, a, b, highs):
         """(the height along a stretch, led over to what the next one has at
