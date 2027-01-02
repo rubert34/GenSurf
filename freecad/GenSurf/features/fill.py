@@ -28,7 +28,7 @@ from .base import (GSFeature, GenSurfError, WARNING, curve_wires,
 from .continuity import TANGENT
 from .fill_build import Filling
 from .fill_measure import gap_limit
-from .fill_ring import Side, place_text, smooth_parts
+from .fill_ring import Side, once, place_text, smooth_parts
 from .picks import shape_of, whole_of
 from .registry import register
 from .skin import Skin, array
@@ -192,7 +192,7 @@ class Fill(GSFeature):
         self.finding, self.measured = "", ()
         if self.algo_version(obj) < 3:
             return fill_before.build(self, obj)
-        sides = self._sides(obj)
+        sides, twice = once(self._sides(obj))
         if not sides:
             App.Console.PrintMessage(
                 "[GenSurf] Fill: waiting for the edges of the ring\n")
@@ -201,6 +201,10 @@ class Fill(GSFeature):
         filling = Filling(sides, obj.CloseGaps.Value, obj.Layout)
         made = filling.make(through, obj.PassWithin.Value, obj.Bulge.Value)
         self.measured = self._edges(made.found)
+        if twice:
+            filling.notes.append(
+                f"Picked twice, counted once: {', '.join(twice)}. The higher "
+                "continuity counts.")
         self._tell(obj, filling, made, through, names)
         return made.face
 

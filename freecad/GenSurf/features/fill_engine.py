@@ -31,6 +31,8 @@ _SETTLED = 1e-7     # of the size
 _ENERGY = {0: (1.0, 1e-4), 1: (1.0, 3e-3), 2: (1e-2, 1.0)}
 #: how much the equations of each order count where they contradict
 _COUNTS = 1.0, 0.3, 0.1
+_FIRM = 20.0        # times that for the edges, where the corners contradict:
+#                     a gap is worse than an angle
 _ALONG = 100.0      # what the speed matters with which an edge is left
 _MOST_ROUND = 2.6   # radians: a neighbour that turns back further than this
 
@@ -88,6 +90,9 @@ class Engine:
             s.points(np.arange(24) / 24) for s in loops[0]])))
         self.near = None     # weight, where these are only approached
         self.rounds = 0
+        torn = any(order < 2 for ends in self.lost.values()
+                   for order, _share in ends)
+        self.firm = _COUNTS[0] * (_FIRM if torn else 1.0)
 
     def _sample(self, grid):
         out = []
@@ -236,7 +241,7 @@ class Engine:
                 factors = np.zeros((n, m))
                 factors[:, row] = 1.0
                 rules.add(s.at, [((0, 0), factors)],
-                          (p.point - have) @ free[row], _COUNTS[0])
+                          (p.point - have) @ free[row], self.firm)
             if not s.order or order < 1:
                 continue
             first = self._along(grid, base, s.at, d)
