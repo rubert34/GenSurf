@@ -137,11 +137,13 @@ class Shots:
         _tidy_window()
         self.doc = App.openDocument(path)
         # the demo was saved before the side edges could be aligned
+        from freecad.GenSurf.ui.view_provider import draw_finely
         for name in ("AlignStart1", "AlignEnd1", "AlignStart2", "AlignEnd2"):
             setattr(self.doc.getObject("Blend"), name, True)
         for obj in self.doc.Objects:
             if hasattr(obj, "GenSurfAlgo"):     # as if made today
                 obj.GenSurfAlgo = obj.Proxy.ALGO_VERSION
+                draw_finely(obj.ViewObject)
             obj.touch()
         self.doc.recompute()
         self.panel = None
