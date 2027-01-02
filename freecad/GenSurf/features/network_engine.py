@@ -38,6 +38,11 @@ _UNEVEN = 0.15       # of the length
 _SAMPLES, _STATIONS = 12, 3    # to begin with
 
 
+def _degrees(angle):
+    angle = math.degrees(angle)
+    return f"{angle:.1f}°" if angle >= 0.15 else f"{angle:.2f}°"
+
+
 class Curves:
     """A family over a common parameter x, from 0 to 1, at which all of
     them pass the curves of the other one."""
@@ -146,6 +151,19 @@ class Patch(Run):
         return out
 
 
+class Neighbour(Support):
+    """A support that curves may miss by what nobody sees. Less than that
+    is spread along the border; more is said, and the support is met a
+    little further on."""
+    turn = math.radians(0.05)
+
+    def __init__(self, border, width, size):
+        """width: to the next curve; size: of the whole network"""
+        super().__init__(border.face, border.order, bool(border.end), width,
+                         border.name, border.slot)
+        self.bend = 1e-3 / size
+
+
 class Border:
     """A border with a support. end: 0 for the first, 1 for the last curve
     of its family; order: 1 tangent, 2 curvature; slot: the property it
@@ -246,32 +264,50 @@ class Network(loft_engine.Loft):
                     "network-point-support", f"{border.name} is a point, "
                     "and a surface cannot meet a support in a point; take "
                     "the support away", [border.slot])
-            steps = np.diff(others.nodes)   # the next curve is this far
-            support = self.supports[border] = Support(
-                border.face, border.order, bool(border.end),
-                float(steps[-border.end]), border.name, border.slot)
+            steps = np.diff(others.nodes)
+            support = self.supports[border] = Neighbour(
+                border, float(steps[-border.end]), self.grid.found.size)
             told = self.patch.set_end(border.end, support) \
                 if self._at_end(border) else self.patch.set_side(
                     border.end, border.end * (len(family.walks) - 1),
                     support)
-            for k, angle, gap in told:
-                self._clash(self._names(others)[k], border.name, angle, gap,
+            for k, angle, _gap in told:
+                self._clash(self._names(others)[k], border.name, angle,
                             [SLOT, border.slot])
+            self._twists(border, support, {k for k, _a, _g in told})
         self._corners()
+
+    def _twists(self, border, support, told):
+        """Two supports that are tangent where they meet can still turn
+        differently on the way there."""
+        if not self._at_end(border):
+            return
+        for other, beside in self.supports.items():
+            if self.patch.sides.get(other.end) is not beside:
+                continue
+            corner = other.end * (len(self.patch.rails) - 1)
+            if corner not in told and any(
+                    place == float(other.end)
+                    for place, _reach in support.fades[0]):
+                self._warn("network-corner-supports",
+                           f"the supports of {border.name} and {other.name} "
+                           "turn differently where they meet. The surface "
+                           f"meets that of {border.name} a little away from "
+                           "the corner", [border.slot, other.slot])
 
     def _at_end(self, border):
         """Whether it is a border at v = 0 or 1."""
         return (border.kind == ALONG) != self.turned
 
-    def _clash(self, curve, border, angle, gap, properties):
-        if abs(angle) > loft_engine._CONFLICT:
+    def _clash(self, curve, border, angle, properties):
+        if abs(angle) > Neighbour.turn:
             self._warn("support-clash",
                        f"{curve} leaves {border} at "
-                       f"{math.degrees(abs(angle)):.1f}° to its support. "
+                       f"{_degrees(abs(angle))} to its support. "
                        "Tangent is not possible there: the surface follows "
                        f"{curve}, and meets the support a little further "
                        "on", properties)
-        elif abs(gap) * self.scale > 1e-4:
+        else:
             self._warn("support-clash",
                        f"{curve} bends differently from the support of "
                        f"{border}. Curvature is not possible there: the "

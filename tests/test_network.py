@@ -111,7 +111,7 @@ def ball_grid(n, radius=50):
 
 
 def wavy(x, y):
-    return x, y, 6 * math.sin(x / 22) * math.cos(y / 19) + x * y / 900
+    return x, y, 6 * math.sin(x / 22 + 0.7) * math.cos(y / 19) + x * y / 900
 
 
 def crooked(f, bend, n=4, m=4, wide=100, deep=80):
@@ -327,3 +327,189 @@ def test_shallow_and_uneven_crossings_are_reported(doc):
             line((0, 0, 0), (0, 40, 0)), line((70, 0, 0), (30, 40, 0)),
             line((100, 0, 0), (100, 40, 0))]
     assert keys(network(doc, flat)) == ["network-uneven"]
+
+
+# -- borders with a support -------------------------------------------------
+
+BORDERS = ("FirstAlong", "LastAlong", "FirstAcross", "LastAcross")
+
+
+def patch(f, xs, ys, n=31):
+    surface = Part.BSplineSurface()
+    surface.interpolate([[V(*f(x, y)) for y in np.linspace(*ys, n)]
+                         for x in np.linspace(*xs, n)])
+    return surface.toShape()
+
+
+def meets(obj, face, curve, low=0.02, high=0.98):
+    """(angle, difference in curvature as a share of the largest) along a
+    border, from the two surfaces themselves."""
+    angle = gap = most = 0.0
+    a, b = curve.FirstParameter, curve.LastParameter
+    for t in np.linspace(a + (b - a) * low, a + (b - a) * high, 37):
+        point, way = curve.value(t), curve.tangent(t)[0]
+        (n, k), (m, q) = (_bend(f.Surface, point, way)
+                          for f in (obj.Shape.Faces[0], face))
+        turn = math.degrees(n.getAngle(m))
+        angle = max(angle, min(turn, 180 - turn))
+        gap = max(gap, abs(k - math.copysign(q, q * n.dot(m))))
+        most = max(most, abs(q))
+    return angle, gap / max(most, 1e-4)
+
+
+def _bend(surface, point, way):
+    """Normal, and the curvature square to way."""
+    u, v = surface.parameter(point)
+    du, dv = surface.getDN(u, v, 1, 0), surface.getDN(u, v, 0, 1)
+    normal = du.cross(dv).normalize()
+    across = normal.cross(way).normalize()
+    a, b = np.linalg.solve(
+        [[du.dot(du), du.dot(dv)], [du.dot(dv), dv.dot(dv)]],
+        [du.dot(across), dv.dot(across)])
+    second = surface.getDN(u, v, 2, 0) * a * a + surface.getDN(
+        u, v, 1, 1) * 2 * a * b + surface.getDN(u, v, 0, 2) * b * b
+    return normal, second.dot(normal)
+
+
+def between_wavy_neighbours(doc, orders):
+    """Three curves each way on a wavy surface, and its continuations on
+    all four sides as supports."""
+    lines = [along(lambda t, y=y: wavy(100 * t, y)) for y in (0, 35, 80)]
+    lines += [along(lambda t, x=x: wavy(x, 80 * t)) for x in (0, 45, 100)]
+    faces = [patch(wavy, (0, 100), (-30, 0)), patch(wavy, (0, 100), (80, 110)),
+             patch(wavy, (-30, 0), (0, 80)), patch(wavy, (100, 130), (0, 80))]
+    options = {}
+    for name, face, order in zip(BORDERS, faces, orders):
+        options[f"{name}Support"] = add(doc, face), ["Face1"]
+        options[f"{name}Continuity"] = order
+    return network(doc, lines, **options), faces, [
+        lines[0], lines[2], lines[3], lines[5]]
+
+
+@pytest.mark.parametrize("orders", [
+    (CURVATURE,) * 4, (TANGENT,) * 4,
+    (CURVATURE, POSITION, TANGENT, CURVATURE),
+    (POSITION, TANGENT, CURVATURE, POSITION)])
+def test_supports_on_the_borders(doc, orders):
+    obj, faces, borders = between_wavy_neighbours(doc, orders)
+    assert not obj.Proxy.issues()
+    assert furthest(obj, borders, 41) < 0.001
+    for name, order, face, border in zip(BORDERS, orders, faces, borders):
+        angle, bend = meets(obj, face, border)
+        if order != POSITION:
+            assert angle < 0.05
+            said = name.replace("A", " a")
+            assert f"{said}: " in obj.Proxy.finding
+        if order == CURVATURE:
+            assert bend < 0.02
+
+
+def _flat_with(doc, curve, supports):
+    """A flat network of 2 + 3, with another curve in the middle."""
+    lines = [line((0, 0, 0), (100, 0, 0)), line((0, 80, 0), (100, 80, 0)),
+             line((0, 0, 0), (0, 80, 0)), curve,
+             line((100, 0, 0), (100, 80, 0))]
+    options = {}
+    for name, face in supports.items():
+        options[f"{name}Support"] = add(doc, face), ["Face1"]
+        options[f"{name}Continuity"] = TANGENT
+    return network(doc, lines, **options), lines
+
+
+def test_a_curve_that_does_not_leave_along_the_support(doc):
+    slope = math.tan(math.radians(3))
+    curve = along(lambda t: (50, 80 * t, slope * 80 * t * (1 - t) ** 2))
+    flat = patch(lambda x, y: (x, y, 0), (0, 100), (-30, 0))
+    obj, lines = _flat_with(doc, curve, {"FirstAlong": flat})
+    (issue,) = obj.Proxy.issues()
+    assert issue.key == "support-clash"
+    assert "Across 2 leaves First along at 3.0°" in str(issue)
+    assert furthest(obj, [curve]) < 0.001
+    for low, high in ((0.02, 0.42), (0.58, 0.98)):
+        assert meets(obj, flat, lines[0], low, high)[0] < 0.05
+
+
+def test_supports_that_disagree_at_a_corner(doc):
+    slope = math.tan(math.radians(1.2))
+    flat = patch(lambda x, y: (x, y, 0), (0, 100), (-30, 0))
+    tilted = patch(lambda x, y: (x, y, x * slope), (-30, 0), (0, 80))
+    obj, lines = _flat_with(doc, line((50, 0, 0), (50, 80, 0)), {
+        "FirstAlong": flat, "FirstAcross": tilted})
+    assert "network-corner-supports" in keys(obj)
+    assert any("First along and First across differ by 1.2°" in str(i)
+               for i in obj.Proxy.issues())
+    assert meets(obj, flat, lines[0], 0.1)[0] < 0.05
+
+
+def test_picking_a_support_asks_for_tangency(doc):
+    obj = network(doc, straight_grid(2, 2, lambda x, y: (x, y, 0.0)))
+    assert "FirstAlongContinuity" in obj.Proxy.unused(obj)
+    obj.FirstAlongSupport = add(doc, patch(
+        lambda x, y: (x, y, 0), (0, 60), (-20, 0))), ["Face1"]
+    obj.Proxy.filled(obj, "FirstAlongSupport")
+    assert obj.FirstAlongContinuity == TANGENT
+    assert "FirstAlongContinuity" not in obj.Proxy.unused(obj)
+
+
+# -- closed one way ---------------------------------------------------------
+
+
+def ring(a, b):
+    """A ring of 100 and 20"""
+    return ((100 + 20 * math.cos(b)) * math.cos(a),
+            (100 + 20 * math.cos(b)) * math.sin(a), 20 * math.sin(b))
+
+
+def quarter_ring(count, start=0.0, sections=4):
+    """Circles, and arcs along the ring."""
+    rounds = [Part.Circle(V(100 * math.cos(a), 100 * math.sin(a), 0),
+                          V(-math.sin(a), math.cos(a), 0), 20)
+              for a in np.linspace(0, math.pi / 2, sections)]
+    return rounds, [Part.Arc(*(V(*ring(a, start + b))
+                               for a in (0, 0.7, math.pi / 2)))
+                    for b in np.arange(count) * 2 * math.pi / count]
+
+
+@pytest.mark.parametrize("flip", [False, True])
+def test_a_tube(doc, flip):
+    rounds, arcs = quarter_ring(4, 0.4)
+    obj = network(doc, arcs + rounds if flip else rounds + arcs)
+    assert not obj.Proxy.issues()
+    assert max(abs(math.hypot(math.hypot(p.x, p.y) - 100, p.z) - 20)
+               for p in on_surface(obj)) < 0.002
+    surface = obj.Shape.Surface
+    for v in np.linspace(0, 1, 9):
+        assert (surface.value(0, v) - surface.value(1, v)).Length < 1e-6
+        assert math.degrees(surface.normal(0, v).getAngle(
+            surface.normal(1, v))) < 0.01
+        assert surface.curvature(0, v, "Mean") == pytest.approx(
+            surface.curvature(1, v, "Mean"), rel=0.01)
+    hidden = obj.Proxy.unused(obj)
+    across, lengthwise = ("Across", "Along") if flip else ("Along", "Across")
+    assert f"First{lengthwise}Support" in hidden
+    assert f"First{across}Support" not in hidden
+
+
+def test_a_tube_goes_on_from_a_tube(doc):
+    """Straight pipes at both ends of a bend: tangent all around."""
+    rounds, arcs = quarter_ring(4)
+    pipe = Part.Cylinder()
+    pipe.Radius, pipe.Axis, pipe.Center = 20, V(0, 1, 0), V(100, -50, 0)
+    support = pipe.toShape(0, 2 * math.pi, 0, 50)
+    obj = network(doc, rounds + arcs, FirstAlongContinuity=TANGENT,
+                  FirstAlongSupport=(add(doc, support), ["Face1"]))
+    assert not obj.Proxy.issues()
+    face = next(f for f in support.Faces)
+    assert meets(obj, face, rounds[0])[0] < 0.05
+
+
+def test_what_a_tube_cannot_be(doc):
+    rounds, arcs = quarter_ring(2)
+    assert error(network(doc, rounds + arcs, good=False))[0] == "network-few"
+    full = [Part.Circle(V(0, 0, z), V(0, 0, 1), r)
+            for z, r in ((0, 120), (20, 100), (0, 80), (-20, 100))]
+    rounds = [Part.Circle(V(100 * math.cos(a), 100 * math.sin(a), 0),
+                          V(-math.sin(a), math.cos(a), 0), 20)
+              for a in np.arange(4) * math.pi / 2]
+    assert error(network(doc, rounds + full, good=False))[0] == \
+        "network-ring"

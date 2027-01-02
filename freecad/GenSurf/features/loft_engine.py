@@ -156,6 +156,9 @@ class Flow:
 
 class Support:
     """The surface a border has to meet, and what that takes."""
+    #: what a curve that crosses the border may differ from it by, in angle
+    #: and in curvature (1/mm), before it counts as in the way
+    turn, bend = _TURN, 1e-6
 
     def __init__(self, face, order, at_end, width, name, slot,
                  square=False, pull=1.0, back=False):
@@ -297,8 +300,8 @@ class Support:
         places; values: of wanted() there."""
         first, second, angles, gaps = values
         bends = np.abs(gaps) > _BEND * np.abs(
-            self.bends).max() + 1e-6 if self.order == 2 else gaps > 1
-        angles = np.abs(angles) > _TURN
+            self.bends).max() + self.bend if self.order == 2 else gaps > 1
+        angles = np.abs(angles) > self.turn
         for i, place in enumerate(places):
             if angles[i]:
                 self.fades[0].append((place, reaches[i]))
