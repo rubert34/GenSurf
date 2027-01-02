@@ -11,10 +11,10 @@ and corner capping.
 import math
 
 from . import stretches
-from .base import (GenSurfError, GSFeature, GSFeatureError, make_feature,
-                   KERNEL_ERRORS)
+from .base import (GenSurfError, GSFeature, GSFeatureError, make_feature)
 from .edge_fillet import edges_on_one_object, inner_edges, spread_edges
 from .fillet_radii import chains
+from .kernel_fillets import bevelled
 from .registry import register
 
 
@@ -64,7 +64,18 @@ class Chamfer(stretches.OnStretches, GSFeature):
         return ["Edges"] if obj.Result == stretches.COMBINED else []
 
     def build(self, obj):
+        self.marks = ()
         shape, picked = edges_on_one_object(obj.Edges, "edges to chamfer")
+        self._lengths(obj)      # to say what is wrong with them first
+        edges = spread_edges(self, obj, shape, picked)
+        only = picked if obj.Propagation == "Minimal" and \
+            self.algo_version(obj) >= 3 else None
+        return self.on_stretches(
+            obj, shape, edges, chains(edges, inner_edges(shape)), only)
+
+    @staticmethod
+    def _lengths(obj):
+        """The lengths that go to the kernel, in its order."""
         d1 = obj.Length1.getValueAs("mm").Value
         if d1 < 1e-9:
             raise GSFeatureError("length 1 is zero")
@@ -78,26 +89,18 @@ class Chamfer(stretches.OnStretches, GSFeature):
             d2 = obj.Length2.getValueAs("mm").Value
             if d2 < 1e-9:
                 raise GSFeatureError("length 2 is zero")
-        if obj.Reverse:
-            d1, d2 = d2, d1
+        return (d2, d1) if obj.Reverse else (d1, d2)
 
-        self.marks = ()
-        edges = spread_edges(self, obj, shape, picked)
-        try:
-            result = shape.makeChamfer(d1, d2, edges)
-        except KERNEL_ERRORS:
-            result = None
-        if result is None or result.isNull() or not result.Faces:
+    def on_edges(self, obj, shape, edges, _chains, _only):
+        d1, d2 = self._lengths(obj)
+        result = bevelled(shape, edges, d1, d2, self.algo_version(obj) >= 3)
+        if result is None:
             raise GenSurfError(
                 "chamfer-failed", f"no chamfer of {d1:.4g} x {d2:.4g} mm "
                 "fits here: it is too large for the faces beside the edge, "
                 "or these run on smoothly and there is no corner to cut",
                 ("Edges", "Length1", "Length2"))
-        pool = inner_edges(shape)
-        only = picked if obj.Propagation == "Minimal" and \
-            self.algo_version(obj) >= 3 else None
-        return self.partly(obj, shape, result, chains(edges, pool),
-                           max(d1, d2), only)
+        return result, max(d1, d2)
 
 
 def make_chamfer(doc, name="Chamfer"):

@@ -24,6 +24,7 @@ from .fillet_engine import ConicFillet, SmoothFillet
 from .fillet_radii import (CHANGES, ROOM, STRAIGHT, Chain, Course, chains,
                            meeting)
 from .fillet_fit import Fitted
+from .kernel_fillets import rounded
 
 CONSTANT, CHANGING = ALONG = ("Constant", "Changing")
 RADIUS, WIDTH = SIZES = ("Radius", "Width")
@@ -100,8 +101,8 @@ class Rounding:
     marks = ()
     #: the chains the size was given along
     runs = ()
-    #: the smooth runs that got a fillet, and about how large it is
-    chains, size = (), 0.0
+    #: about how large it is
+    size = 0.0
 
     def unused(self, obj):
         """What has no effect at the moment."""
@@ -157,16 +158,19 @@ class Rounding:
         closed = bool(self.runs) and self.runs[0].closed
         return float(Course(self.stops(obj), obj.Between, closed)(share))
 
-    def rounded(self, obj, shape, edges, pool, only=None):
-        """shape with the fillet along edges. pool: all edges that may
-        belong to the same smooth run as one of them. only: those of them
-        the size is given along, if the fillet is cut back to these."""
+    def chains_of(self, obj, edges, pool):
+        """The smooth runs that edges belong to, each in the direction the
+        size changes along. pool: all edges that may be part of one."""
+        return chains(edges, pool, obj.Along == CHANGING and obj.FromOtherEnd)
+
+    def rounded(self, obj, shape, edges, runs, only=None):
+        """shape with the fillet along edges. runs: the chains they make.
+        only: those of them the size is given along, if the fillet is cut
+        back to these."""
         self.finding, self.marks, self.runs = "", (), ()
         stops = self.stops(obj)
         wider = self._wider(obj)
         conic = not wider and obj.Section == CONIC
-        runs = chains(edges, pool, obj.Along == CHANGING and obj.FromOtherEnd)
-        self.chains = runs
         if obj.Along == CONSTANT and obj.Size == RADIUS:
             size = stops[0][1]
             ball = size * wider if wider and obj.RadiusOf == RADIUS_OF[0] \
@@ -271,12 +275,8 @@ class Rounding:
         if conic:
             return self._conic(obj, ConicFillet(
                 shape, edges, ball, obj.ConicParameter), ball, ball)
-        try:
-            out = shape.makeFillet(ball, edges)
-        except KERNEL_ERRORS:
-            out = None
-        if out is None or out.isNull() or not out.Faces or (
-                self.algo_version(obj) >= 2 and not out.isValid()):
+        out = rounded(shape, edges, ball, self.algo_version(obj) >= 2)
+        if out is None:
             raise GenSurfError(
                 "fillet-failed", f"no fillet with a radius of {_mm(ball)} "
                 "fits here" + _largest(shape, edges, ball), ("Radius",))

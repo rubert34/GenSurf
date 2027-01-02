@@ -20,6 +20,7 @@ import Part
 from .base import GenSurfError, KERNEL_ERRORS
 from .extract import (PROPAGATION, _edges_shared_vertex, _edges_smooth,
                       _propagate)
+from .kernel_fillets import at_any_size
 from .skin import array
 from .turns import on_edge
 
@@ -144,6 +145,31 @@ class Chain:
             cls._ends(*edges[-1])[1]) < _SAME
         out._measure()
         return out
+
+    def on(self, shape):
+        """The same chain, on the edges of another shape that are where
+        its own are; None if one of them is not there any more."""
+        def places(edge):
+            return [edge.valueAt(edge.getParameterByLength(x * edge.Length))
+                    for x in (0.0, 0.3, 0.7, 1.0)]
+
+        def same(ours, theirs):
+            return all(p.distanceToPoint(q) < near
+                       for p, q in zip(ours, theirs))
+        out = []
+        for edge, along in self.edges:
+            ours, near = places(edge), 1e-6 + 1e-6 * edge.Length
+            for other in shape.Edges:
+                if other.Degenerated or \
+                        abs(other.Length - edge.Length) > near:
+                    continue
+                theirs = places(other)
+                if same(ours, theirs) or same(ours, theirs[::-1]):
+                    out.append((other, along == same(ours, theirs)))
+                    break
+            else:
+                return None
+        return self.of(out)
 
     def start_with(self, edges):
         """A closed chain that only some edges are wanted of: start where
@@ -412,6 +438,20 @@ def _rows(base, steps):
 
 
 def _filleted(base, rows):
+    """base with these radii along its edges"""
+    length = sum(base.Edges[number - 1].Length for number, _a, _b in rows)
+    out = at_any_size(
+        base, length, max(max(a, b) for _number, a, b in rows),
+        lambda there, factor: _by_object(there, [
+            (number, factor * a, factor * b) for number, a, b in rows]))
+    if out is None:
+        raise GenSurfError(
+            "fillet-failed", "there is no room for a fillet of this size "
+            "everywhere: make it smaller, or let it change more slowly")
+    return out
+
+
+def _by_object(base, rows):
     """FreeCAD's Fillet object, in a document that is gone afterwards."""
     active = App.ActiveDocument
     doc = App.newDocument("GenSurfFillet", hidden=True, temp=True)
@@ -423,18 +463,13 @@ def _filleted(base, rows):
         fillet.Base, fillet.Edges = source, rows
         doc.recompute()
         out = fillet.Shape.copy() if fillet.isValid() else None
-    except KERNEL_ERRORS:
-        out = None
     finally:
         App.closeDocument(doc.Name)
         if active is not None:
             App.setActiveDocument(active.Name)
-    if out is not None and not out.isNull():
-        while out.ShapeType == "Compound" and len(out.childShapes()) == 1:
-            out = out.childShapes()[0]
-        if out.Faces and out.isValid() and (
-                out.isClosed() or not base.isClosed()):
-            return out
-    raise GenSurfError(
-        "fillet-failed", "there is no room for a fillet of this size "
-        "everywhere: make it smaller, or let it change more slowly")
+    if out is None or out.isNull() or \
+            base.isClosed() and not out.isClosed():
+        return None
+    while out.ShapeType == "Compound" and len(out.childShapes()) == 1:
+        out = out.childShapes()[0]
+    return out

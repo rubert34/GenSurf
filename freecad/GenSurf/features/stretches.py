@@ -7,14 +7,19 @@ others follow: a plane has the fillet on one side only. The fillet can also
 stop at a length from both ends of each edge.
 """
 
+import copy
+
 import Part
 
 from .base import (GenSurfError, WARNING, is_datum_plane, plane_from_link,
                    resolve_linksub)
 from .partly import Partly
 from .picks import datum
+from .company import divided, with_others
+from .sewing import sew
 
 _END = 1e-7         # of the length: at the end of it
+_CORNER = 1e-6      # mm: edges that meet
 
 
 class Limit:
@@ -143,6 +148,76 @@ class Stretches:
         passed = sum(x < share for x in at)
         return self.starts[number] * (-1) ** passed == self.wanted
 
+    def middles(self, least):
+        """[(place, whether the fillet is there)] in the middle of every
+        stretch that is at least this long"""
+        out = []
+        for i, chain in enumerate(self.chains):
+            marks = sorted({0.0, 1.0, *self.at[i], *(
+                share for span in self.spans[i] for share in span)})
+            out += [(chain.place((a + b) / 2), self.has(i, (a + b) / 2))
+                    for a, b in zip(marks, marks[1:])
+                    if (b - a) * chain.length > least]
+        return out
+
+    def turns(self):
+        """The chains by number, in groups to be made one after the other.
+
+        Where fillets meet, the kernel makes a corner for all of them. One
+        that does not go as far as that corner must not be among them: it
+        is made on its own, before those that do."""
+        corners = []    # [(place, [(chain, whether it gets there)])]
+        for i, chain in enumerate(self.chains):
+            if chain.closed:
+                continue
+            for place, share in zip(chain.ends(), (1e-6, 1.0 - 1e-6)):
+                here = i, self.has(i, share)
+                for other, there in corners:
+                    if other.distanceToPoint(place) < _CORNER:
+                        there.append(here)
+                        break
+                else:
+                    corners.append((place, [here]))
+        mixed = [there for _place, there in corners
+                 if len({full for _i, full in there}) > 1]
+        groups = [{i} for i in range(len(self.chains))] if mixed else [
+            set(range(len(self.chains)))]
+        for _place, there in corners:
+            full = [i for i, up_to_it in there if up_to_it]
+            for i in full[1:]:
+                one, two = (next(g for g in groups if k in g)
+                            for k in (full[0], i))
+                if one is not two:
+                    one |= two
+                    groups.remove(two)
+        order = []
+        while groups:
+            def waits(group):
+                return any(full and i in group and any(
+                    not ends and k not in group and any(
+                        k in other for other in groups)
+                    for k, ends in there)
+                    for there in mixed for i, full in there)
+            ready = next((g for g in groups if not waits(g)), None)
+            if ready is None:       # each waits for another one
+                order.append(sorted(set().union(*groups)))
+                break
+            groups.remove(ready)
+            order.append(sorted(ready))
+        return order
+
+    def of(self, numbers, chains):
+        """The same for some of the chains; chains: what they are now."""
+        out = copy.copy(self)
+        mine = [self.chains[i] for i in numbers]
+        out.chains = chains
+        out.spans, out.at, out.starts = (
+            [values[i] for i in numbers]
+            for values in (self.spans, self.at, self.starts))
+        out.limits = [x for x in self.limits if x.shape is not None or any(
+            x.chain is chain for chain in mine)]
+        return out
+
     def at_place(self, point):
         """Is the fillet near a point?"""
         (_far_, share), number = min(
@@ -201,6 +276,8 @@ class OnStretches:
 
     #: (point, words) to show in the 3D view while the panel is open
     marks = ()
+    #: what the last build found out, for the panel
+    finding = ""
 
     def unused_limits(self, obj):
         out = set()
@@ -212,9 +289,28 @@ class OnStretches:
             out.add("CloseSteps")   # a solid is always closed
         return out
 
-    def partly(self, obj, shape, whole, chains, size, edges=None):
-        """What the options leave of whole: shape with the fillet on all
-        chains. edges: those that get it, if not all."""
+    def on_edges(self, obj, shape, edges, chains, only):
+        """(shape with the fillet all along edges, about how large it is).
+        chains: the smooth runs they make; only: those of them that keep
+        it, if not all do."""
+        raise NotImplementedError
+
+    def on_stretches(self, obj, shape, edges, chains, only=None):
+        """shape with the fillet where the options want it along edges."""
+        others = []
+        if self.algo_version(obj) >= 3:
+            shape, others = divided(shape, edges)
+        stretches, ends = self._stretches(obj, chains, only)
+        turns = stretches.turns() if self.algo_version(obj) >= 3 else ()
+        if len(turns) < 2:
+            whole, size = self.on_edges(obj, shape, edges, chains, only)
+            out = self._left(obj, shape, whole, stretches, size)
+        else:
+            out = self._in_turns(obj, shape, stretches, turns, only)
+        self._mark_ends(chains, ends)
+        return out if obj.Result == SEPARATE else with_others(out, others)
+
+    def _stretches(self, obj, chains, only):
         ends = [getattr(obj, name).getValueAs("mm").Value
                 for name in ("ShortAtStart", "ShortAtEnd")]
         if min(ends) < 0.0:
@@ -224,18 +320,51 @@ class OnStretches:
         limits = [self._limit(link, chains) for link in (
             (source, sub) for source, subs in obj.Limits or []
             for sub in (subs or ("",)))]
-        stretches = Stretches(chains, limits, ends, obj.OtherStretch, edges)
+        stretches = Stretches(chains, limits, ends, obj.OtherStretch, only)
         if stretches.unused:
             self.report(obj, GenSurfError(
                 "limits-miss", "a limit does not cross the edge, and "
                 "changes nothing" if len(stretches.unused) == 1 else
                 f"{len(stretches.unused)} limits do not cross the edge, "
                 "and change nothing", ("Limits",), severity=WARNING))
-        self._mark_ends(chains, ends)
+        return stretches, ends
+
+    @staticmethod
+    def _left(obj, shape, whole, stretches, size):
+        """What is left of whole, or of the fillet alone."""
         if stretches.whole and obj.Result == COMBINED:
             return whole
         out = Partly(shape, whole, stretches, size, obj.CloseSteps)
         return out.alone() if obj.Result == SEPARATE else out.build()
+
+    def _in_turns(self, obj, shape, stretches, turns, only):
+        """The same, made one after the other."""
+        alone, marks, findings = [], [], []
+        for numbers in turns:
+            chains = [stretches.chains[i].on(shape) for i in numbers]
+            if None in chains:
+                raise Partly.failed()
+            pairs = [(old, new) for i, chain in zip(numbers, chains)
+                     for (old, _a), (new, _b) in zip(
+                         stretches.chains[i].edges, chain.edges)]
+            mine = stretches.of(numbers, chains)
+            if only is not None:
+                mine_only = [new for old, new in pairs
+                             if any(old.isSame(e) for e in only)]
+            whole, size = self.on_edges(
+                obj, shape, [new for _old, new in pairs], chains,
+                None if only is None else mine_only)
+            marks += self.marks
+            if self.finding and self.finding not in findings:
+                findings.append(self.finding)
+            if obj.Result == SEPARATE:
+                alone.append(self._left(obj, shape, whole, mine, size))
+                continue
+            shape = self._left(obj, shape, whole, mine, size)
+        self.marks = tuple(marks)
+        self.finding = "\n".join(findings)
+        return sew([f for part in alone for f in part.Faces]) if alone \
+            else shape
 
     def _mark_ends(self, chains, ends):
         """Which end is the start: the panel writes it in the 3D view."""
