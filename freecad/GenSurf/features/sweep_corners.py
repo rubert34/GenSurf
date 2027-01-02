@@ -7,7 +7,8 @@ its two legs overlap inside the bend and leave a gap outside. Two joints:
   * Mitred: both legs run on straight past the corner and are cut by the
     plane halfway between their section planes. The cuts are the same
     curve when both legs are straight there. Next to a curved leg a tube
-    is cut by the surface equally far from both rails instead; drafted
+    is cut by the surface equally far from both rails instead, and one
+    whose radius changes by the surface equally near to both tubes; drafted
     strips where they meet; other sections by each other.
   * Rounded (tubes): the legs stop at the corner, are cut inside the
     bend, and a piece of a sphere closes the outside.
@@ -68,13 +69,23 @@ def find(rails, probes_at, normal):
             continue
         reach = 1.15 * size * math.tan(corner.turn / 2.0)
         corner.after, corner.before = (reach / v for v in speeds)
+        if not rails.steady and reach > 1e-9:
+            # where the section grows, both are cut further on
+            places = ((one, one.end + corner.after),
+                      (two, two.start - corner.before))
+            grown = [max((p - leg.points(f)[0]).Length
+                         for p in probes_at(leg, f)) for leg, f in places]
+            corner.size = max(size, *grown)
+            reach *= corner.size / size
+            reach += 1.2 * size * max(abs(x - size) for x in grown) / reach
+            corner.after, corner.before = (reach / v for v in speeds)
     return corners
 
 
 def join(rails, runs, corners, probes_at, tube, rounded):
     """The faces of all legs, cut at the corners. Corners that cannot be
     joined are marked open."""
-    places = [(leg, (leg.start + leg.end) / 2.0) for leg in rails.legs]
+    places = [(leg, _kept(rails, k)) for k, leg in enumerate(rails.legs)]
     if len(runs) == 1:  # a ring with one corner: join two halves of it
         leg = rails.legs[0]
         runs = runs[0].halves()
@@ -100,14 +111,29 @@ def join(rails, runs, corners, probes_at, tube, rounded):
             return faces + extra
 
 
+def _kept(rails, k):
+    """A position on a leg that no corner cuts away: halfway, or the end
+    where only a value of the section turns."""
+    leg = rails.legs[k]
+    if leg.creased:
+        return leg.start
+    if rails.legs[(k + 1) % len(rails.legs)].creased:
+        return leg.end
+    return (leg.start + leg.end) / 2.0
+
+
 def _joined(corner, faces, middles, tube, rounded):
     """[leg a, leg b (, sphere)] cut to fit at the corner, or None."""
     one, two = faces[corner.a], faces[corner.b]
     mid_one, mid_two = middles[corner.a], middles[corner.b]
-    filler = [_ball(corner, tube)] if rounded else []
+    filler = [_ball(corner, tube(corner.one, corner.one.end)
+                    if callable(tube) else tube)] if rounded else []
     balls = [(ball,) for ball in filler]
     tools = [(lambda: _plane(corner), False)]
-    if tube:
+    if callable(tube):
+        if not rounded:
+            tools = [(lambda: _equally_near(corner, tube), False)]
+    elif tube:
         tools.append((lambda: _halfway(corner), False))
     elif one.Surface.UDegree == 1:  # strips
         tools.append((lambda: _plane(corner, _meeting_line(corner, one, two)),
@@ -120,8 +146,8 @@ def _joined(corner, faces, middles, tube, rounded):
                         + filler, None if partly else [(tool,)] + balls)
         if parts:
             return parts
-    if rounded:
-        return None
+    if rounded or callable(tube):
+        return None     # two tubes only touch at some points of their cut
     return _fitted([_cut(one, two, mid_one), _cut(two, one, mid_two)],
                    [(one, two)])
 
@@ -154,7 +180,7 @@ def _fitted(parts, places):
 
 def _cut(face, tool, middle):
     """The part of face on the leg's side of tool: the one that holds the
-    section halfway along the leg."""
+    section in the middle of the leg (see _kept)."""
     try:
         pieces = face.generalFuse([tool])[1][0]
     except KERNEL_ERRORS:
@@ -282,6 +308,60 @@ def _halfway(corner, across=16, along=16):
         [corner.point + x * (i * half) + y * (j * half)
          for i, j in ((0, -1), (1, -1), (1, 1), (0, 1), (0, -1))]))
     return Part.Compound([surface.toShape(), outer])
+
+
+def _equally_near(corner, radius, across=8, along=16):
+    """The surface equally near to the tubes of a changing radius on both
+    sides of the corner: where d^2 - r^2 is the same for both, d being the
+    distance to the rail and r the radius there. Both tubes cross it, and
+    their common cut lies on it."""
+    def nearness(leg, p, f):
+        """(d^2 - r^2, the position on the leg nearest to p)"""
+        for _step in range(30):
+            arm = p - leg.points(f)[0]
+            way = leg.tangent(f)
+            move = arm.dot(way) / leg.speed(f, way)
+            f += move
+            if abs(move) < 1e-13 * (leg.end - leg.start):
+                break
+        arm = p - leg.points(f)[0]
+        return arm.dot(arm) - radius(leg, f) ** 2, f
+
+    one, two = corner.one, corner.two
+    x, y = _frame(corner)
+    half = 1.25 * corner.size / math.cos(corner.turn / 2.0)
+    grid = []
+    # not near the middle: both tubes touch there, wherever they are cut
+    outer = [0.15 + 0.85 * i / (across - 1) for i in range(across)]
+    for i in [-i for i in outer[::-1]] + outer:
+        row = []
+        for j in range(along + 1):
+            start = corner.point + x * (half * i) \
+                + y * (half * (2.0 * j / along - 1.0))
+            f1, f2, t, last = one.end, two.start, 0.0, None
+            for _step in range(20):
+                p = start + corner.middle * t
+                (n1, f1), (n2, f2) = (nearness(leg, p, f) for leg, f in
+                                      ((one, f1), (two, f2)))
+                off = n1 - n2
+                if last is None:
+                    step = 1e-3 * corner.size
+                elif off == last[1]:
+                    break
+                else:
+                    step = off * (t - last[0]) / (last[1] - off)
+                if abs(step) < 1e-9 * corner.size:
+                    break
+                last = t, off
+                t += max(-half, min(half, step))
+            row.append(start + corner.middle * t)
+        grid.append(row)
+    surface = Part.BSplineSurface()
+    try:
+        surface.interpolate(grid)
+    except KERNEL_ERRORS:
+        return None
+    return surface.toShape()
 
 
 def _ball(corner, radius):

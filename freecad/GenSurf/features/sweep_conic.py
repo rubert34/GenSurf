@@ -17,7 +17,10 @@ square to the rails. The rails between them are met where they go through
 that plane. Algorithm 2 took a spline through five points instead, one
 on each rail at the same share of its length.
 
-Not implemented: parameter and angle laws, end limits.
+The conic parameter and both angles can change along rail 1 (see
+changing).
+
+Not implemented: end limits.
 """
 
 
@@ -27,6 +30,7 @@ import FreeCAD as App
 import Part
 
 from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
+from .changing import Changeable, Options, checked
 from .registry import register
 from .skinning import through_points
 from .sweep_circle import section_normal
@@ -84,12 +88,18 @@ def _parallel_tangent_conic(p, q, d1, n, rho):
 TANGENT, THREE, FOUR, FIVE = MODES = (
     "Tangent to 2 surfaces", "Through 3 rails", "Through 4 rails",
     "Through 5 rails")
+_ANGLES = ("Angle1", "Angle2")
+_LEAST, _MOST = 0.01, 0.99   # of the conic parameter
 _RAILS = {THREE: ("Rail1", "Rail2", "Rail5"),
           FOUR: ("Rail1", "Rail2", "Rail3", "Rail5"),
           FIVE: ("Rail1", "Rail2", "Rail3", "Rail4", "Rail5")}
 
 
-class SweepConic(GSFeature):
+CHANGE = Options({"Angle1": "Angle at rail 1", "Angle2": "Angle at last rail",
+                  "Parameter": "Conic parameter"})
+
+
+class SweepConic(Changeable, GSFeature):
     TYPE_ID = "GenSurf::SweepConic"
     # 2: smooth, exact sections (see sweep_engine); 3: exact through 5 rails
     ALGO_VERSION = 3
@@ -103,11 +113,14 @@ class SweepConic(GSFeature):
         ("TangentSurface1", "Tangent surface at rail 1", ("Face",), True),
         ("TangentSurface2", "Tangent surface at the last rail", ("Face",),
          True),
-    )
+    ) + CHANGE.slots
+    CHANGE = CHANGE
     FIRST = ("Mode",)
-    ENUMS = {"Mode": MODES}
-    LABELS = {"Angle1": "Angle at rail 1", "Angle2": "Angle at last rail"}
-    PROPERTIES = (
+    ENUMS = {"Mode": MODES, **CHANGE.enums}
+    SEGMENTED = CHANGE.buttons
+    LABELS = {"Angle1": "Angle at rail 1", "Angle2": "Angle at last rail",
+              **CHANGE.labels}
+    PROPERTIES = CHANGE.into((
         ("App::PropertyEnumeration", "Mode", "Sweep",
          "How the conic section is constrained", None),
         ("App::PropertyLinkSub", "Rail1", "Sweep",
@@ -131,9 +144,15 @@ class SweepConic(GSFeature):
         ("App::PropertyFloat", "Parameter", "Sweep",
          "Conic parameter: <0.5 ellipse, 0.5 parabola, >0.5 hyperbola",
          0.5),
-    )
+    ))
+
 
     def required(self, obj):
+        return self._picked(obj) + self.drawn(obj)
+
+    @staticmethod
+    def _picked(obj):
+        """The rails and surfaces of the mode."""
         if obj.Mode == TANGENT:
             return ("Rail1", "Rail2", "TangentSurface1", "TangentSurface2")
         return _RAILS[obj.Mode] + {
@@ -143,13 +162,13 @@ class SweepConic(GSFeature):
     def unused(self, obj):
         names = {"Rail1", "Rail2", "Rail3", "Rail4", "Rail5",
                  "TangentSurface1", "TangentSurface2"} - set(
-                     self.required(obj))
+                     self._picked(obj))
         if obj.Mode != TANGENT:
             names.add("Parameter")
         for k in (1, 2):
             if f"TangentSurface{k}" in names:
                 names.add(f"Angle{k}")
-        return names
+        return self.idle(obj, names)
 
     @staticmethod
     def _tangent_dir(face, p, n, toward, angle_rad, near=None):
@@ -172,6 +191,7 @@ class SweepConic(GSFeature):
         """Version 2: exact conics at any position along the rails."""
         if self.algo_version(obj) < 2:
             return self._build_v1(obj)
+        self.forget()
         if obj.Mode in (THREE, FOUR) or \
                 obj.Mode == FIVE and self.algo_version(obj) > 2:
             return self._through_rails(obj)
@@ -193,22 +213,32 @@ class SweepConic(GSFeature):
                        rail_wire(obj.Rail2, "rail curve 2")])
         faces = (support_faces(obj.TangentSurface1, "tangent surface 1"),
                  support_faces(obj.TangentSurface2, "tangent surface 2"))
-        angles = [math.radians(a.getValueAs("deg").Value)
-                  for a in (obj.Angle1, obj.Angle2)]
-        rho = min(max(obj.Parameter, 0.01), 0.99)
-        weight = rho / (1.0 - rho)
+        at = self.along(obj, rails)
+        self.finding = self.found()
+        checked(at, ("Parameter",), lambda leg, f, _end: _LEAST - 1e-9 < at(
+            "Parameter", leg, f) < _MOST + 1e-9, lambda leg, f: "the conic "
+            f"parameter is {at('Parameter', leg, f):.4g}, and has to be "
+            f"between {_LEAST} and {_MOST},")
         kinds = set()  # does the section have an apex?
+
+        def ways(leg, f, n):
+            """The directions of the conic at its ends."""
+            p, q = leg.points(f)
+            angles = [math.radians(at(name, leg, f)) for name in _ANGLES]
+            return (self._tangent_dir(faces[0], p, n, q - p, angles[0],
+                                      beside(leg, f)),
+                    self._tangent_dir(faces[1], q, n, p - q, angles[1],
+                                      beside(leg, f, 1)))
 
         def section(leg, f):
             p, q = leg.points(f)
             chord = q - p
             n = across(leg.heading(f), chord)
+            rho = min(max(at("Parameter", leg, f), _LEAST), _MOST)
+            weight = rho / (1.0 - rho)
             if n is None:
                 return conic(p, p * weight, weight, q)
-            d1 = self._tangent_dir(faces[0], p, n, chord, angles[0],
-                                   beside(leg, f))
-            d2 = self._tangent_dir(faces[1], q, n, chord.negative(),
-                                   angles[1], beside(leg, f, 1))
+            d1, d2 = ways(leg, f, n)
             apex = _intersect_lines(p, d1, q, d2, n)
             kinds.add(apex is not None)
             if len(kinds) > 1:
@@ -219,9 +249,32 @@ class SweepConic(GSFeature):
             if apex is None:  # half an ellipse
                 return conic(p, d1 * (chord.Length * 0.5 * weight), 0.0, q)
             return conic(p, apex * weight, weight, q)
+        self._keeps_its_side(at, ways)
         return sweep(self, obj, rails,
                      lambda leg, fs: [section(leg, f) for f in fs],
                      normal=section_normal)
+
+    @staticmethod
+    def _keeps_its_side(at, ways):
+        """Changing angles must not turn the apex over to the other side,
+        where the conic would jump."""
+        before = None
+        if not at.changing(*_ANGLES):
+            return
+        for leg, f, _end in at.everywhere():
+            n = section_normal(leg, f)
+            if n is None:
+                continue
+            p, q = leg.points(f)
+            d1, d2 = ways(leg, f, n)
+            # the sides of the chord, and how the directions turn
+            sides = [d.cross(w).dot(n) > 0 for d, w in (
+                (d1, q - p), (d2, q - p), (d1, d2))]
+            if before is not None and sides != before:
+                raise at.refuse(
+                    leg, f, "the angles turn the ends of the conic over, so "
+                    "there is none", _ANGLES)
+            before = sides
 
     def _through_rails(self, obj):
         """Exact conics through the rails, tangent where surfaces are."""
@@ -231,6 +284,8 @@ class SweepConic(GSFeature):
                                  "those before it")
         rails = Rails([rail_wire(getattr(obj, name),
                                  f"rail curve {name[-1]}") for name in names])
+        at = self.along(obj, rails)
+        self.finding = self.found()
         ends = [None, None]
         for k in range({THREE: 2, FOUR: 1}.get(obj.Mode, 0)):
             link = getattr(obj, f"TangentSurface{k + 1}")
@@ -239,8 +294,7 @@ class SweepConic(GSFeature):
                                      "tangent to at rail 1"
                                      + (" and at the last rail" if k else ""))
             ends[k] = (support_faces(link, f"tangent surface {k + 1}"),
-                       math.radians(getattr(
-                           obj, f"Angle{k + 1}").getValueAs("deg").Value))
+                       _ANGLES[k])
 
         def section(leg, f):
             points = leg.points(f)
@@ -251,9 +305,10 @@ class SweepConic(GSFeature):
                                      "the conic has no size there")
             points[1:-1] = [crossing(leg, k, f, p, n)
                             for k in range(1, len(points) - 1)]
-            ways = [end and self._tangent_dir(end[0], at, n, toward, end[1],
-                                              beside(leg, f, k))
-                    for end, at, toward, k in zip(
+            ways = [end and self._tangent_dir(
+                        end[0], place, n, toward, math.radians(at(
+                            end[1], leg, f)), beside(leg, f, k))
+                    for end, place, toward, k in zip(
                         ends, (p, points[-1]), (chord, chord.negative()),
                         (0, -1))]
             return through(points, n, *ways,

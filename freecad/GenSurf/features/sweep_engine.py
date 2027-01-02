@@ -17,6 +17,9 @@ rails; sweep() does the rest:
     Sections that need the rail's direction are mitred there, or rounded
     (see sweep_corners). Rails with the same number of corners run from
     corner to corner together.
+  * A value of the section that changes along the rails (see changing)
+    gets a station where it is given, and the surface an edge where the
+    change has a corner.
 
 Section planes: arcs and conics between two rails lie in the plane that
 holds both rail points and is otherwise square to the rails, so the
@@ -35,6 +38,7 @@ from .base import GSFeatureError, GenSurfError, WARNING
 from .loft_sections import AT_TANGENT, Section, split_at_breaks
 
 _TOL = 1e-3        # stations are added until the surface is this close
+_SMALL = 1e-4      # the same, of the length of a short rail
 _WARN = 1e-2       # a larger gap left at _MOST stations is reported
 _FEW, _MOST = 25, 400
 _WRAP = 4          # stations repeated past the ends of closed rails
@@ -60,12 +64,15 @@ class Rails:
                 path = back
             self.paths.append(path)
         self.ring = all(path.closed for path in self.paths)
+        self.shift = 0.0  # where rail 1 starts here, along its own length
+        self.steady = True  # no value of the section changes along them
         own = [self._corners(path) for path in self.paths]
         if self.ring and any(own) and \
                 not any(self._corner_at_start(p) for p in self.paths):
             # start at a corner rather than halfway along a smooth stretch
             paired = len({len(c) for c in own}) == 1
             seam = min(c[0] for c in own if c)
+            self.shift = own[0][0] if paired else seam
             self.paths = [path.rotated(c[0] if paired else seam)
                           for path, c in zip(self.paths, own)]
             own = [self._corners(path) for path in self.paths]
@@ -113,11 +120,49 @@ class Rails:
                                                - first.start()).Length)
         return path.nearest_fraction(first.start())
 
+    def share(self, leg, f):
+        """(the share of the length of rail 1, from its own start, at a
+        position; how much further on a leg is that runs on past its end);
+        on a ring the share goes on past 1."""
+        if leg.ring:
+            return self.shift + f, 0.0
+        own, past = leg.on_rail(f)
+        return self.shift + own, past / self.paths[0].length
+
+    def divide(self, kinks, stations):
+        """Cut the legs at some shares of the length of rail 1, and put
+        stations at others."""
+        if kinks and self.closed:  # start at one of them
+            seam = (kinks[0] - self.shift) % 1.0
+            self.paths = [path.rotated(seam) for path in self.paths]
+            self.shift += seam
+            self.closed = False
+            self.legs = [Leg([(path, 0.0, 1.0) for path in self.paths],
+                             0.0, 1.0, False)]
+            self.legs[0].creased = True
+        for share in kinks:
+            own = (share - self.shift) % 1.0
+            for k, leg in enumerate(self.legs):
+                if leg.holds(own):
+                    self.legs[k:k + 1] = leg.cut(own)
+                    break
+        for leg in self.legs:
+            owns = [(share - self.shift) % 1.0 for share in stations]
+            leg.stations = sorted({leg.position(own) for own in owns
+                                   if leg.holds(own)})
+
     def tightest_bend(self, n=2000):
         """Largest curvature along rail 1 (0 when it is straight)."""
         return max(c.curvature(a + (b - a) * i / n)
                    for c, a, b in self.paths[0].pieces
                    for i in range(n + 1))
+
+    def bend(self, leg, f):
+        """The curvature of rail 1 at a position."""
+        path = self.paths[0]
+        own, _past = leg.on_rail(f)
+        k, u = path.locate(own)
+        return path.pieces[k][0].curvature(u)
 
     def joints(self):
         """Pairs of legs that meet at a corner."""
@@ -134,6 +179,33 @@ class Leg:
     def __init__(self, spans, start, end, ring):
         self.spans = spans  # (path, first fraction, last fraction)
         self.start, self.end, self.ring = start, end, ring
+        self.stations = []     # positions that have to be exact
+        self.creased = False   # does it start where a change has a corner?
+
+    def on_rail(self, f):
+        """(fraction of rail 1, distance past the end of the leg)"""
+        return self._on(self.spans[0], f)
+
+    def holds(self, own):
+        """Is a fraction of rail 1 between the ends of the leg?"""
+        _path, a, b = self.spans[0]
+        return a + 1e-9 < own < b - 1e-9
+
+    def position(self, own):
+        _path, a, b = self.spans[0]
+        return self.start + (self.end - self.start) * (own - a) / (b - a)
+
+    def cut(self, own):
+        """The two legs before and after a fraction of rail 1."""
+        f = self.position(own)
+        t = (f - self.start) / (self.end - self.start)
+        inner = [a + (b - a) * t for _path, a, b in self.spans]
+        one = Leg([(path, a, c) for (path, a, _b), c in zip(
+            self.spans, inner)], self.start, f, False)
+        two = Leg([(path, c, b) for (path, _a, b), c in zip(
+            self.spans, inner)], f, self.end, False)
+        one.creased, two.creased = self.creased, True
+        return one, two
 
     def _on(self, span, f):
         """(fraction of the path, distance past the end of the leg)"""
@@ -281,15 +353,18 @@ class TurningFrame:
     def __init__(self, rails, n=64):
         legs = rails.legs
         joints = rails.joints()
+        corners = [(a, b) for a, b in joints if not legs[b].creased]
         side = None
-        if joints:  # start on the axis of the first corner
-            a, b = (legs[k] for k in joints[0])
-            side = a.tangent(a.end).cross(b.tangent(b.start))
+        if corners:  # start on the axis of the first corner
+            last, b = corners[0][0], legs[corners[0][1]]
+            side = legs[last].tangent(legs[last].end).cross(
+                b.tangent(b.start))
             if side.Length > 1e-6:
                 side.normalize()
-                steps = [a.end + (a.start - a.end) * i / n
-                         for i in range(n + 1)]
-                side = _carried(a, steps, side)[-1]
+                for a in legs[last::-1]:
+                    steps = [a.end + (a.start - a.end) * i / n
+                             for i in range(n + 1)]
+                    side = _carried(a, steps, side)[-1]
             else:
                 side = None
         t = legs[0].tangent(legs[0].start)
@@ -478,13 +553,16 @@ def sweep(feature, obj, rails, curves_at, probes_at=None, cuts=(),
     the rail's direction. At a corner of the rails such sections differ
     on both sides, and are joined with a mitre (see sweep_corners).
     tube: radius of a full circle around rail 1, which makes straight
-    legs true cylinders. rounded: round the tube's corners instead."""
+    legs true cylinders; a function of leg and f if it changes. rounded:
+    round the tube's corners instead."""
     from . import sweep_corners
     if probes_at is None:
         def probes_at(leg, f):
             return _probes(curves_at(leg, [f])[0])
     corners = sweep_corners.find(rails, probes_at, normal)
     runs, worst = [], (0.0, 0.0)
+    off = _TOL if rails.steady else min(
+        _TOL, _SMALL * rails.paths[0].length)
     for k, leg in enumerate(rails.legs):
         before = sum(c.before for c in corners if c.b == k)
         after = sum(c.after for c in corners if c.a == k)
@@ -492,13 +570,13 @@ def sweep(feature, obj, rails, curves_at, probes_at=None, cuts=(),
             before = after = 0.0
         try:
             run = Cylinder(leg, curves_at, tube, before, after) \
-                if tube and leg.straight() else \
-                _smooth_run(curves_at, probes_at, leg, before, after)
+                if tube and rails.steady and leg.straight() else \
+                _smooth_run(curves_at, probes_at, leg, before, after, off)
         except GSFeatureError:
             if not before and not after:
                 raise
             # no section past the corner: leave it open
-            run = _smooth_run(curves_at, probes_at, leg, 0.0, 0.0)
+            run = _smooth_run(curves_at, probes_at, leg, 0.0, 0.0, off)
             for c in corners:
                 c.open = c.open or k in (c.a, c.b)
         runs.append(run)
@@ -516,13 +594,18 @@ def sweep(feature, obj, rails, curves_at, probes_at=None, cuts=(),
         if left:
             p = left[0].point
             more = f" and {len(left) - 1} more" if len(left) > 1 else ""
+            why = ("the corner is too sharp, or the rail too short or too "
+                   "curved next to it. Round it with Curve Fillet"
+                   if rails.steady else
+                   "the section changes too much there. Round the corner "
+                   "with Curve Fillet, or give the same value at a place on "
+                   "both sides of it")
             feature.report(obj, GenSurfError(
                 "rail-corner",
                 "the two sides of the sweep could not be joined at the "
                 f"rail's corner near ({p.x:.6g}, {p.y:.6g}, {p.z:.6g})"
-                f"{more}, and are left open there; the corner is too "
-                "sharp, or the rail too short or too curved next to it. "
-                "Round it with Curve Fillet", ["Rail1"], severity=WARNING))
+                f"{more}, and are left open there; {why}", ["Rail1"],
+                severity=WARNING))
     else:
         faces = [face for run in runs for face in run.faces(cuts)]
     if len(faces) == 1 and not rails.joints():
@@ -604,13 +687,17 @@ class Cylinder:
         return [self.face(True, True)]
 
 
-def _smooth_run(curves_at, probes_at, leg, before, after):
+def _smooth_run(curves_at, probes_at, leg, before, after, off):
     """The surface of a leg, running on by the fractions before and
-    after past its ends."""
+    after past its ends. off: how far it may be from an exact section."""
     start, end = leg.start, leg.end
     count = max(3, math.ceil(_FEW * (end - start)))
     fs = [start + (end - start) * i / (count - 1) for i in range(count)]
     fs[-1] = end
+    if leg.stations:  # in the place of those next to them
+        room = (end - start) / (count - 1) / 4.0
+        fs = sorted({start, end, *leg.stations, *(f for f in fs if all(
+            abs(f - x) > room for x in leg.stations))})
     if before:
         fs = [start - before] + fs
     if after:
@@ -634,7 +721,7 @@ def _smooth_run(curves_at, probes_at, leg, before, after):
             if (a, b) not in gaps:
                 gaps[a, b] = _gap(surface, along[i], along[i + 1],
                                   probes_at(leg, mid))
-            if gaps[a, b] > _TOL:
+            if gaps[a, b] > off:
                 extra.append(mid)
         if not extra or len(fs) + len(extra) > _MOST:
             break

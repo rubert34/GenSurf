@@ -86,6 +86,10 @@ so.
 | **Extrude, Revolve, Sphere, Offset Surface** | Surfaces from a profile pushed along a direction, turned about an axis, a sphere, or a surface offset along its normals (**Make Solid** fills the space between the two). |
 | **Sweep** | A surface made by moving a profile along one or more rails. GenSurf has four sweeps, named by profile: *Curve* (any curve), *Ruled* (a straight line), *Arc* (a circle or arc) and *Conic* (an exact conic). Their modes are named by geometry, e.g. *2 rails*, *Rail + direction*, *Angle to surface*. |
 | **Solution** (sweeps) | Which of several possible lines or arcs is meant, counted from 0. The panel says how many there are. |
+| **Along the rail** (sweeps) | How a length, angle, radius, conic parameter or scale goes along rail 1: *Constant*; *Linear*, evenly from a value at the start to one at the end; *Smooth*, the same with a level start and end; *Curve*, as a drawn curve says. |
+| **In between** (sweeps) | The places along rail 1, in percent of its length, where a changing value is given as well. The section is exact there. |
+| **Drawn curve** (sweeps) | A curve whose height above a straight line gives a changing value. Its whole width is stretched over the whole rail. In a sketch the line is the sketch's horizontal axis, unless another is picked. |
+| **Turns added at the end** (sweeps) | Whole or part turns of 360° that an angle makes on the way, to twist the surface more than once around. |
 | **Join with surface** (sweeps) | Cuts the surface off along the line where the sweep touches it, and joins the part that carries on smoothly. |
 | **Conic parameter** | The fullness of a conic section: 0.5 is a parabola, below is an ellipse, above a hyperbola. |
 | **Loft** | A surface through ordered sections, optionally following any number of rails, with optional continuity to supports at the end sections and along the rails at its borders. |

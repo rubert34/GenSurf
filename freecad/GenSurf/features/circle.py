@@ -152,7 +152,7 @@ class Circle(Choosing, GSFeature):
             names |= {"Start", "End"}
         return names
 
-    def option_chosen(self, obj, name):
+    def option_chosen(self, obj, name, _before=None):
         """From a radius to a diameter and back, the circle stays."""
         if name != "SizeBy" or obj.Shape.isNull():
             return
