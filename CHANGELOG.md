@@ -310,6 +310,10 @@ current names of the operators.
   code, `package.xml` and the whole test suite on FreeCAD 26.3.
 
 ### Fixed
+- Fillets and chamfers on a solid from Make Solid or Cut came out wrong or were
+  refused when its surfaces faced inwards. This also goes for solids from
+  elsewhere. Recompute the Make Solid or Cut once.
+- Polyline: the corners keep their own radii when a point is deleted.
 - When a picked edge or face is no longer there after a change of the model,
   every tool says which one. Extract and Join gave a technical message.
 - Closed curves had a small jump of the curvature where they close: curves
