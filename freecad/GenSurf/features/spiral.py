@@ -58,8 +58,8 @@ class Spiral(GSFeature):
     FIRST = ("Mode",)
     INPUT_SLOTS = (
         ("Center", "Center point", ("Vertex",), False),
-        ("Support", "Plane (nothing: level, in X and Y)", ("Face",), True),
-        ("StartPoint", "Starting point (instead of radius and angle)",
+        ("Support", "Plane (else level, in X and Y)", ("Face",), True),
+        ("StartPoint", "Starting point (else radius and angle below)",
          ("Vertex",), True),
     )
     ENUMS = {

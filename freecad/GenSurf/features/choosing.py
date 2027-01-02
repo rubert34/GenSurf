@@ -146,7 +146,7 @@ class Choosing:
             self.report(obj, GenSurfError(
                 "solution-gone", "the one that was chosen is no longer "
                 "possible, so this is the one most like it. Press Another "
-                "Solution if a different one is meant", ("Solution",),
+                "solution if a different one is meant", ("Solution",),
                 severity=WARNING))
         return best
 

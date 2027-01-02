@@ -22,6 +22,7 @@ import Part
 from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
                    is_datum_plane, make_feature, resolve_linksub,
                    shape_beside)
+from .picks import shape_of
 from .registry import register
 
 
@@ -156,26 +157,56 @@ class Intersection(GSFeature):
         "CurveResult": ("Curve", "Points"),
         "SurfaceResult": ("Contour", "Surface"),
     }
+    LABELS = {"ExtendLinear1": "First goes on without end",
+              "ExtendLinear2": "Second goes on without end",
+              "CurveResult": "Where they overlap",
+              "SurfaceResult": "Inside the solid",
+              "NonCoplanarSegments": "Meet halfway if they miss"}
     PROPERTIES = (
         ("App::PropertyLinkSub", "Element1", "Intersection",
          "First element", None),
         ("App::PropertyLinkSub", "Element2", "Intersection",
          "Second element", None),
         ("App::PropertyBool", "ExtendLinear1", "Intersection",
-         "Extend the first element's linear supports for intersection",
-         False),
+         "Treat the first element, a straight line or a flat face, as if it "
+         "had no end", False),
         ("App::PropertyBool", "ExtendLinear2", "Intersection",
-         "Extend the second element's linear supports for intersection",
-         False),
+         "Treat the second element, a straight line or a flat face, as if it "
+         "had no end", False),
         ("App::PropertyEnumeration", "CurveResult", "Intersection",
          "Where the two run along each other: the shared curve, or the "
          "points where it ends", None),
         ("App::PropertyEnumeration", "SurfaceResult", "Intersection",
-         "Surface-part intersection: resulting element", None),
+         "Contour: the curve where the surface goes into the solid. Surface: "
+         "the part of the surface inside it", None),
         ("App::PropertyBool", "NonCoplanarSegments", "Intersection",
-         "Intersect non coplanar line segments (midpoint of the common "
-         "perpendicular)", False),
+         "Two lines that pass each other give the point halfway between them",
+         False),
     )
+
+    def unused(self, obj):
+        """What has no effect on the kinds of elements that were picked."""
+        names = {"ExtendLinear1", "ExtendLinear2", "CurveResult",
+                 "SurfaceResult", "NonCoplanarSegments"}
+        links = obj.Element1, obj.Element2
+        try:
+            shapes = [shape_of(link[0], *link[1][:1]) for link in links
+                      if link and not is_datum_plane(link)]
+        except Exception:  # noqa: BLE001 - gone: the build tells
+            return names
+        for k, link in enumerate(links, 1):
+            if link and not is_datum_plane(link) and \
+                    _linear(shape_of(link[0], *link[1][:1])) is not None:
+                names.discard(f"ExtendLinear{k}")
+        if all(links):
+            curves = [not shape.Faces for shape in shapes]
+            if any(curves):
+                names.discard("CurveResult")
+            if len(curves) == 2 and all(curves):
+                names.discard("NonCoplanarSegments")
+            if any(shape.Solids for shape in shapes):
+                names.discard("SurfaceResult")
+        return names
 
     def build(self, obj):
         links = obj.Element1, obj.Element2
@@ -233,9 +264,9 @@ class Intersection(GSFeature):
                 p1, p2 = pts[0]
                 return Part.Vertex((p1 + p2) * 0.5)
             raise GenSurfError(
-                "no-intersection", "the curves do not intersect (for skew "
-                "line segments, enable 'Intersect non coplanar line "
-                "segments')")
+                "no-intersection", "the curves do not intersect. Meet "
+                "halfway if they miss gives the point between two lines that "
+                "pass each other")
 
         # -- curve x surface (either order) --------------------------------
         if a_curve or b_curve:

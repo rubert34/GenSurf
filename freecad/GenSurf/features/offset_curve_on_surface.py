@@ -46,9 +46,9 @@ class OffsetCurveOnSurface(GSFeature):
     REQUIRED_LINKS = ("Curve",)
     INPUT_SLOTS = (
         ("Curve", "Curve to offset", ("Edge", "Wire"), False),
-        ("Support", "Support surface (blank: curve's own plane)",
+        ("Support", "Surface it lies on (else the curve's own plane)",
          ("Face", "Shell"), True),
-        ("Point", "Point the offset passes through (optional)",
+        ("Point", "Point that it goes through (optional)",
          ("Vertex",), True),
     )
     ENUMS = {
@@ -67,24 +67,25 @@ class OffsetCurveOnSurface(GSFeature):
         ("App::PropertyLinkSub", "Support", "Offset Curve",
          "Support surface the offset lies on", None),
         ("App::PropertyDistance", "Distance", "Offset Curve",
-         "Offset distance", "1 mm"),
+         "Distance from the curve; where it changes, at the start", "1 mm"),
         ("App::PropertyLinkSub", "Point", "Offset Curve",
          "Overrides Distance: the offset passes through this point",
          None),
         ("App::PropertyEnumeration", "DistanceMode", "Offset Curve",
-         "Distance measured straight (Euclidean) or along the support "
-         "(Geodesic)", None),
-        ("App::PropertyEnumeration", "CornerType", "Offset Curve",
-         "Corner treatment on planar supports", None),
-        ("App::PropertyBool", "ReverseDirection", "Offset Curve",
-         "Offset to the other side", False),
-        ("App::PropertyBool", "BothSides", "Offset Curve",
-         "Create the offset on both sides", False),
+         "Euclidean: in a straight line. Geodesic: along the surface, as "
+         "with a tape measure", None),
         ("App::PropertyEnumeration", "DistanceChange", "Offset Curve",
          "Constant, or changing evenly or with a smooth start and end from "
          "Distance to EndDistance", None),
         ("App::PropertyDistance", "EndDistance", "Offset Curve",
          "Distance at the end of the curve, where it changes", "2 mm"),
+        ("App::PropertyEnumeration", "CornerType", "Offset Curve",
+         "Outside a corner of the curve: both sides go on until they meet, "
+         "or an arc", None),
+        ("App::PropertyBool", "ReverseDirection", "Offset Curve",
+         "Offset to the other side", False),
+        ("App::PropertyBool", "BothSides", "Offset Curve",
+         "Create the offset on both sides", False),
         ("App::PropertyInteger", "Copies", "Offset Curve",
          "How many curves on each side, at equal steps", 1),
         ("App::PropertyBool", "ToBorder", "Offset Curve",
@@ -377,8 +378,8 @@ class OffsetCurveOnSurface(GSFeature):
             s = t.cross(normal)
             if s.Length < 1e-9:
                 raise GSFeatureError(
-                    "the line is parallel to the offset plane normal — "
-                    "give a support surface")
+                    "the line stands square to the plane: pick a surface "
+                    "that it lies on")
             s.normalize()
             a = wire.Edges[0].Vertexes[0].Point + s * dist
             b = wire.Edges[0].Vertexes[-1].Point + s * dist
@@ -401,7 +402,8 @@ class OffsetCurveOnSurface(GSFeature):
         s = tangent.cross(n)
         if s.Length < 1e-9:
             raise GSFeatureError(
-                "curve tangent is parallel to the surface normal")
+                "the curve stands square to the surface somewhere, so it has "
+                "no side there: pick the surface that it lies on")
         s.normalize()
         return s
 
@@ -486,8 +488,8 @@ class OffsetCurveOnSurface(GSFeature):
             s = tan.cross(n)
             if s.Length < 1e-9:
                 raise GSFeatureError(
-                    "the curve tangent is parallel to the plane normal "
-                    "— give a support surface")
+                    "the curve stands square to the plane there: pick a "
+                    "surface that it lies on")
             s.normalize()
         side = 1.0 if (pt - on_curve).dot(s) >= 0 else -1.0
         return dist * side
@@ -510,7 +512,8 @@ class OffsetCurveOnSurface(GSFeature):
             sup = resolve_linksub(obj.Support)
             faces = [sup] if sup.ShapeType == "Face" else sup.Faces
             if not faces:
-                raise GSFeatureError("support contains no surface")
+                raise GSFeatureError(
+                    "what is picked as the surface has no face")
             face = faces[0]
         else:
             plane = Part.makeCompound(wire.Edges).findPlane()
@@ -519,7 +522,8 @@ class OffsetCurveOnSurface(GSFeature):
                     wire.Edges[0].Curve, Part.Line)
                 if not is_line:
                     raise GSFeatureError(
-                        "a non-planar curve needs a support surface")
+                        "the curve is not flat: pick the surface that it "
+                        "lies on")
                 normal = App.Vector(0, 0, 1)  # default plane for a line
             else:
                 normal = plane.Axis

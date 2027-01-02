@@ -162,9 +162,9 @@ class BoundaryCurves(GSFeature):
     TYPE_ID = "GenSurf::BoundaryCurves"
     REQUIRED_LINKS = ("Edge",)
     INPUT_SLOTS = (
-        ("Edge", "Surface edge", ("Edge",), False),
-        ("Limit1", "Limit 1 (optional point)", ("Vertex",), True),
-        ("Limit2", "Limit 2 (optional point)", ("Vertex",), True),
+        ("Edge", "Edge of a surface", ("Edge",), False),
+        ("Limit1", "First limit: a point (optional)", ("Vertex",), True),
+        ("Limit2", "Second limit: a point (optional)", ("Vertex",), True),
     )
     ENUMS = {
         "Propagation": _PROP,
@@ -177,9 +177,11 @@ class BoundaryCurves(GSFeature):
         ("App::PropertyLinkSub", "Limit2", "Boundary",
          "Second limiting point", None),
         ("App::PropertyEnumeration", "Propagation", "Boundary",
-         "How far the boundary propagates from the picked edge", None),
+         "How far it goes on from the picked edge. Tangent: as long as it is "
+         "smooth. Connected: along all edges connected to it. Whole "
+         "boundary: all the way round. None: only the picked edge", None),
         ("App::PropertyAngle", "CornerAngle", "Boundary",
-         "Corner threshold for tangent propagation", "0.5 deg"),
+         "An angle above this is a corner, where it stops", "0.5 deg"),
     )
 
     def unused(self, obj):
@@ -193,10 +195,10 @@ class BoundaryCurves(GSFeature):
             return None
         linked, subs = link
         if not subs or not subs[0]:
-            raise GSFeatureError("limits must be vertex picks")
+            raise GSFeatureError("a limit has to be a point")
         v = shape_of(linked, subs[0])
         if v.ShapeType != "Vertex":
-            raise GSFeatureError("limits must be vertex picks")
+            raise GSFeatureError("a limit has to be a point")
         return App.Vector(v.Point)
 
     @staticmethod

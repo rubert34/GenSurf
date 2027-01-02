@@ -75,16 +75,17 @@ class BridgeCurve(GSFeature):
     REQUIRED_LINKS = ("Point1", "Point2")
     INPUT_SLOTS = (
         ("Point1", "End point of the first curve", ("Vertex",), False),
-        ("Curve1", "First curve (blank: the point's own curve)",
+        ("Curve1", "First curve (else the one its point is on)",
          ("Edge", "Wire"), True),
         ("Point2", "End point of the second curve", ("Vertex",), False),
-        ("Curve2", "Second curve (blank: the point's own curve)",
+        ("Curve2", "Second curve (else the one its point is on)",
          ("Edge", "Wire"), True),
     )
     ENUMS = {
         "Continuity1": CONTINUITY,
         "Continuity2": CONTINUITY,
     }
+    LABELS = {"TrimElements": "Join with the curves"}
     PROPERTIES = (
         ("App::PropertyLinkSub", "Point1", "Bridge",
          "End vertex on the first curve", None),
@@ -95,15 +96,17 @@ class BridgeCurve(GSFeature):
         ("App::PropertyEnumeration", "Continuity2", "Bridge",
          "Continuity with the second curve", None),
         ("App::PropertyFloat", "Tension1", "Bridge",
-         "Tension on the first side (0.1 - 5)", 1.0),
+         "How long the bridge keeps the direction it starts in on this side: "
+         "1 is natural, more holds it longer (0.1 to 5)", 1.0),
         ("App::PropertyFloat", "Tension2", "Bridge",
-         "Tension on the second side (0.1 - 5)", 1.0),
+         "How long the bridge keeps the direction it starts in on this side: "
+         "1 is natural, more holds it longer (0.1 to 5)", 1.0),
         ("App::PropertyLinkSub", "Curve1", "Bridge",
          "Explicit first curve (else the point's own object)", None),
         ("App::PropertyLinkSub", "Curve2", "Bridge",
          "Explicit second curve (else the point's own object)", None),
         ("App::PropertyBool", "TrimElements", "Bridge",
-         "Assemble both curves and the bridge into one element", False),
+         "Both curves and the bridge become one curve", False),
     )
 
     def __init__(self, obj):
@@ -120,11 +123,11 @@ class BridgeCurve(GSFeature):
         linked, subs = link
         if not subs or not subs[0]:
             raise GSFeatureError(
-                "pick an END POINT (vertex) of the curve, not the whole "
-                "object")
+                "pick an end point of the curve, not the whole object")
         picked = shape_of(linked, subs[0])
         if picked.ShapeType != "Vertex":
-            raise GSFeatureError("the pick must be a vertex")
+            raise GSFeatureError(
+                "that is not a point: pick an end of the curve")
         from .base import resolve_linksub
         curve_shape = resolve_linksub(curve_link) if curve_link \
             else whole_of(linked, subs[0])

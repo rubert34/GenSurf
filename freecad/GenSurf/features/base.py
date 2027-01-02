@@ -473,7 +473,7 @@ def axis_from_link(link):
         shape = shape.Edges[0]
     if shape.ShapeType != "Edge" or not isinstance(shape.Curve, Part.Line):
         raise GSFeatureError(
-            "axis reference must be a straight edge or a datum axis")
+            "the axis has to be a straight edge or a datum axis")
     start = shape.Vertexes[0].Point if shape.Vertexes \
         else shape.Curve.Location   # a datum line has no ends
     return start, App.Vector(shape.Curve.Direction)
@@ -500,8 +500,8 @@ def direction_from_ref(shape):
         return axis.negative() if shape.Orientation == "Reversed" and \
             picks.outward() else axis
     raise GSFeatureError(
-        "direction reference must be a straight edge or a planar face "
-        f"(got a {shape.ShapeType})")
+        "what is picked gives no direction: pick a straight edge, an axis or "
+        "a flat face")
 
 
 def profile_plane_normal(wires):

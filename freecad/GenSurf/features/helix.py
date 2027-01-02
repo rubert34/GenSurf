@@ -32,38 +32,48 @@ class Helix(GSFeature):
     REQUIRED_LINKS = ("StartPoint", "Axis")
     INPUT_SLOTS = (
         ("StartPoint", "Starting point", ("Vertex",), False),
-        ("Axis", "Axis (straight edge)", ("Edge",), False),
+        ("Axis", "Axis: straight edge or datum axis", ("Edge",), False),
     )
     ENUMS = {
         "HelixType": _TYPES,
         "Orientation": ("Counterclockwise", "Clockwise"),
         "Way": ("Inward", "Outward"),
     }
+    LABELS = {"HelixType": "Given", "Revolutions": "Turns",
+              "StartingAngle": "Start angle", "Way": "Gets",
+              "ReverseDirection": "Down the axis"}
     PROPERTIES = (
         ("App::PropertyEnumeration", "HelixType", "Helix",
-         "Which two of pitch / revolutions / height define the helix",
+         "Which two of pitch, turns and height are given; the third follows",
          None),
         ("App::PropertyLinkSub", "StartPoint", "Helix",
-         "Starting point (sets the radius)", None),
+         "Where the helix starts; its distance to the axis is the radius",
+         None),
         ("App::PropertyLinkSub", "Axis", "Helix",
-         "Helix axis", None),
+         "The line that the helix winds around", None),
         ("App::PropertyDistance", "Pitch", "Helix",
-         "Height gained per revolution", "5 mm"),
+         "Distance from one turn to the next, along the axis", "5 mm"),
         ("App::PropertyFloat", "Revolutions", "Helix",
-         "Number of revolutions", 5.0),
+         "How many times it goes around", 5.0),
         ("App::PropertyDistance", "Height", "Helix",
-         "Total helix height", "25 mm"),
+         "How long it is along the axis", "25 mm"),
         ("App::PropertyEnumeration", "Orientation", "Helix",
-         "Winding sense seen along the axis", None),
+         "Which way round, seen from the end it climbs to", None),
         ("App::PropertyAngle", "StartingAngle", "Helix",
-         "Angular offset of the start around the axis", "0 deg"),
+         "Starts this far around the axis from the starting point", "0 deg"),
         ("App::PropertyAngle", "TaperAngle", "Helix",
-         "Cone half-angle of the radius variation", "0 deg"),
+         "Angle between the side of the cone that it lies on and the axis; "
+         "0: a cylinder", "0 deg"),
         ("App::PropertyEnumeration", "Way", "Helix",
-         "Taper the radius inward or outward while climbing", None),
+         "Inward: narrower along the axis. Outward: wider", None),
         ("App::PropertyBool", "ReverseDirection", "Helix",
-         "Wind down the axis instead of up", False),
+         "Go the other way along the axis", False),
     )
+
+    def unused(self, obj):
+        idle = {"Pitch and Revolution": "Height", "Height and Pitch":
+                "Revolutions"}.get(obj.HelixType, "Pitch")
+        return {idle} if obj.TaperAngle.Value else {idle, "Way"}
 
     def build(self, obj):
         base, d = axis_from_link(obj.Axis)
@@ -81,21 +91,21 @@ class Helix(GSFeature):
         revs = obj.Revolutions
         if kind == "Pitch and Revolution":
             if pitch < 1e-9 or revs < 1e-9:
-                raise GSFeatureError("pitch and revolutions must be > 0")
+                raise GSFeatureError("pitch and turns have to be larger than 0")
             height = pitch * revs
         elif kind == "Height and Pitch":
             if pitch < 1e-9 or height < 1e-9:
-                raise GSFeatureError("height and pitch must be > 0")
+                raise GSFeatureError("height and pitch have to be larger than 0")
         else:  # Height and Revolution
             if height < 1e-9 or revs < 1e-9:
-                raise GSFeatureError("height and revolutions must be > 0")
+                raise GSFeatureError("height and turns have to be larger than 0")
             pitch = height / revs
 
         taper = obj.TaperAngle.getValueAs("deg").Value
         if obj.Way == "Inward":
             taper = -taper
         if taper <= -90 + 1e-9 or taper >= 90 - 1e-9:
-            raise GSFeatureError("taper angle must be within ±90°")
+            raise GSFeatureError("the taper angle has to be less than 90°")
         # an inward taper must not shrink the radius through zero
         end_radius = radius + height * math.tan(math.radians(taper))
         if end_radius < 1e-6:

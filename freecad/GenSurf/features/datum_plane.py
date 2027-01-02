@@ -69,6 +69,10 @@ class DatumPlane(GSFeature):
         ("Axes", "Coordinate system (else that of the document)", (), True),
     )
     ENUMS = {"PlaneType": tuple(_NEEDS)}
+    LABELS = {"PlaneType": "Type", "Ratio": "Ratio (0 to 1)",
+              "EquationA": "a", "EquationB": "b", "EquationC": "c",
+              "EquationD": "d", "Opposite": "Other way round",
+              "Size": "Shown size"}
     PROPERTIES = (
         ("App::PropertyEnumeration", "PlaneType", "Plane",
          "How the plane is defined", None),
@@ -120,7 +124,8 @@ class DatumPlane(GSFeature):
          "Offset: to the other side. Else: the same plane, facing the other "
          "way", False),
         ("App::PropertyLength", "Size", "Display",
-         "Half-size of the displayed patch", "50 mm"),
+         "How large it is drawn, from the middle to a side. It has no effect "
+         "on what is built with it", "50 mm"),
     )
 
     #: what the last build found out, for the panel
@@ -131,6 +136,14 @@ class DatumPlane(GSFeature):
         if obj.PlaneType == "Tangent" and not obj.Support:
             needs += ("Point",)
         return needs
+
+    def called(self, obj, prop):
+        """What an input is called in this definition."""
+        if prop == "Point" and prop in _NEEDS[obj.PlaneType][1]:
+            return {"Across a Curve": "Point (else the ratio below)",
+                    "Equation": "Point (else the number d)"}.get(
+                        obj.PlaneType)
+        return None
 
     def unused(self, obj):
         needs, may = _NEEDS[obj.PlaneType]

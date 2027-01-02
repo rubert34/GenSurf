@@ -36,9 +36,9 @@ class TwoViewCurve(GSFeature):
     INPUT_SLOTS = (
         ("Curve1", "First view: curve or sketch", ("Edge", "Wire"), False),
         ("Curve2", "Second view: curve or sketch", ("Edge", "Wire"), False),
-        ("Direction1", "Seen along (nothing: square to the first curve)",
+        ("Direction1", "First view, seen along (else square to its curve)",
          ("Edge", "Face"), True),
-        ("Direction2", "Seen along (nothing: square to the second curve)",
+        ("Direction2", "Second view, seen along (else square to its curve)",
          ("Edge", "Face"), True),
     )
     LABELS = {"AllSolutions": "All solutions"}
