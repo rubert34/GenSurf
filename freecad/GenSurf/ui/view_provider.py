@@ -151,6 +151,7 @@ _PANELS = {
     "cut": ("cut_panel", "CutTaskPanel"),
     "blend": ("blend_panel", "BlendTaskPanel"),
     "developable": ("developable_panel", "DevelopableTaskPanel"),
+    "fill": ("fill_panel", "FillTaskPanel"),
     "fillet": ("fillet_panel", "FilletTaskPanel"),
     "loft": ("loft_panel", "LoftTaskPanel"),
     "network": ("network_panel", "NetworkTaskPanel"),

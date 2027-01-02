@@ -1581,8 +1581,8 @@ def test_fill_reaches_the_curvature_of_its_supports(doc, name):
 
 
 def test_fill_says_when_it_misses(doc):
-    """Two edges that want the patch to leave in opposite directions at
-    the corner they share."""
+    """Two edges that ask for planes at a right angle at the corner they
+    share: the corner is named, with both edges."""
     from freecad.GenSurf.features import make_fill
     flat = doc.addObject("Part::Feature", "flat")
     flat.Shape = Part.makePlane(30, 30, App.Vector(-30, 0, 0))
@@ -1603,9 +1603,10 @@ def test_fill_says_when_it_misses(doc):
     doc.recompute()
     assert fl.Shape.isValid()
     (issue,) = fl.Proxy.issues()
-    assert issue.key == "fill-not-tangent" and issue.severity == WARNING
+    assert issue.key == "corner-disagrees" and issue.severity == WARNING
+    assert "(0, 0, 0)" in issue.message and "90°" in issue.message
     assert issue.faulty_properties == ("BoundaryTangent",)
-    assert issue.sub_elements
+    assert len(issue.sub_elements) == 2
 
 
 def test_fill_saved_earlier_keeps_its_patch(doc):

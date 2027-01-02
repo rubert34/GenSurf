@@ -97,7 +97,12 @@ so.
 | **Along, Across** (Network) | The two directions of a grid of curves. A curve of one crosses every curve of the other, and none of its own. *Along* is the direction of the curve that was picked first. *First along*, *Last across* and so on are the curves on the borders. |
 | **Gap** (Network) | How far two curves that should cross miss each other. Up to the *largest gap* the surface runs half-way between them, or stays on those of one direction. |
 | **Unevenness** (Network) | How differently the curves of one direction are divided by those of the other, in percent of their length. The higher it is, the more the surface between the curves is a guess. |
-| **Fill** | An n-sided patch bounded by a closed loop of curves, with per-edge continuity and optional passing points. |
+| **Fill** | A surface inside a closed ring of edges that continues the surfaces around it. Each edge has its own continuity; rings inside the ring are holes; it can be led through points and curves. |
+| **Ring** | In Fill: the edges around the surface, in any order. Small gaps between them are closed. |
+| **Four Sides, Trimmed** | In Fill: a surface whose own four borders are the sides of the ring, or a larger one cut along the ring. *Automatic* takes four sides where the ring has four corners. |
+| **Neighbour** | In Fill: the surface that is continued at an edge. It is the face the edge belongs to; for a curve that belongs to none it is picked. |
+| **Within** | In Fill: how far the surface may stay away from the points and curves inside, to be calmer. |
+| **Bulge** | In Fill: swells the surface by a height at its highest place. What is asked for at the edges stays. |
 | **Blend** | A surface between two curves with chosen continuity to the supports on each side. |
 | **Cut, Trim** | Cut (Split until 0.34) cuts one element by one or more others and keeps the picked part, the rest, or all parts. Trim cuts two or more elements by each other and joins what is kept, so each has to be cut through. The picked part is remembered as its *side* of each cutter, not as a place, so it stays the same part when the model changes. |
 | **Untrim** | Takes trims off again. *Hole*: a closed line of the border with no surface inside it; *Outline*: the border around the face. *Gap*: what closes the border where an edge of the outline is taken out; *Extend edges* continues the edges next to it until they meet or the surface ends, *Straight across* joins their ends. A surface or spline without limits of its own (plane, cylinder, line …) goes back to the element that was cut, or to the furthest points of what is left. |

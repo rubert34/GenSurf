@@ -918,6 +918,68 @@ def smooth_curve():
     return "options, notes, three marks, cancel"
 
 
+def fill_panel():
+    """Fill: edges by clicking, one list with a continuity for each, what
+    was measured at them in the list and in the 3D view; Cancel."""
+    from pivy import coin  # noqa: F401 — the 3D view needs it loaded
+    from freecad.GenSurf.ui import commands
+    doc = App.newDocument("SmokeFill")
+    try:
+        ball = doc.addObject("Part::Feature", "Ball")
+        ball.Shape = Part.makeSphere(30).cut(
+            Part.makeBox(30, 30, 80, App.Vector(-10, -10, 0)))
+        face = next(k for k, f in enumerate(ball.Shape.Faces, 1)
+                    if isinstance(f.Surface, Part.Sphere))
+        own = ball.Shape.Faces[face - 1]
+        names = [f"Edge{k}" for k, e in enumerate(ball.Shape.Edges, 1)
+                 if any(e.isSame(x) for x in own.Edges)
+                 and e.BoundBox.ZMin > 5 and not e.Degenerated]
+        loose = doc.addObject("Part::Feature", "Loose")
+        loose.Shape = Part.makeLine(App.Vector(0, 0, 90),
+                                    App.Vector(9, 0, 90))
+        scene = Gui.getDocument(doc.Name).ActiveView.getSceneGraph()
+        nodes = scene.getNumChildren()
+        commands._COMMANDS["GenSurf_Fill"].Activated()
+        panel = _active_panel()
+        fill = panel.obj
+        for name in names:
+            Gui.Selection.addSelection(ball, name)
+            _pump()
+        if len(panel._rows) != len(names) or not fill.Shape.isValid():
+            raise RuntimeError(f"{len(panel._rows)} rows for {names}: "
+                               f"{panel.notes.text()!r}")
+        buttons, result = panel._rows["Ball", names[0]]
+        if not buttons[1].isChecked() or "°" not in result.text():
+            raise RuntimeError(f"no result: {result.text()!r}")
+        buttons[2].click()
+        if fill.BoundaryCurvature != [(ball, (names[0],))] or \
+                "%" not in panel._rows["Ball", names[0]][1].text():
+            raise RuntimeError("Curvature was not taken")
+        if list(panel._rows)[0] != ("Ball", names[0]):
+            raise RuntimeError("the list changed its order")
+        if panel.overlay.content.getNumChildren() != len(names):
+            raise RuntimeError("the edges are not marked in the 3D view")
+        shown = {slot for slot, box in panel._boxes.items()
+                 if box.isVisibleTo(panel.form)}
+        if shown != {"Supports", "PassingPoints", "PassingCurves"}:
+            raise RuntimeError(f"inputs shown: {shown}")
+        Gui.Selection.addSelection(loose, "Edge1")
+        _pump()
+        if fill.Boundary != [(loose, ("Edge1",))]:
+            raise RuntimeError("a curve was not taken as Position")
+        Gui.Selection.addSelection(loose, "Edge1")
+        _pump()
+        if fill.Boundary or len(panel._rows) != len(names):
+            raise RuntimeError("a second click did not take it out")
+        said = panel._rows["Ball", names[0]][1].text()
+        panel.reject()
+        if scene.getNumChildren() != nodes or len(doc.Objects) != 2:
+            raise RuntimeError("Cancel left something behind")
+        return f"{len(names)} edges, {said}"
+    finally:
+        App.closeDocument(doc.Name)
+
+
 def smooth_fillet():
     """Edge Fillet: Curvature shows two more options, and says what came
     out."""
@@ -1942,6 +2004,7 @@ def run():
         check("developable surface", developable_panel)
         check("blend corners", blend_corners)
         check("smooth curve", smooth_curve)
+        check("fill panel", fill_panel)
         check("smooth fillet", smooth_fillet)
         check("rolled fillet", rolled_fillet)
         check("changing fillet", changing_fillet)

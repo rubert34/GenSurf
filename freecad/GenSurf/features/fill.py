@@ -1,326 +1,331 @@
-"""Fill — an n-sided patch bounded by a closed loop of curves, with
-per-edge continuity.
+"""Fill: a surface inside a closed ring of edges, that continues the
+surfaces around it.
 
-Two solvers can build the patch:
+Each edge has its own continuity: the fill only passes through it
+(Position), leaves the neighbouring surface without a crease (Tangent), or
+also goes on bending as that one does (Curvature). Rings inside the ring are
+holes. Points and curves inside it can be passed through or approached.
 
-* the kernel's constrained filling (BRepOffsetAPI_MakeFilling), which
-  takes each edge's support surface. Very close for Position and Tangent.
-  For Curvature it is not: in tests the patch left the edge bending the
-  opposite way, and its own error figures did not show it;
-* the kernel's plate solver (GeomPlate), led by rows of points that carry
-  each support on past the edge: one row for Tangent, two for Curvature.
+Since version 3 the surface is GenSurf's own (``fill_build``): the calmest
+one that meets these conditions, as a spline of degree 5. What the finished
+face does along each edge is measured against its neighbour, shown in the
+panel, and where it is not what was asked for a warning says where and by
+how much. Two neighbours that disagree at a corner cannot both be continued
+there: that is found before the surface is made, and said.
 
-Since version 2 each patch is measured against its supports
-(``continuity``), the better one is kept, and what it still misses is
-reported. Version 1 takes the constrained filling whenever it works.
+Earlier versions used the kernel's two solvers (``fill_before``).
 """
 
-import FreeCAD as App
-import Part
-from Part import GeomPlate
+from collections import namedtuple
 
-from .base import (GSFeature, GenSurfError, GSFeatureError, WARNING,
-                   resolve_linksublist, make_feature, curve_wires,
-                   KERNEL_ERRORS)
-from .continuity import CURVATURE, TANGENT, breaks
+import numpy as np
+
+import FreeCAD as App
+
+from . import fill_before
+from .base import (GSFeature, GenSurfError, WARNING, curve_wires,
+                   make_feature, resolve_linksublist)
+from .continuity import TANGENT
+from .fill_build import Filling
+from .fill_measure import gap_limit
+from .fill_ring import Side, place_text, smooth_parts
 from .picks import shape_of, whole_of
 from .registry import register
+from .skin import Skin, array
 
-#: version 2: spacing of the rows, in edge lengths; order of the plate's
-#: energy (the kernel's manual advises two more than the constraints');
-#: how closely the plate becomes a B-spline surface
-_REACH = 0.01
-_PLATE = {"Degree": 4}
-_MISSED = 1e-4  # of the size: how close the surface is to its points
-_FITTED = {"Tol3d": 1e-4, "MaxDistance": 1e-4, "MaxSegments": 40,
-           "MaxDegree": 8, "Continuity": "C2"}
+_ON = 1e-5          # of its length: an edge this close to a face is on it
+_ON_LEAST = 1e-3    # mm
+_PER_CURVE = 24     # places at which a curve inside is passed
+_TINY = 1e-5        # mm: no edge, but a slip of a sketch
 
+#: the links that hold the edges, by what is asked at them
+SLOTS = ("Boundary", "BoundaryTangent", "BoundaryCurvature")
+WORDS = ("Position", "Tangent", "Curvature")
 
-def _fit_plane(points):
-    """Best-fit plane (Newell's method) as the plate's init surface."""
-    centroid = App.Vector(0, 0, 0)
-    for p in points:
-        centroid += p
-    centroid = centroid * (1.0 / len(points))
-    normal = App.Vector(0, 0, 0)
-    for a, b in zip(points, points[1:] + points[:1]):
-        normal.x += (a.y - b.y) * (a.z + b.z)
-        normal.y += (a.z - b.z) * (a.x + b.x)
-        normal.z += (a.x - b.x) * (a.y + b.y)
-    if normal.Length < 1e-12:
-        normal = App.Vector(0, 0, 1)
-    normal.normalize()
-    return Part.Plane(centroid, normal)
-
-
-def _owner_face(linked, sub, edge):
-    for f in whole_of(linked, sub).Faces:
-        if any(edge.isSame(e) for e in f.Edges):
-            return f
-    raise GSFeatureError(
-        "a Tangent/Curvature boundary must be an edge of a surface "
-        f"({linked.Label} pick has no owning face)")
-
-
-def _support_rows(edge, face, order, n=15, reach=0.02, least=0.05):
-    """Constraint rows continuing the support past the edge: one row for
-    tangency (G1), two following the osculating cross-section for
-    curvature (G2). Rows cover the central 90% of the edge to avoid
-    fighting the corner constraints."""
-    from .extend_first import _osculating_continue
-
-    eps = max(edge.Length * reach, least)
-    surf = face.Surface
-    rows = {1: [], 2: []}
-    f0, f1 = edge.FirstParameter, edge.LastParameter
-    for i in range(n):
-        f = 0.05 + 0.9 * i / (n - 1)
-        p = edge.valueAt(f0 + f * (f1 - f0))
-        t_edge = edge.tangentAt(f0 + f * (f1 - f0))
-        u, v = surf.parameter(p)
-        normal = face.normalAt(u, v)
-        cross = normal.cross(t_edge)
-        if cross.Length < 1e-9:
-            continue
-        cross.normalize()
-        # point away from the support interior (toward the patch)
-        probe = p + cross * eps
-        if face.distToShape(Part.Vertex(probe))[0] < eps * 0.5:
-            cross = cross.negative()
-
-        if order == 1:
-            rows[1].append(p + cross * eps)
-        else:
-            # follow the support's curved cross-section outward
-            q1 = _surface_point(surf, p - cross * eps)
-            q2 = _surface_point(surf, p - cross * (2 * eps))
-            rows[1].append(_osculating_continue([q2, q1, p], eps))
-            rows[2].append(_osculating_continue([q2, q1, p], 2 * eps))
-
-    out = []
-    for pts in (rows[1], rows[2]):
-        if len(pts) >= 4:
-            bs = Part.BSplineCurve()
-            bs.interpolate(pts)
-            out.append(bs)
-    return out
-
-
-def _surface_point(surface, near):
-    u, v = surface.parameter(near)
-    return surface.value(u, v)
+#: one pick of the ring, measured: (object name, sub-element), the order
+#: asked for, gap in mm, angle in degrees, difference of curvature as a
+#: share of the larger one, whether all is as asked, and its middle
+Edge = namedtuple("Edge", "pick order gap angle curve good middle")
 
 
 class Fill(GSFeature):
     TYPE_ID = "GenSurf::Fill"
-    ALGO_VERSION = 2  # 2: the patch is measured, and the better one kept
-    REQUIRED_LINKS = ()  # boundary may live in any of the three slots
+    #: 2: the patch is measured, and the better one of the kernel's two
+    #: kept; 3: GenSurf's own surface
+    ALGO_VERSION = 3
+    REQUIRED_LINKS = ()  # the ring may be in any of the three slots
+    CUSTOM_PANEL = "fill"
     INPUT_SLOTS = (
-        ("Boundary", "Boundary — Position (curves / sketch edges)",
-         ("Edge", "Wire"), True, True),
-        ("BoundaryTangent", "Boundary — Tangent (edges of a surface)",
-         ("Edge",), True, True),
-        ("BoundaryCurvature", "Boundary — Curvature (edges of a surface)",
-         ("Edge",), True, True),
-        ("PassingPoints", "Passing points (optional)",
-         ("Vertex",), True, True),
+        ("Boundary", "Edges, Position", ("Edge", "Wire"), True, True),
+        ("BoundaryTangent", "Edges, Tangent", ("Edge",), True, True),
+        ("BoundaryCurvature", "Edges, Curvature", ("Edge",), True, True),
+        ("Supports", "Neighbours (only if an edge does not show its own)",
+         ("Face",), True, True),
+        ("PassingPoints", "Points inside (optional)", ("Vertex",), True,
+         True),
+        ("PassingCurves", "Curves inside (optional)", ("Edge", "Wire"), True,
+         True),
     )
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Boundary", "Fill",
-         "Boundary curves joined with Position (G0) continuity", None),
+         "Edges the surface passes through (Position, G0)", None),
         ("App::PropertyLinkSubList", "BoundaryTangent", "Fill",
-         "Boundary edges joined tangent (G1) to their surface", None),
+         "Edges where it is tangent to the neighbouring surface (G1)", None),
         ("App::PropertyLinkSubList", "BoundaryCurvature", "Fill",
-         "Boundary edges joined curvature-continuous (G2)", None),
+         "Edges where it also has the curvature of the neighbouring surface "
+         "(G2)", None),
+        ("App::PropertyLinkSubList", "Supports", "Fill",
+         "Neighbouring faces, for an edge that belongs to none (a curve) or "
+         "to two", None),
         ("App::PropertyLinkSubList", "PassingPoints", "Fill",
-         "Optional points the patch must pass through", None),
+         "Points inside the ring that the surface goes through", None),
+        ("App::PropertyLinkSubList", "PassingCurves", "Fill",
+         "Curves inside the ring that the surface goes through", None),
+        ("App::PropertyLength", "PassWithin", "Fill",
+         "How far the surface may stay away from the points and curves "
+         "inside. 0: exactly through them. More: it comes as near as this, "
+         "and is calmer", None),
+        ("App::PropertyEnumeration", "Layout", "Fill",
+         "Four Sides: a surface whose own borders are the four sides of the "
+         "ring. Trimmed: a larger one, cut along the ring. Automatic: four "
+         "sides if the ring has four corners, else trimmed", None),
+        ("App::PropertyDistance", "Bulge", "Fill",
+         "Swells the surface by this much at its highest place; all that is "
+         "asked for at the edges stays. Negative: to the other side", None),
+        ("App::PropertyLength", "CloseGaps", "Fill",
+         "Gaps between the ends of two edges up to this size are closed, and "
+         "said; a larger one is an error", "0.1 mm"),
     )
+    ENUMS = {"Layout": ("Automatic", "Four Sides", "Trimmed")}
+    SEGMENTED = ("Layout",)
+    LABELS = {"Layout": "Surface", "CloseGaps": "Close gaps up to",
+              "PassWithin": "Within"}
+
+    #: what the last build found out, for the panel
+    finding = ""
+    measured = ()
+
+    def unused(self, obj):
+        if self.algo_version(obj) < 3:
+            return {"Supports", "PassingCurves", "PassWithin", "Layout",
+                    "Bulge", "CloseGaps"}
+        return set() if obj.PassingPoints or obj.PassingCurves \
+            else {"PassWithin"}
+
+    # -- inputs ------------------------------------------------------------
+
+    def _sides(self, obj):
+        """The edges of the ring, with the faces each may continue."""
+        sides, named = [], [
+            (face, linked.Name) for linked, subs in obj.Supports or []
+            for sub in subs or ("",) for face in shape_of(linked, sub).Faces]
+        for order, slot in enumerate(SLOTS):
+            links = getattr(obj, slot) or []
+            resolve_linksublist(links)   # says what is gone
+            for linked, subs in links:
+                for sub in subs or ("",):
+                    shape = shape_of(linked, sub)
+                    edges = [shape] if shape.ShapeType == "Edge" \
+                        else shape.Edges or curve_wires(shape)
+                    for edge in edges:
+                        if edge.Degenerated or edge.Length < _TINY:
+                            continue
+                        pick = linked.Name, sub
+                        faces = self._faces(linked, sub, edge, named, pick) \
+                            if order else ()
+                        sides += [Side(part, order, faces, pick, label=(
+                            f"{linked.Label}.{sub}" if sub
+                            else linked.Label))
+                                  for part in smooth_parts(edge)]
+        return sides
 
     @staticmethod
-    def _constrained_picks(links, order):
-        """Yield (edge, owner_face, order, (object name, sub-element))
-        for support-bound slots."""
-        for entry in links or []:
-            linked, subs = entry
-            for sub in (subs if subs else ("",)):
-                shape = shape_of(linked, sub)
-                # use the RAW edges: wrapping through Part.Wire heals
-                # them and breaks the isSame ownership match below
-                edges = [shape] if shape.ShapeType == "Edge" \
-                    else shape.Edges
-                for e in edges:
-                    yield (e, _owner_face(linked, sub, e), order,
-                           (linked.Name, sub))
-
-    def _collect(self, obj):
-        """(plain_edges, [(edge, support_face, order, pick)], points) or
-        None while the boundary is empty."""
-        plain, constrained = [], []
-        for shape in resolve_linksublist(obj.Boundary or []):
-            for w in curve_wires(shape):
-                plain.extend(w.Edges)
-        for links, order in ((obj.BoundaryTangent, 1),
-                             (obj.BoundaryCurvature, 2)):
-            constrained.extend(self._constrained_picks(links, order))
-        if not plain and not constrained:
-            App.Console.PrintWarning(
-                "[GenSurf] Fill: waiting for boundary curves\n")
-            return None
-        points = []
-        if obj.PassingPoints:
-            for shape in resolve_linksublist(obj.PassingPoints):
-                if shape.ShapeType != "Vertex":
-                    raise GSFeatureError(
-                        "passing points must be vertex picks")
-                points.append(App.Vector(shape.Point))
-        return plain, constrained, points
+    def _faces(linked, sub, edge, named, pick):
+        """What an edge may continue: a face picked as its neighbour, or
+        those it belongs to."""
+        near = max(_ON * edge.Length, _ON_LEAST)
+        first, last = edge.ParameterRange
+        places = [edge.valueAt(first + (last - first) * f)
+                  for f in (0.0, 0.3, 0.5, 0.8, 1.0)]
+        faces = []
+        for face, _name in named:
+            skin = Skin(face)
+            if all((face.Surface.value(*skin.parameter(p)) - p).Length < near
+                   for p in places) and skin.inside(
+                       *skin.parameter(places[2]), near):
+                faces.append(face)
+        if not faces:
+            faces = [f for f in whole_of(linked, sub).Faces
+                     if any(edge.isSame(e) for e in f.Edges)]
+        if not faces:
+            raise GenSurfError(
+                "edge-alone", f"{linked.Label}{'.' if sub else ''}{sub} "
+                "belongs to no surface, so there is nothing to continue: "
+                "pick the surface next to it under Neighbours, or ask for "
+                "Position only", ("BoundaryTangent", "BoundaryCurvature",
+                                  "Supports"), [pick])
+        return faces
 
     @staticmethod
-    def _check_loop(all_edges):
-        sorter = getattr(Part, "sortEdges", None) or Part.__sortEdges__
-        groups = sorter(list(all_edges))
-        if len(groups) != 1:
-            raise GSFeatureError(
-                f"boundary splits into {len(groups)} separate chains — "
-                "it must form one connected loop")
-        wire = Part.Wire(groups[0])
-        if not wire.isClosed():
-            raise GSFeatureError(
-                "boundary is not closed — the curves must form a loop")
-        return wire
+    def _inside(obj):
+        """(places to pass, [how each group of them is called])"""
+        places, names = [], []
+        for k, shape in enumerate(resolve_linksublist(obj.PassingPoints), 1):
+            if not shape.Vertexes or shape.Edges:
+                raise GenSurfError("point-expected", "the points inside must "
+                                   "be points", ("PassingPoints",))
+            for vertex in shape.Vertexes:
+                places.append(array(vertex.Point))
+                names.append(f"point {k}")
+        for k, shape in enumerate(resolve_linksublist(obj.PassingCurves), 1):
+            for edge in shape.Edges:
+                if edge.Length < _TINY:
+                    continue
+                own = Side(edge, 0).points(np.linspace(0, 1, _PER_CURVE))
+                places += list(own)
+                names += [f"curve {k}"] * len(own)
+        return np.array(places).reshape(-1, 3), names
 
-    def _build_filling(self, plain, constrained, points):
-        """True per-edge continuity via BRepOffsetAPI_MakeFilling."""
-        mf = Part.BRepOffsetAPI.MakeFilling()
-        for e in plain:
-            mf.add(Constraint=e, Order=0, IsBound=True)
-        for e, face, order, _pick in constrained:
-            mf.add(Constraint=e, Support=face, Order=order, IsBound=True)
-        for p in points:
-            mf.add(p)
-        mf.build()
-        if not mf.isDone():
-            raise GSFeatureError("filling solver did not converge")
-        result = mf.shape()
-        if result.isNull() or not result.Faces \
-                or result.Faces[0].Area < 1e-12:
-            raise GSFeatureError("fill produced no valid patch")
-        return result
-
-    @staticmethod
-    def _build_plate(wire, constrained, points, version):
-        """The plate solver, led by rows that continue the supports."""
-        rows = []
-        for e, face, order, _pick in constrained:
-            rows.extend(_support_rows(e, face, order) if version < 2 else
-                        _support_rows(e, face, order, reach=_REACH,
-                                      least=1e-3))
-        builder = GeomPlate.BuildPlateSurface(
-            _fit_plane(wire.discretize(Number=100)),
-            **(_PLATE if version >= 2 else {}))
-        for curve in [e.Curve.trim(*e.ParameterRange) for e in wire.Edges] \
-                + [r.trim(r.FirstParameter, r.LastParameter) for r in rows]:
-            builder.add(GeomPlate.CurveConstraint(curve, 0))
-        for p in points:
-            builder.add(GeomPlate.PointConstraint(p, 0))
-        try:
-            builder.perform()
-        except KERNEL_ERRORS as err:
-            raise GSFeatureError(f"plate solver failed: {err}")
-        if not builder.isDone():
-            raise GSFeatureError("plate solver did not converge")
-        approx = builder.surface().makeApprox(
-            **(_FITTED if version >= 2 else {}))
-        face = Part.Face(approx, wire)
-        face.validate()  # computes the boundary pcurves
-        if face.isNull() or not face.isValid() or face.Area < 1e-12:
-            raise GSFeatureError("fill produced no valid patch")
-        return face
-
-    @staticmethod
-    def _misses(patch, constrained):
-        """[(how far past its limit, angle, curvature ratio, order, pick)]
-        for the supported edges, the worst first."""
-        out = []
-        for e, face, order, pick in constrained:
-            angle, ratio = breaks(e, face, patch.Faces[0])
-            past = angle / TANGENT
-            if order == 2:
-                past = max(past, ratio / CURVATURE)
-            out.append((past, angle, ratio, order, pick))
-        return sorted(out, key=lambda miss: -miss[0])
-
-    def _report_misses(self, obj, misses):
-        """Say so where the patch is not what was asked for."""
-        past = [m for m in misses if m[0] > 1.0]
-        if not past:
-            return
-        _past, angle, ratio, order, pick = past[0]
-        where = f"{obj.Document.getObject(pick[0]).Label}.{pick[1]}"
-        many = f" ({len(past)} edges; the worst is {where})" \
-            if len(past) > 1 else f" ({where})"
-        if angle > TANGENT:
-            key, text = "fill-not-tangent", \
-                f"the patch meets its neighbour at {angle:.2g}° instead of " \
-                "tangent"
-        else:
-            key, text = "fill-not-curvature", \
-                "the patch is tangent, but its curvature differs from its " \
-                f"neighbour's by up to {100 * ratio:.0f} %"
-        self.report(obj, GenSurfError(
-            key, text + many,
-            sorted({"BoundaryTangent" if m[3] == 1 else "BoundaryCurvature"
-                    for m in past}),
-            [m[4] for m in past], WARNING))
+    # -- making it ---------------------------------------------------------
 
     def build(self, obj):
-        collected = self._collect(obj)
-        if collected is None:
-            return None  # idle: boundary not picked yet
-        plain, constrained, points = collected
-        wire = self._check_loop(plain + [c[0] for c in constrained])
-        version = self.algo_version(obj)
+        self.finding, self.measured = "", ()
+        if self.algo_version(obj) < 3:
+            return fill_before.build(self, obj)
+        sides = self._sides(obj)
+        if not sides:
+            App.Console.PrintMessage(
+                "[GenSurf] Fill: waiting for the edges of the ring\n")
+            return None
+        through, names = self._inside(obj)
+        filling = Filling(sides, obj.CloseGaps.Value, obj.Layout)
+        made = filling.make(through, obj.PassWithin.Value, obj.Bulge.Value)
+        self.measured = self._edges(made.found)
+        self._tell(obj, filling, made, through, names)
+        return made.face
 
-        def filling():
-            return self._build_filling(plain, constrained, points)
+    @staticmethod
+    def _edges(found):
+        """What was measured, for each pick."""
+        picks = {}
+        for f in found:
+            picks.setdefault((f.side.pick, f.side.order), []).append(f)
+        out = []
+        for (pick, order), own in picks.items():
+            longest = max(own, key=lambda f: f.side.length)
+            out.append(Edge(
+                pick, order, max(f.gap for f in own),
+                max(f.angle for f in own), max(f.curve for f in own),
+                max(f.past for f in own) <= 1.0,
+                App.Vector(*longest.side.points(np.array([0.5]))[0])))
+        return out
 
-        def plate():
-            return self._build_plate(wire, constrained, points, version)
+    # -- what to say -------------------------------------------------------
 
-        solvers = [filling, plate]
-        if version >= 2 and any(c[2] == 2 for c in constrained):
-            solvers.reverse()  # the likely better one first
-        best, problem = None, None
-        for solver in solvers:
-            try:
-                patch = solver()
-                misses = self._misses(patch, constrained)
-            except (*KERNEL_ERRORS, GSFeatureError) as err:
-                problem = err
-                continue
-            if best is None or misses[0][0] < best[1][0][0]:
-                best = patch, misses
-            if version < 2 or not misses or misses[0][0] <= 1.0:
-                break
-        if best is None:
-            raise problem if isinstance(problem, GSFeatureError) \
-                else GSFeatureError(f"fill failed: {problem}")
-        self._report_misses(obj, best[1])
-        self._report_points(obj, best[0], points)
-        return best[0]
-
-    def _report_points(self, obj, patch, points):
-        size = patch.BoundBox.DiagonalLength
-        missed = [(patch.distToShape(Part.Vertex(p))[0], i)
-                  for i, p in enumerate(points, 1)]
-        missed = [(far, i) for far, i in missed if far > _MISSED * size]
-        if missed:
-            far = max(missed)[0]
+    def _tell(self, obj, filling, made, through, names):
+        notes = [made.kind]
+        if filling.gaps:
+            gap, place = filling.gaps[0]
+            notes.append(
+                f"Closed {len(filling.gaps)} gap"
+                f"{'s' if len(filling.gaps) > 1 else ''} in the ring, "
+                f"the largest of {gap:.2g} mm at {place_text(place)}.")
+        self.finding = "\n".join(notes + filling.notes)
+        if obj.Layout == "Four Sides" and not made.four:
             self.report(obj, GenSurfError(
-                "points-missed", "the surface does not go through passing "
-                f"point {', '.join(str(i) for _f, i in missed)}, by up to "
-                f"{far:.3g} mm: it lies outside the boundary, or too close "
-                "to it", ("PassingPoints",), severity=WARNING))
+                "layout-not-four", "this ring does not have four sides that "
+                "suit a surface of its own: the surface is trimmed",
+                ("Layout",), severity=WARNING))
+        self._tell_corners(obj, filling)
+        self._tell_misses(obj, made.found, filling.size)
+        if made.folds:
+            self.report(obj, GenSurfError(
+                "fill-folds", "the surface turns over on itself somewhere "
+                "inside: ask for less at some edges (Position), or divide "
+                "the ring in two", severity=WARNING))
+        self._tell_inside(obj, filling, made, through, names)
+
+    def _tell_corners(self, obj, filling):
+        """Where the neighbours contradict each other."""
+        bad = [c for c in filling.corners if c.disagrees()]
+        if not bad:
+            return
+        worst = max(bad, key=lambda c: (
+            round(c.lean, 2) if c.lean > TANGENT else 0.0,
+            min(s.order for s in c.sides), c.bend, c.twist))
+        one, two = sorted(worst.sides, key=lambda s: -s.order)
+        if worst.lean <= TANGENT:
+            share = 100 * max(worst.bend, worst.twist)
+            what = f"the curvatures asked for along {one.name()} and " \
+                f"{two.name()} differ by {share:.0f} %"
+        elif two.order:
+            what = f"{one.name()} and {two.name()} ask for surfaces that " \
+                f"lean {worst.lean:.3g}° differently"
+        else:
+            what = f"{two.name()} runs {worst.lean:.3g}° out of the " \
+                f"surface that is continued at {one.name()}"
+        more = f" The same at {len(bad) - 1} more corner" \
+            f"{'s' if len(bad) > 2 else ''}." if len(bad) > 1 else ""
+        self.report(obj, GenSurfError(
+            "corner-disagrees", f"at the corner {place_text(worst.point)}, "
+            f"{what}: no smooth surface can do both there. Nearest to the "
+            f"corner, over {100 * worst.reach:.0f} % of each edge, the fill "
+            f"is in between.{more}",
+            self._slots(s.order for c in bad for s in c.sides if s.order),
+            [s.pick for s in worst.sides], WARNING))
+
+    @staticmethod
+    def _slots(orders):
+        return [SLOTS[k] for k in sorted(set(orders))]
+
+    def _tell_misses(self, obj, found, size):
+        past = sorted((f for f in found if f.past > 1.0),
+                      key=lambda f: -f.past)
+        if not past:
+            return
+        worst = past[0]
+        where = f"{worst.side.name()}, near {place_text(worst.point)}"
+        if worst.gap > gap_limit(size) and \
+                worst.gap / gap_limit(size) >= worst.past - 1e-9:
+            key, text = "fill-off-edge", \
+                f"the surface misses {where}, by {worst.gap:.2g} mm"
+        elif worst.angle > TANGENT:
+            key, text = "fill-not-tangent", \
+                f"the surface meets its neighbour at {worst.angle:.2g}° " \
+                f"instead of tangent along {where}: try Position there"
+        else:
+            key, text = "fill-not-curvature", \
+                "the surface is tangent, but its curvature differs from its " \
+                f"neighbour's by up to {100 * worst.curve:.0f} % along " \
+                f"{where}: try Tangent there"
+        if len(past) > 1:
+            text += f" ({len(past)} edges miss; this is the worst)"
+        self.report(obj, GenSurfError(
+            key, text, self._slots(f.side.order for f in past),
+            [f.side.pick for f in past], WARNING))
+
+    def _tell_inside(self, obj, filling, made, through, names):
+        """Points and curves that are not passed as asked."""
+        if not len(through):
+            return
+        limit = max(obj.PassWithin.Value, gap_limit(filling.size)) * 1.01
+        bad = [(far, name) for far, name in zip(made.misses, names)
+               if far > limit]
+        if not bad:
+            if obj.PassWithin.Value:
+                self.finding += "\nIt comes within " \
+                    f"{max(made.misses):.2g} mm of all that is inside."
+            return
+        far = max(bad)[0]
+        which = ", ".join(dict.fromkeys(name for _far, name in bad))
+        slots = [slot for slot, word in (("PassingPoints", "point"),
+                                         ("PassingCurves", "curve"))
+                 if word in which]
+        self.report(obj, GenSurfError(
+            "points-missed", f"the surface does not go through {which}"
+            + (": not inside the ring" if np.isinf(far) else
+               f", by up to {far:.3g} mm: too close to an edge, or to "
+               "another point"), slots, severity=WARNING))
 
 
 def make_fill(doc, name="Fill"):
