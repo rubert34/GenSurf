@@ -197,13 +197,22 @@ class Polyline(GSFeature):
                     else "")
                 break
         else:
-            turn, room = both[0], _room(both, lines)
-            text = f"Point {both[1].corner.number} needs the room as well" + (
-                f": the largest one for both is {_rounded_down(room)} mm"
-                if room > _SAME else "")
+            turn = both[0]
+            group, room, text = [turn], 0.0, ""
+            for _ in turns:     # its neighbours leave it none
+                group += {t for a, b, _size in lines for s, t in (
+                    (a, b), (b, a)) if s in group and t and t.length and
+                    t not in group}
+                room = _room(group, lines)
+                if room > _SAME:
+                    others = sorted(t.corner.number for t in group[1:])
+                    text = "There is none left next to point " \
+                        f"{' and '.join(map(str, others))}: the largest " \
+                        f"one for all of them is {_rounded_down(room)} mm"
+                    break
         number, radius = turn.corner.number, turn.corner.radius
         text = f"point {number}: there is no room for a radius of " \
-            f"{radius:g} mm. {text}"
+            f"{radius:g} mm{text and '. '}{text}"
         own = radius_entries(obj)
         if number not in own and len(turns) > 1:
             room = _room([t for t in turns if t.corner.number not in own],

@@ -117,11 +117,13 @@ class TwoViewCurve(GSFeature):
     def _nothing(tried):
         """Why there is no curve."""
         names = ("Curve1", "Curve2")
-        if any(not view.legs for c in tried for view in c.views):
+        if any(not one.legs and not two.legs and
+               one.heights() == two.heights() for c in tried
+               for one, two in (c.views,)):
             return GenSurfError(
-                "views-edge-on", "one of the curves runs straight across "
-                "what both views show, where the other one is not, or is "
-                "straight as well: nothing says how the curve goes there",
+                "views-edge-on", "from these directions each curve is only a "
+                "straight line across the other view, and any curve in the "
+                "plane they span looks like that. Pick another direction",
                 names)
         ranges = [[c.views[k].heights() for c in tried] for k in (0, 1)]
         (a, b), (c, d) = ((min(r[0] for r in own), max(r[1] for r in own))

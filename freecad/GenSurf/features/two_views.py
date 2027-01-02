@@ -30,7 +30,6 @@ import Part
 
 from .base import GenSurfError
 from .seen_curve import Conic, Straight, View, level_out
-from .smooth import Cubic, Line, basis
 
 FIT = 1e-5          # mm: how closely a curve is drawn
 _ROUND = 1e-6       # of its size, where that is less
@@ -38,6 +37,7 @@ _NEAR = 1e-6        # mm: heights this close are the same one
 _LEAST = math.sin(math.radians(0.1))    # directions closer than this
 _STEEP = 1e4        # a line steeper than this is no way to shear a curve
 _MOST = 1500        # places that carry one edge
+_CHECKED = np.array((0.2, 0.5, 0.8))    # of the way from one to the next
 _ALIKE = 1e-9       # of its size: two curves that rise alike
 
 
@@ -455,26 +455,25 @@ class Run:
         size = np.ptp(places, axis=0).max()
         x, params, places = self._thinned(x, params, places, size)
         ends = None if self.closed else (self._way(0), self._way(count))
-        shares = np.array((0.2, 0.5, 0.8))
         while True:
-            at = np.concatenate(([0.0], np.cumsum(np.linalg.norm(
-                np.diff(places, axis=0), axis=1))))
-            curve = _Through(at, places, ends)
-            between = at[:-1, None] + np.diff(at)[:, None] * shares
-            drawn = curve(between.ravel())
+            curve = _Through(places, ends)
             steps = np.diff(params, axis=0)
             for k, piece in enumerate(self.pieces):
                 if piece.period:    # a round that starts again
                     steps[:, k] -= piece.period * np.round(
                         steps[:, k] / piece.period)
-            guess = params[:-1, None] + steps[:, None] * shares[:, None]
-            miss = self._miss(drawn, guess.reshape(-1, 2)).reshape(
-                -1, len(shares)).max(axis=1)
-            more = np.nonzero(miss > self.fit)[0]
-            fine = np.diff(x)[more] > 1e-9
-            if not fine.any() or len(x) + len(more) > _MOST:
+            guess = params[:-1, None] + steps[:, None] * _CHECKED[:, None]
+            miss = self._miss(curve.between(_CHECKED).reshape(-1, 3),
+                              guess.reshape(-1, 2)).reshape(
+                                  len(steps), -1).max(axis=1)
+            more = np.nonzero((miss > self.fit) & (np.diff(x) > 1e-9))[0]
+            # half as far apart, they are 16 times closer
+            parts = np.clip(np.ceil((miss[more] / self.fit * 1.5) ** 0.25),
+                            2, 8).astype(int)
+            if not len(more) or len(x) + (parts - 1).sum() > _MOST:
                 return curve.edge(), float(miss.max())
-            new = (x[more[fine]] + x[more[fine] + 1]) / 2
+            new = np.concatenate([np.linspace(x[i], x[i + 1], n + 1)[1:-1]
+                                  for i, n in zip(more, parts)])
             p, _seen, q = self.at(new)
             x = np.concatenate((x, new))
             order = np.argsort(x)
@@ -514,43 +513,58 @@ class Run:
 
 class _Through:
     """A cubic spline through places, with the directions of its ends;
-    round without them."""
+    round without them, with the first place at the end again."""
 
-    def __init__(self, at, rows, ends):
-        if ends is not None:
-            cubic = Cubic(at)
-            self.knots, self.round = cubic.knots, False
-            self.poles = cubic.inverse @ np.vstack((rows, *ends))
-            return
-        # the kernel's own one has a jump in curvature where it closes
-        slopes = Line(at[:-1], rows[:-1], at[-1]).slopes
-        h = np.diff(at)[:, None]
-        one, two = rows[:-1] + h * slopes[:-1] / 3, rows[1:] \
-            - h * slopes[1:] / 3
-        poles = np.roll(one + (1.0 + np.roll(h, -1, axis=0) / h)
-                        * (two - one), 2, axis=0)
-        self.at, self.round = at, True
-        self.poles = np.concatenate((poles, poles[:3]))
-        wide = at[-1]
-        self.knots = np.concatenate((at[-4:-1] - wide, at, at[1:4] + wide))
+    def __init__(self, rows, ends):
+        size = np.linalg.norm(np.diff(rows, axis=0), axis=1)
+        self.at = np.concatenate(([0.0], np.cumsum(size)))
+        self.rows, self.round = rows, ends is None
+        h, n = size[:, None], len(rows)
+        way = np.diff(rows, axis=0) / h
+        # no jump in the second derivative at any place
+        m, goal = np.zeros((n, n)), np.zeros_like(rows)
+        i = np.arange(1, n - 1)
+        m[i, i - 1], m[i, i + 1] = size[1:], size[:-1]
+        m[i, i] = 2.0 * (size[1:] + size[:-1])
+        goal[1:-1] = 3.0 * (h[1:] * way[:-1] + h[:-1] * way[1:])
+        m[0, 0] = m[-1, -1] = 1.0
+        if self.round:
+            m[0, -1] = -1.0
+            m[-1, [0, 1]] = 2.0 * size[-1], size[-1]
+            m[-1, [-1, -2]] = 2.0 * size[0], size[0]
+            goal[-1] = 3.0 * (h[0] * way[-1] + h[-1] * way[0])
+        else:
+            goal[0], goal[-1] = ends
+        slopes = np.linalg.solve(m, goal)
+        # the inner control points of each piece
+        self.one = rows[:-1] + h * slopes[:-1] / 3.0
+        self.two = rows[1:] - h * slopes[1:] / 3.0
 
-    def __call__(self, s):
-        return basis(self.knots, s) @ self.poles
+    def between(self, shares):
+        """Places on each piece, at shares of it."""
+        s = shares[:, None]
+        return (self.rows[:-1, None] * (1 - s) ** 3
+                + 3.0 * self.one[:, None] * s * (1 - s) ** 2
+                + 3.0 * self.two[:, None] * s ** 2 * (1 - s)
+                + self.rows[1:, None] * s ** 3)
 
     def edge(self):
-        spline = Part.BSplineCurve()
+        """The kernel's own way to make a round one leaves a jump in
+        curvature where it closes."""
+        h = np.diff(self.at)[:, None]
+        poles = self.one + (1.0 + np.roll(h, -1, axis=0) / h) * (
+            self.two - self.one)
+        times = [1] * len(self.at)
         if self.round:
-            knots, count = self.at, len(self.at)
-            spline.buildFromPolesMultsKnots(
-                [App.Vector(*p) for p in self.poles[:-3]], [1] * count,
-                [float(k) for k in knots], True, 3)
+            poles = np.roll(poles, 2, axis=0)
         else:
-            inner = [float(k) for k in self.knots[4:-4]]
-            spline.buildFromPolesMultsKnots(
-                [App.Vector(*p) for p in self.poles],
-                [4, *[1] * len(inner), 4],
-                [float(self.knots[0]), *inner, float(self.knots[-1])],
-                False, 3)
+            poles = np.vstack((self.rows[0], self.one[0], poles[:-1],
+                               self.two[-1], self.rows[-1]))
+            times[0] = times[-1] = 4
+        spline = Part.BSplineCurve()
+        spline.buildFromPolesMultsKnots(
+            [App.Vector(*p) for p in poles], times,
+            [float(x) for x in self.at], self.round, 3)
         return spline.toShape()
 
 

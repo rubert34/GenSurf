@@ -166,7 +166,7 @@ ICONS["Helix"] = (
     rcurve("M9 20 Q 32 10 55 11", w=4.4)
 )
 
-def _spiral(turns=2.7, start=3.0, end=28.0, steps=27):
+def _spiral(turns=2.05, start=3.0, end=28.0, steps=22):
     """Rounded through the corners of a polygon that winds outwards."""
     pts = []
     for k in range(steps + 1):
@@ -179,7 +179,7 @@ def _spiral(turns=2.7, start=3.0, end=28.0, steps=27):
 
 ICONS["Spiral"] = (
     bcurve("M31 33 L 62 33", w=2.6, dash="6 4") +
-    rcurve(_spiral(), w=4.2) +
+    rcurve(_spiral(), w=4) +
     dot(31, 33, 4.5)
 )
 
