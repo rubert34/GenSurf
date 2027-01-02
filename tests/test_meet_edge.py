@@ -501,3 +501,22 @@ def test_a_target_that_runs_away_from_the_edge(doc):
     ahead = Part.makeLine(V(150, 0, 0), V(150, -80, 0))
     obj = meet(doc, plate, (50, 0, 0), ahead, None, POSITION, good=False)
     assert error(obj)[0] == "meet-beside"
+
+
+def test_a_bezier_surface_and_its_own_edge(doc):
+    """Weights and all it is changed only within the reach."""
+    bent = Part.BezierSurface()
+    bent.increase(3, 2)
+    for i in range(1, 5):
+        for j in range(1, 4):
+            bent.setPole(i, j, V(30 * i, 25 * j - 24, i * j), 1 + (i * j) % 3)
+    floor = moved(Part.makePlane(200, 50).Faces[0], (0, -50, 0))
+    obj = meet(doc, bent.toShape(), (75, 1, 2), floor, (75, 0, 0), Reach=50)
+    surface = surface_of(obj)
+    edge = floor.Edges[int(named(floor, (75, 0, 0))[4:]) - 1]
+    assert_meets(measured(surface, ("v", 0), edge, floor.Surface), 1)
+    assert all((surface.value(u, v) - bent.value(u, v)).Length < 1e-12
+               for u in (0, 0.3, 0.9) for v in (0.7, 0.9, 1))
+    obj.Target = [(obj.Edge[0], obj.Edge[1][0])]
+    doc.recompute()
+    assert error(obj)[0] == "meet-itself"

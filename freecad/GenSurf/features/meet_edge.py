@@ -227,7 +227,7 @@ class MeetEdge(GSFeature):
         order = CONTINUITY.index(getattr(obj, side.continuity))
         named = [face for shape in resolve_linksublist(
             getattr(obj, side.support)) for face in shape.Faces]
-        picked, plain = [], False
+        own, picked, plain = resolve_linksub(obj.Edge), [], False
         for linked, subs in getattr(obj, side.target):
             for sub in subs or ("",):
                 shape = shape_of(linked, sub)
@@ -238,6 +238,11 @@ class MeetEdge(GSFeature):
                 for edge in shape.Edges:
                     if edge.Degenerated:
                         continue
+                    if edge.isSame(own):
+                        raise GenSurfError(
+                            "meet-itself", "the target is the edge that is "
+                            "to change. Pick an edge of another surface",
+                            [side.target])
                     face = self._support(linked, sub, edge, named, order,
                                          side)
                     plain = plain or face is None

@@ -73,13 +73,26 @@ def _shapes(knots, degree, reach):
     return rows
 
 
+def _splined(surface):
+    """A Bezier surface as a B-spline of one piece; what FreeCAD makes of it
+    is only near it where there are weights."""
+    out = Part.BSplineSurface()
+    u, v = surface.UDegree, surface.VDegree
+    out.buildFromPolesMultsKnots(
+        surface.getPoles(), [u + 1] * 2, [v + 1] * 2, [0.0, 1.0], [0.0, 1.0],
+        False, False, u, v, surface.getWeights())
+    return out
+
+
 class Sheet:
     """A surface bounded by its own lines, as one B-spline."""
 
     def __init__(self, face):
         low_u, high_u, low_v, high_v = limits = face.ParameterRange
         surface = face.Surface
-        if not isinstance(surface, Part.BSplineSurface):
+        if isinstance(surface, Part.BezierSurface):
+            surface = _splined(surface)
+        elif not isinstance(surface, Part.BSplineSurface):
             surface = face.toNurbs().Faces[0].Surface
         surface = surface.copy()
         if not np.allclose(surface.bounds(), limits, rtol=0, atol=1e-9 * max(
