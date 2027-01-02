@@ -421,7 +421,7 @@ def test_the_conic_parameter_is_what_it_says_at_each_place(doc):
         assert _crown(conic.Shape, x) == pytest.approx(
             0.3 + 0.4 * x / 100, abs=1e-3)
     conic.EndParameter = 1.2
-    _fails(doc, conic, "value-impossible", "between 0 and 1")
+    _fails(doc, conic, "value-impossible", "between 0.01 and 0.99")
 
 
 def test_changing_angles_of_a_conic(doc):
@@ -434,6 +434,24 @@ def test_changing_angles_of_a_conic(doc):
         lean = math.degrees(normal.getAngle(V(0, 0, 1)))
         assert min(lean, 180 - lean) == pytest.approx(angle, abs=0.05)
     assert _crown(conic.Shape, 50) > 0
+
+
+def test_a_changing_angle_of_a_conic_through_rails(doc):
+    conic = _sweep("conic", doc, "Through 4 rails", _line(doc),
+                   _line(doc, (0, 15, 3), (100, 15, 3)),
+                   _line(doc, (0, 32, 15), (100, 32, 15)))
+    conic.Rail5 = (_line(doc, (0, 40, 40), (100, 40, 40)), "Edge1")
+    conic.TangentSurface1 = (
+        _obj(doc, Part.makePlane(100, 60, V(0, -60, 0))), "Face1")
+    assert_recomputes(doc)
+    conic.Angle1Change, conic.EndAngle1 = "Linear", 6
+    assert_recomputes(doc)
+    face, = conic.Shape.Faces
+    for x in (0, 30, 100):
+        normal = face.Surface.normal(*face.Surface.parameter(V(x, 0, 0)))
+        lean = math.degrees(normal.getAngle(V(0, 0, 1)))
+        assert min(lean, 180 - lean) == pytest.approx(
+            0.06 * x, abs=0.05)
 
 
 def test_angles_that_turn_a_conic_over(doc):

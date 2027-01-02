@@ -89,6 +89,7 @@ TANGENT, THREE, FOUR, FIVE = MODES = (
     "Tangent to 2 surfaces", "Through 3 rails", "Through 4 rails",
     "Through 5 rails")
 _ANGLES = ("Angle1", "Angle2")
+_LEAST, _MOST = 0.01, 0.99   # of the conic parameter
 _RAILS = {THREE: ("Rail1", "Rail2", "Rail5"),
           FOUR: ("Rail1", "Rail2", "Rail3", "Rail5"),
           FIVE: ("Rail1", "Rail2", "Rail3", "Rail4", "Rail5")}
@@ -216,10 +217,10 @@ class SweepConic(Changeable, GSFeature):
                  support_faces(obj.TangentSurface2, "tangent surface 2"))
         at = self.along(obj, rails)
         self.finding = self.found()
-        checked(at, ("Parameter",), lambda leg, f, _end: 0.0 < at(
-            "Parameter", leg, f) < 1.0, lambda leg, f: "the conic parameter "
-            f"is {at('Parameter', leg, f):.4g}, and has to be between 0 and "
-            "1,")
+        checked(at, ("Parameter",), lambda leg, f, _end: _LEAST - 1e-9 < at(
+            "Parameter", leg, f) < _MOST + 1e-9, lambda leg, f: "the conic "
+            f"parameter is {at('Parameter', leg, f):.4g}, and has to be "
+            f"between {_LEAST} and {_MOST},")
         kinds = set()  # does the section have an apex?
 
         def ways(leg, f, n):
@@ -235,7 +236,7 @@ class SweepConic(Changeable, GSFeature):
             p, q = leg.points(f)
             chord = q - p
             n = across(leg.heading(f), chord)
-            rho = min(max(at("Parameter", leg, f), 0.01), 0.99)
+            rho = min(max(at("Parameter", leg, f), _LEAST), _MOST)
             weight = rho / (1.0 - rho)
             if n is None:
                 return conic(p, p * weight, weight, q)
