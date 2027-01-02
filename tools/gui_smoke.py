@@ -1946,6 +1946,26 @@ def two_view_curve():
     return told.replace("\n", ", ")
 
 
+def drawn_finely():
+    """New features are drawn finely; old ones once they are upgraded; a
+    finer setting of the user's own stays."""
+    from freecad.GenSurf.features import make_line
+    from freecad.GenSurf.ui import view_provider
+    obj = make_line(App.ActiveDocument)
+    view = obj.ViewObject
+
+    def after(angle, version):
+        view.AngularDeflection = angle
+        obj.GenSurfAlgo = version
+        view_provider.upgrade_algorithm(obj)
+        return view.AngularDeflection.Value
+
+    seen = [view.AngularDeflection.Value, after(28.5, 1), after(3.0, 1)]
+    App.ActiveDocument.removeObject(obj.Name)
+    if [round(angle, 6) for angle in seen] != [6.0, 6.0, 3.0]:
+        raise RuntimeError(f"angles {seen}")
+
+
 def construction_sets():
     from freecad.GenSurf.containers import get_active_set, make_construction_set
     from freecad.GenSurf.ui import commands
@@ -2162,6 +2182,7 @@ def run():
             check(f"command {text}",
                   lambda n=name: create_with_command(n))
         check("names unlike FreeCAD's", names_unlike_freecad)
+        check("drawn finely", drawn_finely)
         App.closeDocument("Smoke")
 
         path = os.path.join(tmp, "legacy.FCStd")

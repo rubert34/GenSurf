@@ -479,6 +479,10 @@ current names of the operators.
   "Upgrade to current algorithm".
 
 ### Changed
+- New GenSurf objects are drawn more finely (6 degrees from facet to facet
+  instead of 28.5), so that highlights run smoothly. Objects of older files
+  follow with *Upgrade to current algorithm*; View tab > *Angular Deflection*
+  sets it by hand.
 - Sweep Conic *Through 5 rails* is an exact conic. It was a smooth curve
   through the five points, which is close to one. Where no conic passes the
   five rails, it now says so and where. Existing ones stay as they are until
