@@ -150,8 +150,12 @@ def whole_of(source, sub=""):
 def shape_of(source, sub=""):
     """The picked sub-element, or the whole shape."""
     element = split_path(sub)[1]
-    shape = whole_of(source, sub)
-    return shape.getElement(element) if element else shape
+    try:
+        shape = whole_of(source, sub)
+        return shape.getElement(element) if element else shape
+    except Exception:   # FreeCAD says it in several ways
+        from .base import gone      # which needs this module itself
+        raise gone(source, sub) from None
 
 
 def place_of(source):
