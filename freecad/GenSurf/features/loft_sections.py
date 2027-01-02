@@ -45,6 +45,7 @@ import FreeCAD as App
 import numpy as np
 import Part
 
+from ..words import Words, joined
 from .base import GenSurfError, WARNING
 from .turns import at_length, on_stretch
 
@@ -518,7 +519,7 @@ def check(sections, twist_limit):
         if axis.Length < _TOL:
             continue
         axis.normalize()
-        rows = f"sections {i + 1} and {i + 2}"
+        rows = Words("sections {} and {}", i + 1, i + 2)
         if a.closed and b.closed:
             opposite = a.winding().dot(b.winding()) < 0
             va, vb = a.start() - ca, b.start() - cb
@@ -528,8 +529,10 @@ def check(sections, twist_limit):
         if opposite:
             issues.append(GenSurfError(
                 "sections-opposite",
-                f"{rows} run in opposite directions, so the surface "
-                "folds through itself; reverse one of them",
+                Words(
+                    "{} run in opposite directions, so the surface folds "
+                    "through itself; reverse one of them",
+                    rows),
                 ["SectionDirections"], severity=WARNING))
             continue
         pa, pb = _project(va, axis), _project(vb, axis)
@@ -541,8 +544,9 @@ def check(sections, twist_limit):
                 else "check how the sections are placed"
             issues.append(GenSurfError(
                 "sections-twist",
-                f"the surface turns by {angle:.0f}° between {rows}; "
-                f"{hint}",
+                Words(
+                    "the surface turns by {:.0f}° between {}; {}",
+                    angle, rows, hint),
                 ["SeamPoints"] if a.closed else ["Sections"],
                 severity=WARNING))
     return issues
@@ -763,22 +767,25 @@ def _lerp_map(xs, ys, x):
 
 
 def _mismatch_error(mode, counts, sections):
-    rows = ", ".join(f"section {i + 1} has {m}" for i, m in
-                     enumerate(counts))
+    rows = joined(", ", (Words("section {} has {}", i + 1, m) for i, m in
+                     enumerate(counts)))
     hint = ""
     for i, sec in enumerate(sections):
         if sec.closed and counts[i] == max(counts) and \
                 counts.count(max(counts)) < len(counts) and \
                 max(counts) - min(counts) == 1:
-            hint = (f" Section {i + 1}'s seam point may lie between two "
-                    "breaks: place it on one.")
+            hint = (Words(
+                " Section {}'s seam point may lie between two breaks: place "
+                "it on one.",
+                i + 1))
             break
     return GenSurfError(
         "matching-count",
-        f"{mode} pairs the sections segment by segment between their "
-        f"{_BREAK_WORDS[mode]}, so every section needs the same number "
-        f"of segments ({rows}).{hint} Choose another Matching, or add "
-        "or remove vertices.",
+        Words(
+            "{} pairs the sections segment by segment between their {}, so "
+            "every section needs the same number of segments ({}).{} Choose "
+            "another Matching, or add or remove vertices.",
+            mode, _BREAK_WORDS[mode], rows, hint),
         ["Sections", "Matching"])
 
 

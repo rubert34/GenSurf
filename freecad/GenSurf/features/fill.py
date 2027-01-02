@@ -22,6 +22,7 @@ import numpy as np
 
 import FreeCAD as App
 
+from ..words import Words, joined
 from . import fill_before
 from .base import (GSFeature, GenSurfError, WARNING, curve_wires,
                    make_feature, resolve_linksublist)
@@ -159,10 +160,13 @@ class Fill(GSFeature):
                      if any(edge.isSame(e) for e in f.Edges)]
         if not faces:
             raise GenSurfError(
-                "edge-alone", f"{linked.Label}{'.' if sub else ''}{sub} "
-                "belongs to no surface, so there is nothing to continue: "
-                "pick the surface next to it under Neighbours, or ask for "
-                "Position only", ("BoundaryTangent", "BoundaryCurvature",
+                "edge-alone", Words(
+                    "{}{}{} belongs to no surface, so there is nothing to "
+                    "continue: pick the surface next to it under Neighbours, "
+                    "or ask for Position only",
+                    linked.Label,
+                    '.' if sub else '',
+                    sub), ("BoundaryTangent", "BoundaryCurvature",
                                   "Supports"), [pick])
         return faces
 
@@ -176,14 +180,14 @@ class Fill(GSFeature):
                                    "be points", ("PassingPoints",))
             for vertex in shape.Vertexes:
                 places.append(array(vertex.Point))
-                names.append(f"point {k}")
+                names.append(Words("point {}", k))
         for k, shape in enumerate(resolve_linksublist(obj.PassingCurves), 1):
             for edge in shape.Edges:
                 if edge.Length < _TINY:
                     continue
                 own = Side(edge, 0).points(np.linspace(0, 1, _PER_CURVE))
                 places += list(own)
-                names += [f"curve {k}"] * len(own)
+                names += [Words("curve {}", k)] * len(own)
         return np.array(places).reshape(-1, 3), names
 
     # -- making it ---------------------------------------------------------
@@ -203,8 +207,10 @@ class Fill(GSFeature):
         self.measured = self._edges(made.found)
         if twice:
             filling.notes.append(
-                f"Picked twice, counted once: {', '.join(twice)}. The higher "
-                "continuity counts.")
+                Words(
+                    "Picked twice, counted once: {}. The higher continuity "
+                    "counts.",
+                    joined(', ', twice)))
         self._tell(obj, filling, made, through, names)
         return made.face
 
@@ -230,11 +236,13 @@ class Fill(GSFeature):
         notes = [made.kind]
         if filling.gaps:
             gap, place = filling.gaps[0]
+            count, where = len(filling.gaps), place_text(place)
             notes.append(
-                f"Closed {len(filling.gaps)} gap"
-                f"{'s' if len(filling.gaps) > 1 else ''} in the ring, "
-                f"the largest of {gap:.2g} mm at {place_text(place)}.")
-        self.finding = "\n".join(notes + filling.notes)
+                Words("Closed 1 gap in the ring, of {:.2g} mm at {}.",
+                      gap, where) if count == 1 else
+                Words("Closed {} gaps in the ring, the largest of {:.2g} mm "
+                      "at {}.", count, gap, where))
+        self.finding = joined("\n", notes + filling.notes)
         if obj.Layout == "Four Sides" and not made.four:
             self.report(obj, GenSurfError(
                 "layout-not-four", "this ring does not have four sides that "
@@ -260,21 +268,26 @@ class Fill(GSFeature):
         one, two = sorted(worst.sides, key=lambda s: -s.order)
         if worst.lean <= TANGENT:
             share = 100 * max(worst.bend, worst.twist)
-            what = f"the curvatures asked for along {one.name()} and " \
-                f"{two.name()} differ by {share:.0f} %"
+            what = Words(
+                "the curvatures asked for along {} and {} differ by {:.0f} %",
+                one.name(), two.name(), share)
         elif two.order:
-            what = f"{one.name()} and {two.name()} ask for surfaces that " \
-                f"lean {worst.lean:.3g}° differently"
+            what = Words(
+                "{} and {} ask for surfaces that lean {:.3g}° differently",
+                one.name(), two.name(), worst.lean)
         else:
-            what = f"{two.name()} runs {worst.lean:.3g}° out of the " \
-                f"surface that is continued at {one.name()}"
-        more = f" The same at {len(bad) - 1} more corner" \
-            f"{'s' if len(bad) > 2 else ''}." if len(bad) > 1 else ""
+            what = Words(
+                "{} runs {:.3g}° out of the surface that is continued at {}",
+                two.name(), worst.lean, one.name())
+        others = len(bad) - 1
+        more = "" if not others else " The same at 1 more corner." \
+            if others == 1 else Words(" The same at {} more corners.", others)
         self.report(obj, GenSurfError(
-            "corner-disagrees", f"at the corner {place_text(worst.point)}, "
-            f"{what}: no smooth surface can do both there. Nearest to the "
-            f"corner, over {100 * worst.reach:.0f} % of each edge, the fill "
-            f"is in between.{more}",
+            "corner-disagrees", Words(
+                "at the corner {}, {}: no smooth surface can do both there. "
+                "Nearest to the corner, over {:.0f} % of each edge, the fill "
+                "is in between.{}",
+                place_text(worst.point), what, 100 * worst.reach, more),
             self._slots(s.order for c in bad for s in c.sides if s.order),
             [s.pick for s in worst.sides], WARNING))
 
@@ -288,22 +301,28 @@ class Fill(GSFeature):
         if not past:
             return
         worst = past[0]
-        where = f"{worst.side.name()}, near {place_text(worst.point)}"
+        where = Words(
+            "{}, near {}",
+            worst.side.name(), place_text(worst.point))
         if worst.gap > gap_limit(size) and \
                 worst.gap / gap_limit(size) >= worst.past - 1e-9:
             key, text = "fill-off-edge", \
-                f"the surface misses {where}, by {worst.gap:.2g} mm"
+                Words("the surface misses {}, by {:.2g} mm", where, worst.gap)
         elif worst.angle > TANGENT:
             key, text = "fill-not-tangent", \
-                f"the surface meets its neighbour at {worst.angle:.2g}° " \
-                f"instead of tangent along {where}: try Position there"
+                Words(
+                    "the surface meets its neighbour at {:.2g}° instead of "
+                    "tangent along {}: try Position there",
+                    worst.angle, where)
         else:
             key, text = "fill-not-curvature", \
-                "the surface is tangent, but its curvature differs from its " \
-                f"neighbour's by up to {100 * worst.curve:.0f} % along " \
-                f"{where}: try Tangent there"
+                Words(
+                    "the surface is tangent, but its curvature differs from "
+                    "its neighbour's by up to {:.0f} % along {}: try Tangent "
+                    "there",
+                    100 * worst.curve, where)
         if len(past) > 1:
-            text += f" ({len(past)} edges miss; this is the worst)"
+            text += Words(" ({} edges miss; this is the worst)", len(past))
         self.report(obj, GenSurfError(
             key, text, self._slots(f.side.order for f in past),
             [f.side.pick for f in past], WARNING))
@@ -317,19 +336,22 @@ class Fill(GSFeature):
                if far > limit]
         if not bad:
             if obj.PassWithin.Value:
-                self.finding += "\nIt comes within " \
-                    f"{max(made.misses):.2g} mm of all that is inside."
+                self.finding += Words(
+                    "\nIt comes within {:.2g} mm of all that is inside.",
+                    max(made.misses))
             return
         far = max(bad)[0]
-        which = ", ".join(dict.fromkeys(name for _far, name in bad))
+        which = joined(", ", dict.fromkeys(name for _far, name in bad))
         slots = [slot for slot, word in (("PassingPoints", "point"),
                                          ("PassingCurves", "curve"))
                  if word in which]
         self.report(obj, GenSurfError(
-            "points-missed", f"the surface does not go through {which}"
+            "points-missed", Words("the surface does not go through {}", which)
             + (": not inside the ring" if np.isinf(far) else
-               f", by up to {far:.3g} mm: too close to an edge, or to "
-               "another point"), slots, severity=WARNING))
+               Words(
+                   ", by up to {:.3g} mm: too close to an edge, or to "
+                   "another point",
+                   far)), slots, severity=WARNING))
 
 
 def make_fill(doc, name="Fill"):

@@ -425,3 +425,51 @@ def test_files_from_before(doc):
         doc.recompute()
         if maker is gs.make_symmetry:
             assert kinds(ok(obj).Shape) >= {"Sphere"}
+
+
+def test_what_a_click_means(doc):
+    """An edge or a corner goes by itself, a face stands for the object."""
+    from freecad.GenSurf.features.picks import meant
+    box = put(doc, Part.makeBox(10, 10, 10), "Box")
+    wire = put(doc, Part.makePolygon([V(), V(5, 0, 0), V(5, 5, 0)]), "Wire")
+    spot, _sub = dot(doc, 1, 2, 3)
+    plane = gs.make_datum_plane(doc)
+    plane.PlaneType = "Equation"
+    doc.recompute()
+    move = gs.make_translate(doc).Proxy
+    for source, sub, taken in (
+            (box, "Face1", ""), (box, "Edge3", "Edge3"), (box, "", ""),
+            (box, "Vertex2", "Vertex2"), (wire, "Edge1", ""),
+            (wire, "Vertex1", "Vertex1"), (spot, "Vertex1", ""),
+            (plane, "Edge1", ""), (plane, "Face1", "")):
+        assert meant(move, "Elements", source, sub) == taken, (
+            source.Label, sub)
+    nearest = gs.make_nearest_piece(doc).Proxy
+    assert meant(nearest, "Source", box, "Edge3") == ""
+    assert meant(move, "DirectionRef", box, "Face1") == "Face1"
+
+
+@pytest.mark.parametrize("sub, kind", [("Edge1", "Edge"),
+                                       ("Vertex1", "Vertex")])
+def test_an_edge_or_a_corner_moves_by_itself(doc, sub, kind):
+    box = put(doc, Part.makeBox(10, 10, 10), "Box")
+    box.Placement = TURNED
+    doc.recompute()
+    for maker, values in (
+            (gs.make_translate, {"Distance": 5}),
+            (gs.make_rotate, {"AxisRef": rod(doc, (0, 0, 0), (0, 0, 9)),
+                              "Angle": 30}),
+            (gs.make_scale, {"Reference": dot(doc, 0, 0, 0), "Ratio": 2}),
+            (gs.make_symmetry, {"Reference": dot(doc, 0, 0, 0)})):
+        obj = maker(doc)
+        obj.Elements = [(box, (sub,))]
+        for name, value in values.items():
+            setattr(obj, name, value)
+        doc.recompute()
+        ok(obj)
+        assert obj.Shape.ShapeType == kind, maker.__name__
+        # it follows the box
+        before = obj.Shape.BoundBox.Center
+        box.Placement.Base += V(0, 0, 3)
+        doc.recompute()
+        assert (obj.Shape.BoundBox.Center - before).Length > 2.0

@@ -23,6 +23,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words, joined
 from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
                    WARNING, curve_wires, is_datum_plane, make_feature,
                    oriented_edge_walk, plane_from_link, resolve_linksub)
@@ -161,9 +162,10 @@ class OffsetCurveOnSurface(GSFeature):
                 found = made_wires(edges) if edges else []
                 if len(found) != 1:
                     raise GenSurfError(
-                        "curve-off-support", f"the curve is {off:.3g} mm off "
-                        "the support, and cannot be put onto it in one "
-                        "piece", ("Curve", "Support"))
+                        "curve-off-support", Words(
+                            "the curve is {:.3g} mm off the support, and "
+                            "cannot be put onto it in one piece",
+                            off), ("Curve", "Support"))
                 wire = found[0]
             return ground, wire, off if off > _OFF else 0.0
         face = None
@@ -205,16 +207,19 @@ class OffsetCurveOnSurface(GSFeature):
             place = ground.plane.flat(point)
             far = abs(ground.plane.height(point))
             if far > _OFF:
-                self._aside = (f"The point is {far:.3g} mm off the plane; "
-                               "what counts is its projection.")
+                self._aside = (Words(
+                    "The point is {:.3g} mm off the plane; what counts is "
+                    "its projection.",
+                    far))
         else:
             far, pairs, _i = Part.Compound(ground.faces).distToShape(
                 Part.Vertex(point))
             if far > _OFF:
                 self.report(obj, GenSurfError(
-                    "point-off-support", f"the point is {far:.3g} mm away "
-                    "from the support; the curve goes through the nearest "
-                    "place on it", ("Point",), severity=WARNING))
+                    "point-off-support", Words(
+                        "the point is {:.3g} mm away from the support; the "
+                        "curve goes through the nearest place on it",
+                        far), ("Point",), severity=WARNING))
             place = np.array(tuple(pairs[0][0]))
         foot, short = source.nearest(place)
         if short < 1e-7:
@@ -250,8 +255,10 @@ class OffsetCurveOnSurface(GSFeature):
         ground, wire, off = self._ground(obj, wire)
         notes, self._aside = [], ""
         if off:
-            notes.append(f"The curve is {off:.3g} mm off the support; what "
-                         "counts is its projection.")
+            notes.append(Words(
+                "The curve is {:.3g} mm off the support; what counts is its "
+                "projection.",
+                off))
         section = Section.from_wire(wire)
         pieces, closed = smooth_pieces(section), section.closed
         source = Source(ground, pieces, closed)
@@ -303,9 +310,11 @@ class OffsetCurveOnSurface(GSFeature):
             raise self._nothing(missing[0][1], first)
         if missing:
             self.report(obj, GenSurfError(
-                "offsets-missing", f"{len(missing)} of "
-                f"{len(missing) + len(out)} curves are missing: nothing of "
-                "them is left at their distance", ("Copies", "BothSides"),
+                "offsets-missing", Words(
+                    "{} of {} curves are missing: nothing of them is left at "
+                    "their distance",
+                    len(missing),
+                    len(missing) + len(out)), ("Copies", "BothSides"),
                 severity=WARNING))
         if gaps:
             self.report(obj, GenSurfError(
@@ -323,7 +332,7 @@ class OffsetCurveOnSurface(GSFeature):
             notes.append("It ends where the support does.")
         if arcs:
             notes.append("A corner too sharp to go on to its tip is round.")
-        self.finding = "\n".join(notes)
+        self.finding = joined("\n", notes)
         found = [w for wires in out for w in wires]
         return found[0] if len(found) == 1 else Part.makeCompound(found)
 
@@ -349,8 +358,10 @@ class OffsetCurveOnSurface(GSFeature):
             first = best[1] + (step if best[1] > 0 else -step)
         if best[0] > 1e-3:
             raise GenSurfError(
-                "point-not-reached", "no offset of the curve goes through "
-                f"the point; the nearest one passes it at {best[0]:.3g} mm",
+                "point-not-reached", Words(
+                    "no offset of the curve goes through the point; the "
+                    "nearest one passes it at {:.3g} mm",
+                    best[0]),
                 ("Point",))
         return best[1]
 
@@ -362,9 +373,11 @@ class OffsetCurveOnSurface(GSFeature):
                 "lie beside the support: use the other side, or a smaller "
                 "distance", ("Distance", "ReverseDirection"))
         return GenSurfError(
-            "offset-too-far", f"no place on this side is {abs(distance):g} mm "
-            "away from the whole curve, because it bends too tightly or comes "
-            "back to itself: use a smaller distance", ("Distance",))
+            "offset-too-far", Words(
+                "no place on this side is {:g} mm away from the whole curve, "
+                "because it bends too tightly or comes back to itself: use a "
+                "smaller distance",
+                abs(distance)), ("Distance",))
 
     # -- planar (exact) path ----------------------------------------------
 
@@ -388,9 +401,11 @@ class OffsetCurveOnSurface(GSFeature):
         try:
             off = wire.makeOffset2D(dist, join, False, True)  # open result
         except KERNEL_ERRORS as err:
-            raise GSFeatureError(f"offset failed at {dist} mm ({err})")
+            raise GSFeatureError(Words(
+                "offset failed at {} mm ({})",
+                dist, err))
         if not off.Edges:
-            raise GSFeatureError(f"offset at {dist} mm is empty")
+            raise GSFeatureError(Words("offset at {} mm is empty", dist))
         return off
 
     # -- curved-support (sampled) path ------------------------------------
@@ -454,7 +469,9 @@ class OffsetCurveOnSurface(GSFeature):
         try:
             bs.interpolate(out)
         except KERNEL_ERRORS as err:
-            raise GSFeatureError(f"could not fit the offset curve ({err})")
+            raise GSFeatureError(Words(
+                "could not fit the offset curve ({})",
+                err))
         return Part.Wire([bs.toShape()])
 
     # -- distances / sides -------------------------------------------------

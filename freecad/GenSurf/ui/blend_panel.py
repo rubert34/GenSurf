@@ -5,6 +5,7 @@ continues the border of the support there; grey: it leaves freely."""
 from freecad.GenSurf.ui.overlay import BLUE, GREY, Overlay, Recomputed
 from freecad.GenSurf.ui.picking import place_of
 from freecad.GenSurf.ui.task_panels import FeatureTaskPanel
+from freecad.GenSurf.words import Words
 
 
 class BlendTaskPanel(FeatureTaskPanel):
@@ -29,7 +30,8 @@ class BlendTaskPanel(FeatureTaskPanel):
             if corner.border is not None:  # else nothing to align with
                 self.overlay.label(
                     place.multVec(corner.point),
-                    f"{corner.side} {corner.end.lower()}",
+                    Words("{} start" if corner.end == "Start" else "{} end",
+                          corner.side),
                     BLUE if getattr(self.obj, corner.option) else GREY)
 
     def _cleanup(self):

@@ -19,6 +19,7 @@ from freecad.GenSurf.ui import look
 from freecad.GenSurf.ui.overlay import BLUE, RED, Overlay, Recomputed
 from freecad.GenSurf.ui.picking import place_of
 from freecad.GenSurf.ui.task_panels import FeatureTaskPanel, issues_text
+from freecad.GenSurf.words import tr
 
 _LINES = 30  # drawn on the surface, about
 
@@ -29,10 +30,11 @@ class DevelopableTaskPanel(FeatureTaskPanel):
     def __init__(self, obj, created=False):
         super().__init__(obj, created)
         layout = self.form.layout()
-        self.flat = QtWidgets.QCheckBox("Flat shape, ready to cut")
+        self.flat = QtWidgets.QCheckBox(tr("Flat shape, ready to cut"))
         self.flat.setToolTip(look.tip(
-            "The panel unrolled, as an object of its own that follows every "
-            "change"))
+            tr(
+                "The panel unrolled, as an object of its own that follows "
+                "every change")))
         self.verdict = QtWidgets.QLabel("")
         self.details = QtWidgets.QLabel("")
         bold = self.verdict.font()
@@ -77,8 +79,8 @@ class DevelopableTaskPanel(FeatureTaskPanel):
         proxy = self.obj.Proxy
         failed = self.obj.Shape.isNull() or "Invalid" in self.obj.State
         head, details = ("", "") if failed else proxy.verdict(self.obj)
-        self.verdict.setText(head)
-        self.details.setText(details)
+        self.verdict.setText(tr(head))
+        self.details.setText(tr(details))
         problems = issues_text(self.obj)
         if problems and not head:
             self.hint.setText(problems)

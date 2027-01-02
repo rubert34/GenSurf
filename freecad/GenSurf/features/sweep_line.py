@@ -30,6 +30,7 @@ import numpy as np
 
 import FreeCAD as App
 
+from ..words import Words
 from .base import (GSFeature, GSFeatureError,
                    direction_from_link, make_feature)
 from .changing import Changeable, Options, checked
@@ -186,7 +187,7 @@ class SweepLine(Changeable, GSFeature):
         if mode in ("Between rails", "Rail 2 as middle"):
             if not obj.Rail2:
                 raise GSFeatureError(
-                    f"'{mode}' needs a second rail")
+                    Words("'{}' needs a second rail", mode))
             rails = Rails(wires + [rail_wire(obj.Rail2, "rail curve 2")])
             at = self.along(obj, rails)
             self.finding = self.found()
@@ -341,7 +342,7 @@ class SweepLine(Changeable, GSFeature):
         if mode in ("Between rails", "Rail 2 as middle"):
             if not obj.Rail2:
                 raise GSFeatureError(
-                    f"'{mode}' needs a second rail")
+                    Words("'{}' needs a second rail", mode))
             q_pts = paired_stations(self, obj, p_pts, "Rail2",
                                     "rail curve 2")
             a_pts, b_pts = [], []

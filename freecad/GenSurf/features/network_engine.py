@@ -22,6 +22,7 @@ import math
 import FreeCAD as App
 import numpy as np
 
+from ..words import Words, joined
 from . import loft_engine
 from .base import GenSurfError, WARNING
 from .continuation import Slopes
@@ -229,20 +230,24 @@ class Network(loft_engine.Loft):
         grid = self.grid
         angle, one, two = grid.worst(-grid.angles)
         if -angle < _STEEP:
-            self._warn("network-shallow", f"{one} and {two} cross at only "
-                       f"{-angle:.0f}°. The surface is uncertain there")
+            self._warn("network-shallow", Words(
+                "{} and {} cross at only {:.0f}°. The surface is uncertain "
+                "there",
+                one, two, -angle))
         spread = self.unevenness()
         if spread > _UNEVEN:
-            self._warn("network-uneven", "the curves are divided very "
-                       f"differently (by up to {100 * spread:.0f} % of "
-                       "their length). Check the shape between them")
+            self._warn("network-uneven", Words(
+                "the curves are divided very differently (by up to {:.0f} % "
+                "of their length). Check the shape between them",
+                100 * spread))
         for curves, others in ((self.along, self.across),
                                (self.across, self.along)):
             for i, j in curves.less_smooth():
                 self._warn("network-less-smooth",
-                           f"{self._names(curves)[i]} had to be joined less "
-                           "smoothly: reflections may break along "
-                           f"{self._names(others)[j]}")
+                           Words(
+                               "{} had to be joined less smoothly: "
+                               "reflections may break along {}",
+                               self._names(curves)[i], self._names(others)[j]))
         if any(walk is None for family in (grid.along, grid.across)
                for walk in family.walks):
             self._warn("network-point", "the surface ends in a point. "
@@ -264,9 +269,10 @@ class Network(loft_engine.Loft):
                 if border.kind == ALONG else (self.across, self.along)
             if family.walks[-border.end] is None:
                 raise GenSurfError(
-                    "network-point-support", f"{border.name} is a point, "
-                    "and a surface cannot meet a support in a point; take "
-                    "the support away", [border.slot])
+                    "network-point-support", Words(
+                        "{} is a point, and a surface cannot meet a support "
+                        "in a point; take the support away",
+                        border.name), [border.slot])
             steps = np.diff(others.nodes)
             support = self.supports[border] = Neighbour(
                 border, float(steps[-border.end]), self.grid.found.size)
@@ -293,10 +299,13 @@ class Network(loft_engine.Loft):
                     place == float(other.end)
                     for place, _reach in support.fades[0]):
                 self._warn("network-corner-supports",
-                           f"the supports of {border.name} and {other.name} "
-                           "turn differently where they meet. The surface "
-                           f"meets that of {border.name} a little away from "
-                           "the corner", [border.slot, other.slot])
+                           Words(
+                               "the supports of {} and {} turn differently "
+                               "where they meet. The surface meets that of "
+                               "{} a little away from the corner",
+                               border.name,
+                               other.name,
+                               border.name), [border.slot, other.slot])
 
     def _at_end(self, border):
         """Whether it is a border at v = 0 or 1."""
@@ -305,17 +314,20 @@ class Network(loft_engine.Loft):
     def _clash(self, curve, border, angle, properties):
         if abs(angle) > Neighbour.turn:
             self._warn("support-clash",
-                       f"{curve} leaves {border} at "
-                       f"{_degrees(abs(angle))} to its support. "
-                       "Tangent is not possible there: the surface follows "
-                       f"{curve}, and meets the support a little further "
-                       "on", properties)
+                       Words(
+                           "{} leaves {} at {} to its support. Tangent is "
+                           "not possible there: the surface follows {}, and "
+                           "meets the support a little further on",
+                           curve, border, _degrees(abs(angle)),
+                           curve), properties)
         else:
             self._warn("support-clash",
-                       f"{curve} bends differently from the support of "
-                       f"{border}. Curvature is not possible there: the "
-                       f"surface follows {curve}, and meets the support a "
-                       "little further on", properties)
+                       Words(
+                           "{} bends differently from the support of {}. "
+                           "Curvature is not possible there: the surface "
+                           "follows {}, and meets the support a little "
+                           "further on",
+                           curve, border, curve), properties)
 
     def _corners(self):
         """Two supports have to agree where they meet."""
@@ -330,17 +342,19 @@ class Network(loft_engine.Loft):
                 if turn > math.degrees(loft_engine._CONFLICT):
                     self._warn(
                         "network-corner-supports",
-                        f"the supports of {one.name} and {two.name} differ "
-                        f"by {turn:.1f}° where they meet. The surface "
-                        "cannot be tangent to both there",
+                        Words(
+                            "the supports of {} and {} differ by {:.1f}° "
+                            "where they meet. The surface cannot be tangent "
+                            "to both there",
+                            one.name, two.name, turn),
                         [one.slot, two.slot])
 
     def _off_support(self):
         for border, support in self.supports.items():
             if support.off > loft_engine._OFF:
-                self._warn("off-support", f"{border.name} does not lie on "
-                           "its support (up to "
-                           f"{self.grid.found.text(support.off)} away)",
+                self._warn("off-support", Words(
+                    "{} does not lie on its support (up to {} away)",
+                    border.name, self.grid.found.text(support.off)),
                            [border.slot])
 
     # -- the finished surface -----------------------------------------------
@@ -383,26 +397,29 @@ class Network(loft_engine.Loft):
         mm = self.scale
         allowed = 10 * CLOSE + float(self.grid.gaps.max())
         if self.furthest[0] > allowed:
-            self._warn("network-deviation", "the surface leaves "
-                       f"{self.furthest[1]} by up to "
-                       f"{self.grid.found.text(self.furthest[0])}")
+            self._warn("network-deviation", Words(
+                "the surface leaves {} by up to {}",
+                self.furthest[1], self.grid.found.text(self.furthest[0])))
         gap, one, two = self.grid.worst(self.grid.gaps)
         if gap > SMALL_GAP * mm:
-            self._warn("network-gaps", "curves miss each other by up to "
-                       f"{self.grid.found.text(gap)} ({one} with {two}); "
-                       f"the surface {_RUNS[self.meet]}")
+            self._warn("network-gaps", Words(
+                "curves miss each other by up to {} ({} with {}); the "
+                "surface {}",
+                self.grid.found.text(gap), one, two, _RUNS[self.meet]))
         v = self.fit.nets[0].turns_over()
         if v is not None:
             near = int(np.abs(self.patch.vs - v).argmin())
             raise GenSurfError(
-                "network-folds", "the surface folds over itself near "
-                f"{self._names(self.patch.first)[near]}", [SLOT])
+                "network-folds", Words(
+                    "the surface folds over itself near {}",
+                    self._names(self.patch.first)[near]), [SLOT])
         for border, support in self.supports.items():
             angle = self.check.supports[support.name][0]
             if angle > loft_engine._CONFLICT:
-                self._warn("support-missed", f"the surface meets the support "
-                           f"of {border.name} at up to "
-                           f"{math.degrees(angle):.2f}°, not tangent",
+                self._warn("support-missed", Words(
+                    "the surface meets the support of {} at up to {:.2f}°, "
+                    "not tangent",
+                    border.name, math.degrees(angle)),
                            [border.slot])
 
     def measured(self):
@@ -410,23 +427,33 @@ class Network(loft_engine.Loft):
         grid, text = self.grid, self.grid.found.text
         gap, one, two = grid.worst(grid.gaps)
         n, m = grid.gaps.shape
-        out = [f"{n} along, {m} across, {n * m} crossings. Largest gap "
-               f"{text(gap)}" + (f" ({one} with {two})." if gap > 1e-6
+        out = [Words(
+            "{} along, {} across, {} crossings. Largest gap {}",
+            n, m, n * m, text(gap)) + (Words(
+                   " ({} with {}).",
+                   one, two) if gap > 1e-6
                                  else "."),
-               f"Surface to curves, at most: {text(self.furthest[0])}.",
-               "Unevenness of the crossings: "
-               f"{100 * self.unevenness():.0f} %."]
+               Words(
+                   "Surface to curves, at most: {}.",
+                   text(self.furthest[0])),
+               Words(
+                   "Unevenness of the crossings: {:.0f} %.",
+                   100 * self.unevenness())]
         closely = self.check.closely() if self.supports else {}
         for border in self.supports:
             angle, bend, most = closely[border.name]
-            line = f"{border.name}: {math.degrees(angle):.2f}° from tangent"
+            line = Words(
+                "{}: {:.2f}° from tangent",
+                border.name, math.degrees(angle))
             if border.order == 2:
-                line += f", {100 * bend / max(most, 1e-4):.0f} % from the " \
-                    "curvature of the support"
+                line += Words(
+                    ", {:.0f} % from the curvature of the support",
+                    100 * bend / max(most, 1e-4))
             out.append(line + ".")
-        out.append(f"Control points {self.surface.NbUPoles} × "
-                   f"{self.surface.NbVPoles}.")
-        return "\n".join(out)
+        out.append(Words(
+            "Control points {} × {}.",
+            self.surface.NbUPoles, self.surface.NbVPoles))
+        return joined("\n", out)
 
     def shape(self):
         surface = self.surface.copy()

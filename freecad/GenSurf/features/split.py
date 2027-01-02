@@ -24,6 +24,7 @@ is infinite conceptually; its display patch size must not matter.
 
 import Part
 
+from ..words import joined
 from .base import (WARNING, GSFeature, GSFeatureError, GenSurfError,
                    make_feature, resolve_linksub, shape_beside)
 from .cut_extension import cut_through
@@ -215,7 +216,8 @@ class Split(SideChoice, GSFeature):
             cut.pieces(0)   # says how far it is off
             raise NotCutThrough()
         self.report(obj, GenSurfError(
-            "cutter-unused", " and ".join(name_of(links[k - 1]) for k in idle)
+            "cutter-unused", joined(
+                " and ", (name_of(links[k - 1]) for k in idle))
             + " does not cut the element in two and was left out",
             ("Cutters",), severity=WARNING))
         # without the slit that it leaves

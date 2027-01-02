@@ -11,6 +11,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import GenSurfError, KERNEL_ERRORS
 from .continuation import Slopes
 from .cutting import _connected
@@ -176,11 +177,13 @@ class WiderCorners(Rejoining):
         for chain, ends in taken.values():
             if ends * self.reach > 0.999 * chain.length:
                 raise GenSurfError(
-                    "corner-reach-long", "an edge is only "
-                    f"{chain.length:.4g} mm long"
+                    "corner-reach-long", Words(
+                        "an edge is only {:.4g} mm long",
+                        chain.length)
                     + (", with a corner at both ends" if ends > 1 else "")
-                    + ": the corner reach has to be less than "
-                    f"{chain.length / ends:.4g} mm", ("CornerReach",))
+                    + Words(
+                        ": the corner reach has to be less than {:.4g} mm",
+                        chain.length / ends), ("CornerReach",))
 
     def _corner(self, place, arms):
         cuts = [arm.cut(self.reach) for arm in arms]
@@ -317,5 +320,6 @@ class WiderCorners(Rejoining):
             "corner-reach-short", "the fillets take up more of the corner "
             "than that by themselves: " + (
                 "the edges are too short for a corner reach"
-                if least is None else "the corner reach has to be at least "
-                f"about {least:.3g} mm"), ("CornerReach",))
+                if least is None else Words(
+                    "the corner reach has to be at least about {:.3g} mm",
+                    least)), ("CornerReach",))

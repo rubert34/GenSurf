@@ -25,6 +25,8 @@ Implementation notes
 
 import FreeCAD as App
 
+from ..words import Words
+
 TYPE_ID = "GenSurf::ConstructionSet"
 
 
@@ -96,7 +98,7 @@ def make_construction_set(doc, name="ConstructionSet", ordered=False,
 def set_active_set(obj):
     """Make ``obj`` the document's active construction set (exclusive)."""
     if not is_set(obj):
-        raise ValueError(f"{obj.Name} is not a construction set")
+        raise ValueError(Words("{} is not a construction set", obj.Name))
     for other in _iter_sets(obj.Document):
         if other.ActiveSet and other is not obj:
             other.ActiveSet = False
@@ -108,7 +110,7 @@ def set_inactive(obj):
     """Switch the active set off: new features then go to the top level
     of the document until a set is made active again."""
     if not is_set(obj):
-        raise ValueError(f"{obj.Name} is not a construction set")
+        raise ValueError(Words("{} is not a construction set", obj.Name))
     obj.ActiveSet = False
     return obj
 

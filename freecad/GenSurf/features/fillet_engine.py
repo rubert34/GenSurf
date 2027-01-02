@@ -20,6 +20,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import GenSurfError, KERNEL_ERRORS
 from .continuation import Slopes
 from .fillet_corner import Corner, _Seen, resting
@@ -781,9 +782,11 @@ class SmoothFillet(RoundFillet, Outcome):
             filleted = rounded(shape, edges, ball)
             if filleted is None:
                 raise GenSurfError(
-                    "fillet-failed", "these faces have no room for a fillet "
-                    f"that reaches as far as a round one of {ball:g} mm: "
-                    "use a smaller radius or less lead-in",
+                    "fillet-failed", Words(
+                        "these faces have no room for a fillet that reaches "
+                        "as far as a round one of {:g} mm: use a smaller "
+                        "radius or less lead-in",
+                        ball),
                     ("Radius", "LeadIn"))
         super().__init__(shape, filleted, ball, radius_at)
         self.radius, self.wider = radius, ball / radius
@@ -1285,8 +1288,10 @@ class ConicFillet(SmoothFillet):
     def _corner(self, index):
         if not _TAME[0] <= self.parameter <= _TAME[1]:
             raise GenSurfError(
-                "fillet-conic", "where three of these edges meet, the conic "
-                f"parameter has to be between {_TAME[0]:g} and {_TAME[1]:g}",
+                "fillet-conic", Words(
+                    "where three of these edges meet, the conic parameter "
+                    "has to be between {:g} and {:g}",
+                    _TAME[0], _TAME[1]),
                 ("ConicParameter",))
         return super()._corner(index)
 

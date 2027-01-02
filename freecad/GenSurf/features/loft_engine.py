@@ -41,6 +41,7 @@ import FreeCAD as App
 import numpy as np
 import Part
 
+from ..words import Words, joined
 from . import skinning
 from .base import GenSurfError, WARNING
 from .calming import Calm
@@ -1093,7 +1094,9 @@ class Loft:
         sections are called; marks: sets of matching points."""
         self.issues = []
         count = len(matched.sections)
-        self.names = names or [f"section {i + 1}" for i in range(count)]
+        self.names = names or [Words(
+            "section {}",
+            i + 1) for i in range(count)]
         self.frame = Frame(matched, [points for _path, points in rails],
                            marks)
         walks, positions = [], []
@@ -1131,19 +1134,21 @@ class Loft:
             if self.frame.closed or u not in (0.0, 1.0):
                 raise GenSurfError(
                     "rail-support-inside",
-                    f"rail {k + 1} runs across the surface, and a support "
-                    "works only on a rail along its border; take the "
-                    "support away, or end the sections on that rail",
+                    Words(
+                        "rail {} runs across the surface, and a support "
+                        "works only on a rail along its border; take the "
+                        "support away, or end the sections on that rail",
+                        k + 1),
                     ["Rails", "RailSupports"])
             side = int(u)
             width = min(abs(u - w) for w in us if abs(u - w) > 1e-9)
             for run in self.runs:
                 support = Support(face, order, bool(side), width,
-                                  f"rail {k + 1}", "RailSupports")
+                                  Words("rail {}", k + 1), "RailSupports")
                 for section, angle, gap in run.set_side(side, k, support):
                     told[k, section] = angle, gap
         for (k, section), (angle, gap) in told.items():
-            self._clash(self.names[section], f"rail {k + 1}", angle,
+            self._clash(self.names[section], Words("rail {}", k + 1), angle,
                         gap, ["Sections", "RailSupports"])
 
     def _support_ends(self, ends):
@@ -1154,26 +1159,28 @@ class Loft:
             support = Support(at.face, at.order, bool(end), width, name,
                               at.slot, at.square, at.pull, at.back)
             for k, angle, gap in run.set_end(end, support, at.aligned):
-                self._clash(f"rail {k + 1}", name, angle, gap,
+                self._clash(Words("rail {}", k + 1), name, angle, gap,
                             ["Rails", at.slot])
 
     def _clash(self, curve, border, angle, gap, properties):
         """curve meets the support of border at an angle, or bends
         differently there."""
         if abs(angle) > _CONFLICT:
-            what = f"meets the support of {border} at " \
-                f"{math.degrees(abs(angle)):.1f}°"
+            what = Words(
+                "meets the support of {} at {:.1f}°",
+                border, math.degrees(abs(angle)))
             goal = "tangent"
         elif abs(gap) > 1e-4:
-            what = f"does not bend like the support of {border}"
+            what = Words("does not bend like the support of {}", border)
             goal = "curvature continuous"
         else:
             return
         self.issues.append(GenSurfError(
             "support-clash",
-            f"{curve} {what}, so the surface cannot be {goal} to it right "
-            f"there; it follows {curve}, and meets the support a little "
-            "further on", properties, severity=WARNING))
+            Words(
+                "{} {}, so the surface cannot be {} to it right there; it "
+                "follows {}, and meets the support a little further on",
+                curve, what, goal, curve), properties, severity=WARNING))
 
     def _off_support(self):
         said = set()
@@ -1183,8 +1190,10 @@ class Loft:
                     said.add(support.name)
                     self.issues.append(GenSurfError(
                         "off-support",
-                        f"{support.name} does not lie on its support (up "
-                        f"to {support.off:.3g} mm away)",
+                        Words(
+                            "{} does not lie on its support (up to {:.3g} mm "
+                            "away)",
+                            support.name, support.off),
                         [support.slot], severity=WARNING))
 
     def _finish(self):
@@ -1221,15 +1230,19 @@ class Loft:
             first = self.runs[r].low + span + 1
             self.issues.append(GenSurfError(
                 "rail-deviation",
-                f"the surface leaves rail {k + 1} by up to {gap:.3f} mm "
-                f"between sections {first} and {first + 1}; a section added "
-                "there would hold it closer", ["Rails", "Sections"],
+                Words(
+                    "the surface leaves rail {} by up to {:.3f} mm between "
+                    "sections {} and {}; a section added there would hold it "
+                    "closer",
+                    k + 1, gap, first, first + 1), ["Rails", "Sections"],
                 severity=WARNING))
         if check.sections[0][0] > 10 * CLOSE:
             gap, i = check.sections[0]
             self.issues.append(GenSurfError(
                 "section-deviation",
-                f"the surface leaves {self.names[i]} by up to {gap:.3f} mm",
+                Words(
+                    "the surface leaves {} by up to {:.3f} mm",
+                    self.names[i], gap),
                 ["Sections"], severity=WARNING))
         for run, net in zip(self.runs, self.fit.nets):
             v = net.turns_over()
@@ -1237,10 +1250,11 @@ class Loft:
                 first = run.low + int(np.searchsorted(run.vs, v))
                 self.issues.append(GenSurfError(
                     "loft-folds",
-                    "the surface doubles back on itself between "
-                    f"{self.names[first - 1]} and {self.names[first]}: "
-                    "a rail or a border runs sideways or backwards there, or "
-                    "they are too close for how they turn",
+                    Words(
+                        "the surface doubles back on itself between {} and "
+                        "{}: a rail or a border runs sideways or backwards "
+                        "there, or they are too close for how they turn",
+                        self.names[first - 1], self.names[first]),
                     ["Rails", "Sections"], severity=WARNING))
                 break
         slots = {s.name: s.slot for s in self._all_supports()}
@@ -1248,27 +1262,32 @@ class Loft:
             if angle > _CONFLICT:
                 self.issues.append(GenSurfError(
                     "support-missed",
-                    f"the surface meets the support of {name} at up to "
-                    f"{math.degrees(angle):.2f}°, not tangent",
+                    Words(
+                        "the surface meets the support of {} at up to "
+                        "{:.2f}°, not tangent",
+                        name, math.degrees(angle)),
                     [slots[name]], severity=WARNING))
 
     def measured(self):
         """In words, how close the surface is."""
         check, orders = self.check, self._orders()
         gap = max(check.sections[0][0], check.furthest_rail()[0], 0.001)
-        out = [f"{gap:.3f} mm from the sections"
-               f"{' and rails' if check.rails else ''}"]
+        out = [Words(
+            "{:.3f} mm from the sections{}",
+            gap, ' and rails' if check.rails else '')]
         supports = check.closely() if orders else {}
         if orders:
             angle = math.degrees(max(a for a, _b, _m in supports.values()))
-            out.append(f"{max(math.ceil(100 * angle), 1) / 100:.2f}° from "
-                       "tangent")
+            out.append(Words(
+                "{:.2f}° from tangent",
+                max(math.ceil(100 * angle), 1) / 100))
         bends = [b / max(m, 1e-4) for name, (_a, b, m) in
                  supports.items() if orders[name] == 2]
         if bends:
-            out.append(f"{math.ceil(100 * max(bends))} % from the "
-                       "curvature of the support")
-        return "Measured, at most: " + ", ".join(out) + "."
+            out.append(Words(
+                "{} % from the curvature of the support",
+                math.ceil(100 * max(bends))))
+        return "Measured, at most: " + joined(", ", out) + "."
 
     def _all_supports(self):
         return [s for run in self.runs for s in (

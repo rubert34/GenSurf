@@ -13,6 +13,7 @@ import FreeCADGui as Gui
 
 from freecad import GenSurf
 from freecad.GenSurf.ui.undo import undo_step
+from freecad.GenSurf.words import tr
 
 ICON_DIR = os.path.join(GenSurf.PACKAGE_DIR, "resources", "icons")
 
@@ -62,7 +63,7 @@ class GSViewProvider:
         obj = vobj.Object
         proxy = getattr(obj, "Proxy", None)
         if proxy is not None and proxy.can_upgrade(obj):
-            action = menu.addAction("Upgrade to current algorithm")
+            action = menu.addAction(tr("Upgrade to current algorithm"))
             action.triggered.connect(lambda: upgrade_algorithm(obj))
 
     def claimChildren(self):
@@ -107,12 +108,13 @@ class SetViewProvider:
     def setupContextMenu(self, vobj, menu):
         obj = vobj.Object
         if getattr(obj, "ActiveSet", False):
-            action = menu.addAction("Set Inactive")
-            action.setToolTip("New features will go to the top level of "
-                              "the document")
+            action = menu.addAction(tr("Set Inactive"))
+            action.setToolTip(tr(
+                "New features will go to the top level of the document"))
         else:
-            action = menu.addAction("Set Active")
-            action.setToolTip("New features will be inserted into this set")
+            action = menu.addAction(tr("Set Active"))
+            action.setToolTip(tr(
+                "New features will be inserted into this set"))
         action.triggered.connect(lambda: toggle_active_set(obj))
 
     def dumps(self):
@@ -126,15 +128,16 @@ def toggle_active_set(obj):
     """Set Active / Set Inactive: make a construction set the active one,
     or switch it off if it already is (one undoable step)."""
     from freecad.GenSurf.containers import set_active_set, set_inactive
-    with undo_step(obj.Document, "Set active construction set"):
+    with undo_step(obj.Document, tr("Set active construction set")):
         if obj.ActiveSet:
             set_inactive(obj)
-            message = (f"{obj.Label} is inactive: new features go to the "
-                       "top level of the document")
+            message = tr(
+                "{} is inactive: new features go to the top level of the "
+                "document", obj.Label)
         else:
             set_active_set(obj)
-            message = (f"{obj.Label} is now the active set: new features go "
-                       "into it")
+            message = tr(
+                "{} is now the active set: new features go into it", obj.Label)
     App.Console.PrintMessage(f"[GenSurf] {message}\n")
 
 
@@ -149,7 +152,7 @@ def upgrade_algorithm(obj):
     """Move a feature built with an older algorithm to the current one
     (one undoable step; the geometry may change)."""
     with undo_step(obj.Document,
-                   f"Upgrade {obj.Label} to current algorithm"):
+                   tr("Upgrade {} to current algorithm", obj.Label)):
         draw_finely(obj.ViewObject)
         if obj.Proxy.upgrade_algorithm(obj):
             obj.Document.recompute()
@@ -179,6 +182,7 @@ _PANELS = {
 _VIEWS = {
     None: ("view_provider", "GSViewProvider"),
     "comb": ("comb_view", "CombViewProvider"),
+    "plane": ("plane_view", "PlaneViewProvider"),
 }
 
 
@@ -200,9 +204,10 @@ def open_feature_dialog(obj, created=False):
             return
         obj = obj.Source  # edited in the panel of its surface
     module, name = _PANELS[getattr(obj.Proxy, "CUSTOM_PANEL", None)]
-    panel_class = getattr(import_module(f"freecad.GenSurf.ui.{module}"), name)
+    panel_class = getattr(import_module(
+        f"freecad.GenSurf.ui.{module}"), name)
     step = nullcontext() if created else undo_step(
-        obj.Document, f"Edit {obj.Label}", stays_open=True)
+        obj.Document, tr("Edit {}", obj.Label), stays_open=True)
     with step:
         panel = panel_class(obj, created=created)
         try:

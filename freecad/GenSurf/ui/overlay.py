@@ -5,6 +5,8 @@ is open. They belong to no object, cannot be picked and are never saved.
 import FreeCAD as App
 import FreeCADGui as Gui
 
+from freecad.GenSurf.words import tr
+
 BLUE = (0.04, 0.44, 0.84)
 RED = (0.82, 0.27, 0.24)
 GREY = (0.55, 0.55, 0.55)
@@ -65,6 +67,7 @@ class Drawing:
 
     def label(self, point, text, color):
         """A dot with a few words next to it, in front of everything."""
+        text = tr(text)
         coin = self.coin
         group = self._group(color, [point])
         style = coin.SoDrawStyle()

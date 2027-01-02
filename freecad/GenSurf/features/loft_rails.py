@@ -18,6 +18,7 @@ import math
 
 import Part
 
+from ..words import Words
 from .base import GenSurfError
 from .loft_sections import Section
 
@@ -81,8 +82,9 @@ class CurveRail:
             if gap > CLOSED:
                 raise GenSurfError(
                     "rail-gap",
-                    f"rail {row} does not touch section {i + 1} "
-                    f"(gap {gap:.4f} mm)", _FAULTY)
+                    Words(
+                        "rail {} does not touch section {} (gap {:.4f} mm)",
+                        row, i + 1, gap), _FAULTY)
             fracs.append(f)
         if fracs[-1] < fracs[0]:
             self.path = self.path.reversed()
@@ -91,9 +93,11 @@ class CurveRail:
             if b <= a:
                 raise GenSurfError(
                     "rail-order",
-                    f"rail {row} does not meet sections {i + 1} and "
-                    f"{i + 2} in the order they were picked; put the "
-                    "sections in order along the rail", _FAULTY)
+                    Words(
+                        "rail {} does not meet sections {} and {} in the "
+                        "order they were picked; put the sections in order "
+                        "along the rail",
+                        row, i + 1, i + 2), _FAULTY)
         return [(f, self.point(f)) for f in fracs]
 
 

@@ -25,6 +25,7 @@ import FreeCAD as App
 import Part
 
 from freecad.GenSurf import migrations
+from ..words import Words, joined
 from . import deleted, picks
 from .picks import PLACES, PLACES_PROPERTY
 from .steady_names import renew, steady
@@ -260,17 +261,22 @@ class GSFeature:
             if prop in skip or not hasattr(obj, prop):
                 continue
             label = labels.get(prop, prop).split(":")[0]
-            what = f"{label}: {', '.join(names)} " \
-                f"{'was' if len(names) == 1 else 'were'} deleted"
+            what = Words(
+                "{}: {} was deleted" if len(names) == 1 else
+                "{}: {} were deleted", label, joined(", ", names))
             if getattr(obj, prop):
                 self.report(obj, GenSurfError(
-                    "input-deleted", f"{what}; this is made from the others",
+                    "input-deleted", Words(
+                        "{}; this is made from the others",
+                        what),
                     [prop], severity=WARNING))
             else:
                 raise GenSurfError(
-                    "input-deleted", f"{what}. What is shown is the last "
-                    "result. Pick something else, or open the panel and "
-                    "press OK to go on without", [prop])
+                    "input-deleted", Words(
+                        "{}. What is shown is the last result. Pick "
+                        "something else, or open the panel and press OK to "
+                        "go on without",
+                        what), [prop])
 
     def _labels(self):
         labels = {slot[0]: slot[1].split(" (")[0]
@@ -344,12 +350,16 @@ class GSFeature:
         was_empty = obj.Shape.isNull() if getattr(obj, "Shape", None) else True
         if missing:
             labels = self._labels()
-            names = ", ".join(labels.get(n, n).split(":")[0]
-                              for n in missing)
+            names = joined(", ", (labels.get(n, n).split(":")[0]
+                                  for n in missing))
             issue = GenSurfError(
-                "input-missing", f"still to be picked: {names}" if was_empty
-                else f"deleted or taken out: {names}. What is shown is the "
-                "last result", faulty_properties=missing,
+                "input-missing", Words(
+                    "still to be picked: {}",
+                    names) if was_empty
+                else Words(
+                    "deleted or taken out: {}. What is shown is the last "
+                    "result",
+                    names), faulty_properties=missing,
                 severity=INFO if was_empty else ERROR)
             self._issues.append(issue)
             self._print(obj, issue)
@@ -370,18 +380,20 @@ class GSFeature:
             raise
         except Exception as err:    # said in the panel, not only in the log
             self._issues.append(GenSurfError(
-                "internal", "this did not work, for a reason GenSurf does "
-                f"not know ({type(err).__name__}: "
-                f"{str(err).strip() or 'no details'})"))
+                "internal", Words(
+                    "this did not work, for a reason GenSurf does not know "
+                    "({}: {})",
+                    type(err).__name__, str(err).strip() or 'no details')))
             raise
         moved = picks.overlooked(obj)
         if moved or self._left_behind:
             self.report(obj, GenSurfError(
                 "move-ignored",
-                f"built as if {' and '.join(moved) or 'the input'} had not "
-                "been moved, like the version that saved this file did; "
-                "right-click the feature and choose \"Upgrade to current "
-                "algorithm\" to follow", severity=WARNING))
+                Words(
+                    "built as if {} had not been moved, like the version "
+                    "that saved this file did; right-click the feature and "
+                    "choose \"Upgrade to current algorithm\" to follow",
+                    joined(' and ', moved) or 'the input'), severity=WARNING))
         for issue in list(self._issues):
             self._print(obj, issue)
         if shape is None:
@@ -390,7 +402,9 @@ class GSFeature:
             shape.fix(1e-7, 1e-7, 1e-7)
             if shape.isNull() or not shape.isValid():
                 err = GenSurfError("invalid-shape",
-                                   f"{obj.Name}: invalid shape produced")
+                                   Words(
+                                       "{}: invalid shape produced",
+                                       obj.Name))
                 self._issues.append(err)
                 raise err
         renew(obj)
@@ -538,7 +552,7 @@ def curve_wires(shape):
         return [Part.Wire([shape])]
     if not edges:
         raise GSFeatureError(
-            f"input of type {shape.ShapeType} contains no curves")
+            Words("input of type {} contains no curves", shape.ShapeType))
     sorter = getattr(Part, "sortEdges", None) or Part.__sortEdges__
     groups = sorter(edges)
     # a sketch can hold a stray line too short to see: not a curve
@@ -596,7 +610,7 @@ def resolve_linksub(link, expect=None):
         raise GSFeatureError("an input is empty")
     obj, subs = link
     if getattr(obj, "Shape", None) is None:
-        raise GSFeatureError(f"{obj.Name} carries no geometry")
+        raise GSFeatureError(Words("{} carries no geometry", obj.Name))
     if not subs:
         shape = picks.shape_of(obj)
     elif len(subs) == 1:
@@ -606,14 +620,17 @@ def resolve_linksub(link, expect=None):
     not_empty(obj, shape)
     if expect and shape.ShapeType != expect:
         raise GSFeatureError(
-            f"expected a {expect}, got {shape.ShapeType} from {obj.Name}")
+            Words(
+                "expected a {}, got {} from {}",
+                expect, shape.ShapeType, obj.Name))
     return shape
 
 
 def not_empty(obj, shape):
     if shape.isNull():
-        raise GenSurfError("input-empty", f"{obj.Label} has no geometry at "
-                           "the moment")
+        raise GenSurfError("input-empty", Words(
+            "{} has no geometry at the moment",
+            obj.Label))
 
 
 def gone(obj, sub):
@@ -621,8 +638,10 @@ def gone(obj, sub):
     question mark before the name of one that it has missed."""
     name = sub.rsplit(".", 1)[-1].lstrip("?") or "the shape"
     return GenSurfError(
-        "input-gone", f"{name} of {obj.Label} is no longer there, because "
-        "the object has changed: pick it again")
+        "input-gone", Words(
+            "{} of {} is no longer there, because the object has changed: "
+            "pick it again",
+            name, obj.Label))
 
 
 def resolve_linksublist(links, expect=None):
@@ -637,8 +656,9 @@ def resolve_linksublist(links, expect=None):
             not_empty(obj, shape)
             if expect and shape.ShapeType not in expect:
                 raise GSFeatureError(
-                    f"expected {' or '.join(expect)}, got "
-                    f"{shape.ShapeType} from {obj.Name}")
+                    Words(
+                        "expected {}, got {} from {}",
+                        joined(' or ', expect), shape.ShapeType, obj.Name))
             shapes.append(shape)
     return shapes
 

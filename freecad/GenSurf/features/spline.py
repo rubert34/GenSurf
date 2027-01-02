@@ -27,6 +27,7 @@ from collections import namedtuple
 import FreeCAD as App
 import Part
 
+from ..words import Words, joined
 from .base import (GSFeature, GSFeatureError, GenSurfError, INFO, WARNING,
                    resolve_linksub, resolve_linksublist,
                    direction_from_ref, make_feature, KERNEL_ERRORS)
@@ -88,13 +89,16 @@ class Spline(GSFeature):
                     shape = shape.Vertexes[0]
                 else:
                     raise GSFeatureError(
-                        "a spline goes through points: pick corners or points only")
+                        "a spline goes through points: pick corners or points "
+                        "only")
             p = App.Vector(shape.Point)
             if pts and (p - pts[-1]).Length < 1e-9:
                 # silent dedup would desynchronize TangentRows indices
                 raise GSFeatureError(
-                    f"points {len(pts)} and {len(pts) + 1} are at the same "
-                    "place: take one of them out")
+                    Words(
+                        "points {} and {} are at the same place: take one of "
+                        "them out",
+                        len(pts), len(pts) + 1))
             pts.append(p)
         if len(pts) < 2:
             # still being picked: idle quietly, without a stale curve
@@ -109,7 +113,8 @@ class Spline(GSFeature):
             sup = resolve_linksub(obj.Support)
             faces = [sup] if sup.ShapeType == "Face" else sup.Faces
             if not faces:
-                raise GSFeatureError("what is picked as the surface has no face")
+                raise GSFeatureError(
+                    "what is picked as the surface has no face")
             face = faces[0]
             pts = self._feet(obj, pts, faces)
 
@@ -128,7 +133,9 @@ class Spline(GSFeature):
             else:
                 bs.interpolate(Points=pts, PeriodicFlag=obj.CloseSpline)
         except KERNEL_ERRORS as err:
-            raise GSFeatureError(f"spline interpolation failed ({err})")
+            raise GSFeatureError(Words(
+                "spline interpolation failed ({})",
+                err))
         if face is None or self.algo_version(obj) < 3 or (
                 len(faces) == 1 and isinstance(face.Surface, Part.Plane)
                 and self._flat(bs, face)):
@@ -149,8 +156,10 @@ class Spline(GSFeature):
             out.append(foot)
         if beside:
             self.report(obj, GenSurfError(
-                "beside-support", f"point {', '.join(beside)} of the spline "
-                "is not over the support, but beside it or over a hole",
+                "beside-support", Words(
+                    "point {} of the spline is not over the support, but "
+                    "beside it or over a hole",
+                    joined(', ', beside)),
                 ("Points", "Support"), severity=WARNING))
         return out
 
@@ -182,8 +191,9 @@ class Spline(GSFeature):
         if far > 1e-3 and not any(
                 i.key == "beside-support" for i in self._issues):
             self.report(obj, GenSurfError(
-                "leaves-support", "the spline leaves the support, by up to "
-                f"{far:.3g} mm", ("Points", "Support"), severity=WARNING))
+                "leaves-support", Words(
+                    "the spline leaves the support, by up to {:.3g} mm",
+                    far), ("Points", "Support"), severity=WARNING))
         return edges[0] if len(edges) == 1 else Part.Wire(chain)
 
     @staticmethod
@@ -231,18 +241,24 @@ class Spline(GSFeature):
         rows = list(obj.TangentRows or [])
         if refs and len(rows) != len(refs):
             raise GSFeatureError(
-                f"{len(refs)} tangent directions but {len(rows)} row "
-                "indices — set TangentRows to the point index of each")
+                Words(
+                    "{} tangent directions but {} row indices — set "
+                    "TangentRows to the point index of each",
+                    len(refs), len(rows)))
         typed = list(obj.TypedDirections or [])
         typed_rows = list(obj.TypedRows or [])
         if len(typed_rows) != len(typed):
             raise GSFeatureError(
-                f"{len(typed)} typed directions but {len(typed_rows)} row "
-                "indices — set TypedRows to the point index of each")
+                Words(
+                    "{} typed directions but {} row indices — set TypedRows "
+                    "to the point index of each",
+                    len(typed), len(typed_rows)))
         for row in (rows if refs else []) + typed_rows:
             if not 1 <= row <= len(pts):
                 raise GSFeatureError(
-                    f"tangent row {row} is out of range (1 - {len(pts)})")
+                    Words(
+                        "tangent row {} is out of range (1 - {})",
+                        row, len(pts)))
 
         given, along = {}, {}
         for k, (ref, row) in enumerate(zip(refs, rows)):
@@ -259,7 +275,7 @@ class Spline(GSFeature):
             d = App.Vector(d)
             if d.Length < 1e-12:
                 raise GSFeatureError(
-                    f"the typed direction at point {row} is zero")
+                    Words("the typed direction at point {} is zero", row))
             d.normalize()
             given[row - 1] = d * _tension(obj.TypedTensions, k)
             along.pop(row - 1, None)
@@ -271,9 +287,11 @@ class Spline(GSFeature):
                 if d.Length < 1e-3 * heading[i].Length:
                     raise GenSurfError(
                         "tangent-undefined",
-                        f"at point {i + 1} the spline meets the face at a "
-                        "right angle, so it has no direction along it: "
-                        "pick a line or a curve, or type a direction",
+                        Words(
+                            "at point {} the spline meets the face at a "
+                            "right angle, so it has no direction along it: "
+                            "pick a line or a curve, or type a direction",
+                            i + 1),
                         faulty_properties=["TangentDirections"])
                 d.normalize()
                 given[i] = d * tension
@@ -326,8 +344,10 @@ def tangent_from_ref(ref, point):
             d = App.Vector(direction_from_ref(ref))
         except GSFeatureError:
             raise GSFeatureError(
-                "a tangent reference must be a line, a curve or a face "
-                f"(got a {ref.ShapeType})")
+                Words(
+                    "a tangent reference must be a line, a curve or a face "
+                    "(got a {})",
+                    ref.ShapeType))
     if d.Length < 1e-12:
         raise GSFeatureError("the tangent reference has no direction here")
     return d

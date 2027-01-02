@@ -15,6 +15,7 @@ import math
 
 import FreeCAD as App
 
+from ..words import Words
 from .base import GenSurfError, axis_from_link, make_feature
 from .moves import (ORIGINAL, SPACINGS, Moved, angle_text, copies_property,
                     count, length_text, point_of, reference, result_property,
@@ -43,7 +44,9 @@ class Rotate(Moved):
     SEGMENTED = ("Mode", "Spacing", "Result")
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Elements", "Rotate",
-         "Elements to rotate; they stay as they are", None),
+         "Elements to rotate; they stay as they are. An edge of a surface "
+         "or a corner can be clicked by itself; a face stands for the whole "
+         "object", None),
         ("App::PropertyEnumeration", "Mode", "Rotate",
          "Angle: by an angle. Onto: until one element lies on another. "
          "Points: about a centre, from one point to another", None),
@@ -98,7 +101,7 @@ class Rotate(Moved):
     def steps(self, obj, _shapes):
         base, axis, angle = self._turn(obj)
         if obj.Mode != "Angle":
-            self.finding = f"Angle {angle_text(angle)}"
+            self.finding = Words("Angle {}", angle_text(angle))
         copies = count(obj)
         if obj.Spacing == SPACINGS[1]:
             # around the whole circle the last one is next to the original
@@ -168,8 +171,10 @@ def _reach(normal, vector, axis, height):
     most = math.hypot(a, b)
     if abs(c) > most * (1.0 + 1e-12):
         raise GenSurfError(
-            "out-of-reach", "it cannot reach the plane by turning about "
-            f"this axis: {length_text(abs(c) - most)} are missing at best",
+            "out-of-reach", Words(
+                "it cannot reach the plane by turning about this axis: {} "
+                "are missing at best",
+                length_text(abs(c) - most)),
             ("From", "Onto"))
     middle = math.atan2(b, a)
     half = math.acos(max(-1.0, min(1.0, c / most)))

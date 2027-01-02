@@ -13,6 +13,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words, joined
 from .base import GenSurfError, KERNEL_ERRORS
 from .fill_engine import Engine
 from .fill_layout import (Flat, Round, Square, four_sides, inside,
@@ -102,9 +103,10 @@ class Filling:
                       if other is not line]
             if not within[0] or any(within[1:]):
                 raise GenSurfError(
-                    "ring-apart", "the edges form separate rings, and the "
-                    f"one with {loop[0].name()} is not inside the largest: "
-                    "make a fill for each", sub_elements=loop[0].picks())
+                    "ring-apart", Words(
+                        "the edges form separate rings, and the one with {} "
+                        "is not inside the largest: make a fill for each",
+                        loop[0].name()), sub_elements=loop[0].picks())
 
     # -- what it continues ---------------------------------------------------
 
@@ -129,8 +131,10 @@ class Filling:
                     replaced.append(side.name())
         if replaced:
             self.notes.append(
-                f"At {', '.join(replaced)} it continues a surface that lies "
-                "on the same side as the fill, as if in its place.")
+                Words(
+                    "At {} it continues a surface that lies on the same side "
+                    "as the fill, as if in its place.",
+                    joined(', ', replaced)))
 
     def _round(self):
         loop = self.loops[0]
@@ -308,7 +312,9 @@ class Filling:
                 return None
             kind = ("A surface with four sides of its own"
                     if four else "A trimmed surface") + \
-                f", {shape.NbUPoles} x {shape.NbVPoles} control points."
+                Words(
+                    ", {} x {} control points.",
+                    shape.NbUPoles, shape.NbVPoles)
             return Made(face, self._measured(face), kind, four,
                         engine.folds(*surface), ())
         except KERNEL_ERRORS:

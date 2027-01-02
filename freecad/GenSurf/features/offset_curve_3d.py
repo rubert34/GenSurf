@@ -18,6 +18,7 @@ Offset Curve on Surface). Version 1 changed sides at a fold.
 import FreeCAD as App
 import Part
 
+from ..words import Words, joined
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    resolve_linksub, direction_from_link, curve_wires,
                    oriented_edge_walk, make_feature, KERNEL_ERRORS)
@@ -88,9 +89,11 @@ class OffsetCurve3D(GSFeature):
         edges = [e for run in made.stretches() for e in made.edges(run)]
         if not edges:
             raise GenSurfError(
-                "offset-too-far", f"no place on this side is {abs(dist):g} "
-                "mm away from the whole curve, because it bends too tightly "
-                "or comes back to itself: use a smaller distance",
+                "offset-too-far", Words(
+                    "no place on this side is {:g} mm away from the whole "
+                    "curve, because it bends too tightly or comes back to "
+                    "itself: use a smaller distance",
+                    abs(dist)),
                 ("Offset",))
         notes = []
         if made.loops:
@@ -101,7 +104,7 @@ class OffsetCurve3D(GSFeature):
         if made.steep:
             notes.append("In a tight bend two sides of very different "
                          "heights are led together.")
-        self.finding = "\n".join(notes)
+        self.finding = joined("\n", notes)
         found = made_wires(edges)
         if section.closed and not all(w.isClosed() for w in found):
             self.report(obj, GenSurfError(
@@ -163,9 +166,11 @@ class OffsetCurve3D(GSFeature):
             elif folds:
                 self.report(obj, GenSurfError(
                     "tangent-parallel-to-direction",
-                    f"the curve runs parallel to the direction at {folds} "
-                    "place(s), where it folds back seen along the "
-                    "direction; the offset keeps the same side there",
+                    Words(
+                        "the curve runs parallel to the direction at {} "
+                        "place(s), where it folds back seen along the "
+                        "direction; the offset keeps the same side there",
+                        folds),
                     [source], severity=WARNING))
 
         pieces = []
@@ -183,7 +188,7 @@ class OffsetCurve3D(GSFeature):
                 bs.interpolate(pts)
             except KERNEL_ERRORS as err:
                 raise GSFeatureError(
-                    f"could not fit the offset curve ({err})")
+                    Words("could not fit the offset curve ({})", err))
             pieces.append(bs.toShape())
         if not pieces:
             raise GSFeatureError("offset produced no curve")

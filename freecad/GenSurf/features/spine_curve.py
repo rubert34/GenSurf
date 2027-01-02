@@ -16,6 +16,7 @@ beside each other.
 import FreeCAD as App
 import Part
 
+from ..words import Words, joined
 from . import smooth_spline
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    curve_wires, plane_from_link, resolve_linksub,
@@ -43,12 +44,13 @@ def _section_frame(entry):
     edges = shape.Edges
     if not edges:
         raise GSFeatureError(
-            f"section {linked.Label} is neither a plane nor a curve")
+            Words("section {} is neither a plane nor a curve", linked.Label))
     plane = Part.makeCompound(edges).findPlane()
     if plane is None:
         raise GSFeatureError(
-            f"{linked.Label} is not flat, so it gives the spine no plane to "
-            "cross")
+            Words(
+                "{} is not flat, so it gives the spine no plane to cross",
+                linked.Label))
     total = sum(e.Length for e in edges)
     anchor = App.Vector(0, 0, 0)
     for e in edges:
@@ -166,15 +168,18 @@ class SpineCurve(GSFeature):
             edges = middle.edges(obj.FullLength)
             shape = edges[0] if len(edges) == 1 else Part.Wire(edges)
         except KERNEL_ERRORS as err:
-            raise GSFeatureError(f"the spine could not be drawn ({err})")
+            raise GSFeatureError(Words(
+                "the spine could not be drawn ({})",
+                err))
         for place in middle.bridged:
             self.report(obj, GenSurfError(
-                "spine-tight", "a rail bends too sharply near "
-                f"({place.x:.1f}, {place.y:.1f}, {place.z:.1f}) for a place "
-                "beside all of it: the spine goes on smoothly there, and is "
-                "not exactly in the middle", ("Rail1", "Rail2"),
+                "spine-tight", Words(
+                    "a rail bends too sharply near ({:.1f}, {:.1f}, {:.1f}) "
+                    "for a place beside all of it: the spine goes on "
+                    "smoothly there, and is not exactly in the middle",
+                    place.x, place.y, place.z), ("Rail1", "Rail2"),
                 severity=WARNING))
-        self.finding = "\n".join(self._notes(middle))
+        self.finding = joined("\n", self._notes(middle))
         return shape
 
     @staticmethod
@@ -182,13 +187,16 @@ class SpineCurve(GSFeature):
         out = []
         if middle.corners:
             many = len(middle.corners)
-            out.append(("The rails have corners, so the spine has one too: "
-                        if many == 1 else "The rails have corners, so the "
-                        f"spine has {many}: ") + "surfaces along it break "
-                       "there.")
+            out.append(
+                "The rails have corners, so the spine has one too: surfaces "
+                "along it break there." if many == 1 else
+                Words("The rails have corners, so the spine has {}: surfaces "
+                      "along it break there.", many))
         for number, rest, start in middle.longer():
-            out.append(f"At its {'start' if start else 'end'}, rail {number} "
-                       f"is {length_text(rest)} longer.")
+            out.append(Words(
+                "At its start, rail {} is {} longer." if start else
+                "At its end, rail {} is {} longer.",
+                number, length_text(rest)))
         return out
 
     def _across(self, obj):
@@ -208,7 +216,9 @@ class SpineCurve(GSFeature):
         for i in range(len(pts) if closed else last):
             k = (i + 1) % len(pts)
             if (pts[k] - pts[i]).Length < 1e-9:
-                raise GSFeatureError(f"sections {i + 1} and {k + 1} coincide")
+                raise GSFeatureError(Words(
+                    "sections {} and {} coincide",
+                    i + 1, k + 1))
 
         # orient each normal along the local travel direction
         tangents = []
@@ -219,7 +229,7 @@ class SpineCurve(GSFeature):
             travel = next_pt - prev_pt
             d = App.Vector(n)
             if d.Length < 1e-12:
-                raise GSFeatureError(f"section {i + 1} gives no plane")
+                raise GSFeatureError(Words("section {} gives no plane", i + 1))
             d.normalize()
             if d.dot(travel) < 0:
                 d = d.negative()
@@ -246,7 +256,7 @@ class SpineCurve(GSFeature):
                                Tangents=tangents,
                                TangentFlags=[True] * len(pts), Scale=False)
         except KERNEL_ERRORS as err:
-            raise GSFeatureError(f"spine interpolation failed ({err})")
+            raise GSFeatureError(Words("spine interpolation failed ({})", err))
         return bs.toShape()
 
 

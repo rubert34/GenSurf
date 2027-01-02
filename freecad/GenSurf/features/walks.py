@@ -13,6 +13,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import GenSurfError, KERNEL_ERRORS
 from .loft_sections import Section
 from .moves import length_text
@@ -46,8 +47,10 @@ def few_enough(count):
     """count, unless that many points are surely a slip of the pen."""
     if count > MOST:
         raise GenSurfError(
-            "points-many", f"that makes more than {MOST} points: give a "
-            "longer distance, or fewer points", ("Length", "Points"))
+            "points-many", Words(
+                "that makes more than {} points: give a longer distance, or "
+                "fewer points",
+                MOST), ("Length", "Points"))
     return count
 
 
@@ -153,9 +156,11 @@ class Course:
         if count > fits or fits < 1:
             raise GenSurfError(
                 "past-the-end",
-                f"the curve goes on for {length_text(room)} from there" +
-                (f": room for {fits}" if count > 1 and fits else
-                 f", less than {length_text(step)}"), ("Length",))
+                Words(
+                    "the curve goes on for {} from there",
+                    length_text(room)) +
+                (Words(": room for {}", fits) if count > 1 and fits else
+                 Words(", less than {}", length_text(step))), ("Length",))
         return few_enough(count or fits)
 
     def _samples(self, start, way):
@@ -206,9 +211,11 @@ class Course:
                 points - array(self.point(start)), axis=1).max())
             raise GenSurfError(
                 "past-the-end",
-                f"room for only {len(out)}" if out else
-                "no point of the curve is that far away: the farthest one is "
-                f"at {length_text(most)}", ("Length",))
+                Words("room for only {}", len(out)) if out else
+                Words(
+                    "no point of the curve is that far away: the farthest "
+                    "one is at {}",
+                    length_text(most)), ("Length",))
         return [at % len(self.pieces) if self.closed else at for at in out]
 
     def towards(self, start, direction, distance, count):
@@ -248,9 +255,10 @@ class Course:
                              places[min(i + 1, len(places) - 1)])
                 reach = max(reach, sign * height(at), sign * heights[i])
             raise GenSurfError(
-                "past-the-end", "in that direction the curve reaches "
-                f"{length_text(reach)} from there" +
-                (f": room for {len(out)}" if out else ""), ("Length",))
+                "past-the-end", Words(
+                    "in that direction the curve reaches {} from there",
+                    length_text(reach)) +
+                (Words(": room for {}", len(out)) if out else ""), ("Length",))
         return [at % len(self.pieces) if self.closed else at for at in out]
 
     def _walk_to(self, start, at):
@@ -474,8 +482,9 @@ def across(face, point, direction, length):
                 if middle <= most and _on(face, at(middle)) \
                 else (low, middle)
         raise GenSurfError(
-            "past-the-border", "the surface ends after "
-            f"{length_text(low * length)} in that direction", ("Length",))
+            "past-the-border", Words(
+                "the surface ends after {} in that direction",
+                length_text(low * length)), ("Length",))
     return face.distToShape(Part.Vertex(at(1.0)))[1][0][0]
 
 

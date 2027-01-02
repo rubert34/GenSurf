@@ -25,6 +25,7 @@ import math
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
 from .cutting import inward
 from .picks import shape_of, split_path, whole_of
@@ -159,8 +160,10 @@ class Extract(GSFeature):
         for r, (linked, sub) in enumerate(rows):
             if not sub:
                 raise GSFeatureError(
-                    f"row {r + 1}: pick a sub-element (face or edge), "
-                    "not a whole object")
+                    Words(
+                        "row {}: pick a sub-element (face or edge), not a "
+                        "whole object",
+                        r + 1))
             picked = shape_of(linked, sub)
             mode = props[r] if r < len(props) and \
                 0 <= props[r] < len(PROPAGATION) else 0
@@ -180,8 +183,9 @@ class Extract(GSFeature):
                 flags = (False, True)
             else:
                 raise GSFeatureError(
-                    f"row {r + 1}: cannot extract a {picked.ShapeType} — "
-                    "pick a face or edge")
+                    Words(
+                        "row {}: cannot extract a {} — pick a face or edge",
+                        r + 1, picked.ShapeType))
 
             key = linked.Name, split_path(sub)[0]
             prev = sources.get(key, (None, False, False))

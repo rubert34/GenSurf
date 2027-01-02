@@ -14,7 +14,7 @@ import FreeCADGui as Gui
 
 from freecad import GenSurf
 from freecad.GenSurf.containers import make_construction_set, is_set
-from freecad.GenSurf.features.picks import split_path
+from freecad.GenSurf.features.picks import meant
 from freecad.GenSurf.ui.picking import clicks, on_one_object, selected
 from freecad.GenSurf.ui.undo import undo_step
 
@@ -128,6 +128,28 @@ class _Zebra:
             self._following = False
 
 
+class _Sketch:
+    """FreeCAD's sketches, on a plane that is clicked before or after."""
+    NAME = "GenSurf_Sketch"
+
+    def GetResources(self):
+        return {
+            "MenuText": QT_TRANSLATE_NOOP("GenSurf_Sketch", "Sketch GS"),
+            "ToolTip": QT_TRANSLATE_NOOP(
+                "GenSurf_Sketch",
+                "Sketch on a plane or a flat face: the one selected, the one "
+                "in the open panel, or else the one clicked next"),
+            "Pixmap": "Sketcher_NewSketch",   # FreeCAD's own
+        }
+
+    def IsActive(self):
+        return App.ActiveDocument is not None
+
+    def Activated(self):
+        from freecad.GenSurf.ui.sketch_start import begin
+        begin()
+
+
 class _FeatureCommand:
     def __init__(self, type_id, menu_text, tooltip, icon):
         self.type_id = type_id
@@ -183,9 +205,8 @@ class _FeatureCommand:
                  for s in getattr(proxy, "INPUT_SLOTS", ())]
         several = {s[0] for s in slots if s[3]}
         for prop, taken in share_out(slots, picks).items():
-            if prop in getattr(proxy, "WHOLE", ()):
-                taken = list(dict.fromkeys((o, split_path(sub)[0])
-                                           for o, sub in taken))
+            taken = list(dict.fromkeys(
+                (o, meant(proxy, prop, o, sub)) for o, sub in taken))
             if prop in several and not on_one_object(obj, prop):
                 setattr(obj, prop, [(o, [sub]) for o, sub in taken])
             else:
@@ -465,7 +486,7 @@ _COMPANIONS = (("GenSurf_FlatShape", "GenSurf::FlatShape"),)
 _COMMANDS = {
     "GenSurf_ConstructionSet": _InsertConstructionSet(),
     "GenSurf_SetActive": _SetActive(),
-    _Zebra.NAME: _Zebra(),
+    _Zebra.NAME: _Zebra(), _Sketch.NAME: _Sketch(),
 }
 _COMMANDS.update({
     name: _FeatureCommand(type_id, text, tip, f"{name}.svg")
@@ -572,8 +593,7 @@ TOOLBARS = (
     (QT_TRANSLATE_NOOP("Workbench", "GenSurf Sets"), [
         "GenSurf_ConstructionSet", "GenSurf_SetActive"]),
     (QT_TRANSLATE_NOOP("Workbench", "GenSurf Curves"), [
-        "Sketcher_NewSketch",  # FreeCAD's own
-        "GenSurf_Point", "GenSurf_Line", "GenSurf_Plane",
+        "GenSurf_Sketch", "GenSurf_Point", "GenSurf_Line", "GenSurf_Plane",
         "GenSurf_Group_CurveShapes", "GenSurf_Group_CurveFilletBridge",
         "GenSurf_Group_OffsetCurves", "GenSurf_Group_DeriveCurves"]),
     (QT_TRANSLATE_NOOP("Workbench", "GenSurf Surfaces"), [

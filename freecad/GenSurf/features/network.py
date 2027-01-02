@@ -20,6 +20,7 @@ from collections import namedtuple
 
 import Part
 
+from ..words import Words
 from .base import (CONTINUITY, GenSurfError, GSFeature, curve_wires,
                    make_feature, resolve_linksub)
 from .loft_sections import Section
@@ -51,7 +52,7 @@ class NetworkSurface(GSFeature):
     INPUT_SLOTS = (
         (SLOT, "Curves: both directions, in any order",
          ("Edge", "Wire", "Vertex"), False, True),
-    ) + tuple((f"{name}Support", f"{_said(name)}: support (optional)",
+    ) + tuple((f"{name}Support", Words("{}: support (optional)", _said(name)),
                ("Face",), True) for _kind, _end, name in BORDERS)
     ENUMS = {"WhereMissed": MEETING}
     ENUMS.update({f"{name}Continuity": CONTINUITY
@@ -68,11 +69,13 @@ class NetworkSurface(GSFeature):
          "the surface ends in a point", None),
     ) + tuple(
         ("App::PropertyLinkSub", f"{name}Support", "Borders",
-         f"Surface to go on from along the curve {_said(name)}", None)
+         Words("Surface to go on from along the curve {}", _said(name)), None)
         for _kind, _end, name in BORDERS
     ) + tuple(
         ("App::PropertyEnumeration", f"{name}Continuity", "Borders",
-         f"How the surface meets the support of the curve {_said(name)}",
+         Words(
+             "How the surface meets the support of the curve {}",
+             _said(name)),
          None) for _kind, _end, name in BORDERS
     ) + (
         ("App::PropertyLength", "LargestGap", "Network",
@@ -153,8 +156,9 @@ class NetworkSurface(GSFeature):
             face = shape_of(link[0], link[1][0] if link[1] else "")
             if len(face.Faces) != 1:
                 raise GenSurfError(
-                    "network-support", f"the support of {_said(name)} has "
-                    "to be one face", [f"{name}Support"])
+                    "network-support", Words(
+                        "the support of {} has to be one face",
+                        _said(name)), [f"{name}Support"])
             out.append(Border(kind, end, _enlarged(face.Faces[0], scale),
                               order, f"{name}Support"))
         return out

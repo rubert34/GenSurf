@@ -18,6 +18,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import GenSurfError
 from .continuity import CURVATURE, TANGENT
 from .skin import Skin, array
@@ -74,7 +75,7 @@ class Side:
         self.length = float(each.sum())
         if self.length < 1e-9:
             raise GenSurfError("edge-without-length",
-                               f"{self.name()} has no length", (),
+                               Words("{} has no length", self.name()), (),
                                self.picks())
         self._lines = lines
         self._shares = np.concatenate(([0.0], np.cumsum(each))) / self.length
@@ -297,9 +298,11 @@ def rings(sides, widest):
         b = partner.get(a)
         if b is None:
             raise GenSurfError(
-                "ring-open", f"the ring of edges is open at "
-                f"{place_text(places[a])}, an end of {sides[k].name()}: no "
-                "other edge starts there", _inputs([sides[k]]),
+                "ring-open", Words(
+                    "the ring of edges is open at {}, an end of {}: no other "
+                    "edge starts there",
+                    place_text(places[a]),
+                    sides[k].name()), _inputs([sides[k]]),
                 sides[k].picks())
         if b < a:
             continue
@@ -308,16 +311,20 @@ def rings(sides, widest):
         least = _OF_EDGE * min(sides[k].length, other.length)
         if gap > max(widest, least):
             raise GenSurfError(
-                "ring-open", "the ring of edges is open between "
-                f"{place_text(places[a])}, an end of {sides[k].name()}, and "
-                f"{place_text(places[b])}, an end of {other.name()}",
+                "ring-open", Words(
+                    "the ring of edges is open between {}, an end of {}, and "
+                    "{}, an end of {}",
+                    place_text(places[a]), sides[k].name(),
+                    place_text(places[b]), other.name()),
                 _inputs([sides[k], other]), sides[k].picks() + other.picks())
         if gap > max(min(widest, least), _SAME):
             raise GenSurfError(
-                "ring-gap", f"the ring of edges has a gap of {gap:.3g} mm at "
-                f"{place_text((places[a] + places[b]) / 2)}, between "
-                f"{sides[k].name()} and {other.name()}"
-                + (f"; gaps of up to {widest:g} mm are closed"
+                "ring-gap", Words(
+                    "the ring of edges has a gap of {:.3g} mm at {}, between "
+                    "{} and {}",
+                    gap, place_text((places[a] + places[b]) / 2),
+                    sides[k].name(), other.name())
+                + (Words("; gaps of up to {:g} mm are closed", widest)
                    if gap > widest else ", a large part of the edge itself"),
                 _inputs([sides[k], other]),
                 sides[k].picks() + other.picks())

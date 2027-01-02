@@ -18,6 +18,7 @@ corner, which a surface of its own closes (``corner_reach``).
 
 import Part
 
+from ..words import Words, joined
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    make_feature)
 from .fillet_options import (BUTTONS, CURVATURE, ENUMS, LABELS, OPTIONS,
@@ -34,26 +35,33 @@ def edges_on_one_object(links, what):
     """(shape, [edges]) for a LinkSubList whose picks must all live on
     the same document object."""
     if not links:
-        raise GSFeatureError(f"{what}: pick at least one edge")
+        raise GSFeatureError(Words("{}: pick at least one edge", what))
     source, path = links[0][0], None
     edges = []
     for linked, subs in links:
         if linked is not source:
             raise GSFeatureError(
-                f"{what}: all edges must belong to the same surface "
-                f"({source.Label} vs {linked.Label})")
+                Words(
+                    "{}: all edges must belong to the same surface ({} vs {})",
+                    what, source.Label, linked.Label))
         for sub in (subs if subs else ("",)):
             if not sub:
                 raise GSFeatureError(
-                    f"{what}: pick individual edges, not whole objects")
+                    Words(
+                        "{}: pick individual edges, not whole objects",
+                        what))
             if path not in (None, split_path(sub)[0]):
                 raise GSFeatureError(
-                    f"{what}: all edges must belong to the same surface")
+                    Words(
+                        "{}: all edges must belong to the same surface",
+                        what))
             path = split_path(sub)[0]
             shape = shape_of(source, sub)
             if shape.ShapeType != "Edge":
                 raise GSFeatureError(
-                    f"{what}: expected an edge, got {shape.ShapeType}")
+                    Words(
+                        "{}: expected an edge, got {}",
+                        what, shape.ShapeType))
             edges.append(shape)
     whole = whole_of(source, path)
     return facing_out(whole) if whole.ShapeType == "Solid" else whole, edges
@@ -71,10 +79,11 @@ def spread_edges(feature, obj, shape, edges):
     every = smooth_run(edges, shape.Edges, "Connected")
     if len(every) > len(smooth):
         feature.report(obj, GenSurfError(
-            "every-edge", "an earlier version took all connected edges, "
-            f"{len(every)} instead of the {len(smooth)} that run on "
-            "smoothly. To put that right, right-click the object and choose "
-            "Upgrade to current algorithm", ("Propagation",),
+            "every-edge", Words(
+                "an earlier version took all connected edges, {} instead of "
+                "the {} that run on smoothly. To put that right, right-click "
+                "the object and choose Upgrade to current algorithm",
+                len(every), len(smooth)), ("Propagation",),
             severity=WARNING))
     return every
 
@@ -175,20 +184,22 @@ class EdgeFillet(Rounding, stretches.OnStretches, GSFeature):
         made = WiderCorners(shape, whole, found, self.size, reach, order)
         whole = made.build()
         self._add(("A smooth surface closes the corner" if len(found) == 1
-                   else f"Smooth surfaces close {len(found)} corners")
-                  + f", tangent within {max(made.angle, 0.001):.1g}°"
-                  + (f", curvature within {max(made.bend, 0.001):.1%}"
+                   else Words("Smooth surfaces close {} corners", len(found)))
+                  + Words(", tangent within {:.1g}°", max(made.angle, 0.001))
+                  + (Words(", curvature within {:.1%}", max(made.bend, 0.001))
                      if order == 2 else "") + ".")
         if made.angle > ROUGH:
             self.report(obj, GenSurfError(
-                "corner-not-smooth", "the surface at the corner has an angle "
-                f"of up to {made.angle:.1f}° with what is around it: another "
-                "corner reach may make it smoother", ("CornerReach",),
+                "corner-not-smooth", Words(
+                    "the surface at the corner has an angle of up to {:.1f}° "
+                    "with what is around it: another corner reach may make "
+                    "it smoother",
+                    made.angle), ("CornerReach",),
                 severity=WARNING))
         return whole
 
     def _add(self, words):
-        self.finding = "\n".join(filter(None, (self.finding, words)))
+        self.finding = joined("\n", filter(None, (self.finding, words)))
 
 
 def make_edge_fillet(doc, name="EdgeFillet"):

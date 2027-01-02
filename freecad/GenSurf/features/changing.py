@@ -23,6 +23,7 @@ import numpy as np
 
 import FreeCAD as App
 
+from ..words import Words, joined
 from .base import (GenSurfError, axis_from_link, curve_wires,
                    resolve_linksub)
 from .fillet_radii import SMOOTH as EASED, STRAIGHT, Course
@@ -61,14 +62,17 @@ class Options:
         self.labels = {"FromOtherEnd": "Start at the other end"}
         for p, title in named:
             self.labels.update({
-                p["change"]: f"{title} along the rail",
-                p["end"]: f"{title} at the end",
-                p["per"]: f"{title} per mm of height",
+                p["change"]: Words("{} along the rail", title),
+                p["end"]: Words("{} at the end", title),
+                p["per"]: Words("{} per mm of height", title),
                 p["turns"]: "Turns added at the end"})
         self.slots = tuple(slot for p, title in named for slot in (
-            (p["curve"], f"{title}: drawn curve", ("Edge", "Wire"), False),
-            (p["line"], f"{title}: line under the curve (else the axis of "
-             "its sketch)", ("Edge",), True)))
+            (p["curve"], Words(
+                "{}: drawn curve",
+                title), ("Edge", "Wire"), False),
+            (p["line"], Words(
+                "{}: line under the curve (else the axis of its sketch)",
+                title), ("Edge",), True)))
 
     def into(self, properties):
         """properties, each value followed by what makes it change."""
@@ -83,31 +87,43 @@ class Options:
             group = "Along the Rail"
             out += [
                 ("App::PropertyEnumeration", p["change"], group,
-                 f"How the {what} changes along rail 1: not at all, evenly, "
-                 "with a level start and end, or as the height of a drawn "
-                 "curve", None),
-                (kind, p["end"], group, f"The {what} at the end of rail 1",
+                 Words(
+                     "How the {} changes along rail 1: not at all, evenly, "
+                     "with a level start and end, or as the height of a "
+                     "drawn curve",
+                     what), None),
+                (kind, p["end"], group, Words(
+                    "The {} at the end of rail 1",
+                    what),
                  None)]
             if name in self.twists:
                 out.append((
                     "App::PropertyFloat", p["turns"], group,
-                    f"Turns of 360° that are added to the {what} at the end; "
-                    "negative ones go the other way", 0.0))
+                    Words(
+                        "Turns of 360° that are added to the {} at the end; "
+                        "negative ones go the other way",
+                        what), 0.0))
             out += [
                 ("App::PropertyFloatList", p["at"], group,
-                 f"Places in between where the {what} is given, in percent "
-                 "of the length of rail 1", []),
+                 Words(
+                     "Places in between where the {} is given, in percent of "
+                     "the length of rail 1",
+                     what), []),
                 ("App::PropertyFloatList", p["values"], group,
-                 f"The {what} at each of these places", []),
+                 Words("The {} at each of these places", what), []),
                 ("App::PropertyLinkSub", p["curve"], group,
-                 f"Drawn curve whose height is the {what}; all of it goes "
-                 "along all of rail 1", None),
+                 Words(
+                     "Drawn curve whose height is the {}; all of it goes "
+                     "along all of rail 1",
+                     what), None),
                 ("App::PropertyLinkSub", p["line"], group,
                  "Straight line that the height is measured from, square to "
                  "it; the curve starts where the line does", None),
                 ("App::PropertyFloat", p["per"], group,
-                 f"The {what} for each mm of height; a negative one turns "
-                 "the curve over", 0.01 if plain else 1.0)]
+                 Words(
+                     "The {} for each mm of height; a negative one turns the "
+                     "curve over",
+                     what), 0.01 if plain else 1.0)]
         out.append((
             "App::PropertyBool", "FromOtherEnd", "Along the Rail",
             "Count from the other end of rail 1", False))
@@ -211,8 +227,10 @@ class Drawn:
             if len(back) or xs[-1] - xs[0] < _SAME * self.span:
                 place = self._share(xs[back[0]] if len(back) else xs[0])
                 raise self._refused(
-                    f"goes back or stands upright at {100 * place:.4g} % of "
-                    "the line, where there would be more than one value")
+                    Words(
+                        "goes back or stands upright at {:.4g} % of the "
+                        "line, where there would be more than one value",
+                        100 * place))
         self.ends = [xs[-1] for _curve, _ts, xs in self.pieces]
 
     def _upwards(self, turn):
@@ -348,8 +366,9 @@ def _listed(obj, name, ring):
     at, values = list(getattr(obj, p["at"])), list(getattr(obj, p["values"]))
     if len(at) != len(values):
         raise GenSurfError(
-            "value-stops", f"{len(at)} places between start and end, but "
-            f"{len(values)} values", (p["at"], p["values"]))
+            "value-stops", Words(
+                "{} places between start and end, but {} values",
+                len(at), len(values)), (p["at"], p["values"]))
     first, last = _number(obj, name), _number(obj, p["end"])
     last += _TURN * getattr(obj, p["turns"], 0.0)
     if ring:
@@ -358,9 +377,10 @@ def _listed(obj, name, ring):
             last = first
         elif abs(turns - round(turns)) > 1e-9:
             raise GenSurfError(
-                "closed-rail-angle", "the rail is closed, so the angle has "
-                f"to end as it starts ({_say(first, unit)}), or whole turns "
-                "of 360° further", (p["end"], p["turns"]))
+                "closed-rail-angle", Words(
+                    "the rail is closed, so the angle has to end as it "
+                    "starts ({}), or whole turns of 360° further",
+                    _say(first, unit)), (p["end"], p["turns"]))
     stops = [(0.0, first), (1.0, last)]
     for place, value in zip(at, values):
         if not 0.0 < place < 100.0:
@@ -369,7 +389,7 @@ def _listed(obj, name, ring):
                 "and 100 %", (p["at"],))
         if any(abs(place / 100.0 - known) < 1e-4 for known, _v in stops):
             raise GenSurfError(
-                "value-stops", f"two values are given at {place:g} %",
+                "value-stops", Words("two values are given at {:g} %", place),
                 (p["at"],))
         stops.append((place / 100.0, value))
     return Listed(sorted(stops), getattr(obj, p["change"]), ring)
@@ -455,8 +475,9 @@ class Values:
             p = parts(name)
             faulty += {CONSTANT: [name], CURVE: [p["curve"]]}.get(
                 change, [name, p["end"], p["values"]])
-        return GenSurfError("value-impossible", f"{text} at {100 * share:.3g}"
-                            " % of the rail", faulty)
+        return GenSurfError("value-impossible", Words(
+            "{} at {:.3g} % of the rail",
+            text, 100 * share), faulty)
 
     def everywhere(self, n=240):
         """(leg, position, is it an open end of the rails?), close together
@@ -499,10 +520,10 @@ class Values:
         if self.rails.ring and 1.0 in words:    # the same place again
             last = words.pop(1.0)
             if last != words[0.0]:
-                words[0.0].append("end " + ", ".join(last))
+                words[0.0].append("end " + joined(", ", last))
         starts = {0.0: "Start: ", 1.0: "End: "}
         return tuple((self._point(share), starts.get(
-            share, f"{100 * share:.4g} %: ") + ", ".join(said))
+            share, f"{100 * share:.4g} %: ") + joined(", ", said))
             for share, said in sorted(words.items()))
 
     def finding(self, titles):
@@ -514,8 +535,8 @@ class Values:
             unit = _unit(self.obj, name)
             low, high = (_say(x, unit) for x in (kind.least, kind.most))
             out.append(f"{titles[name]}: " + (
-                low if low == high else f"{low} to {high}") + ".")
-        return "\n".join(out)
+                low if low == high else Words("{} to {}", low, high)) + ".")
+        return joined("\n", out)
 
 
 class Changeable:
@@ -606,7 +627,7 @@ class Changeable:
         """text for the panel, with the range of each changing value."""
         lines = self.values.finding(self.CHANGE.titles) \
             if self.values is not None else ""
-        return "\n".join(part for part in (lines, text) if part)
+        return joined("\n", (part for part in (lines, text) if part))
 
 
 def checked(values, names, test, text):

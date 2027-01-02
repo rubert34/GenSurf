@@ -37,6 +37,7 @@ import FreeCAD as App
 import Part
 import numpy as np
 
+from ..words import Words
 from .base import GenSurfError
 from .loft_sections import AT_TANGENT, Section, split_at_breaks
 from .sweep_engine import sewn
@@ -930,8 +931,10 @@ def panel(wire1, wire2, start=FAN, end=FAN, meet=True):
     if result.twist > _FOLDED:
         raise GenSurfError(
             "panel-folds-back",
-            "no panel fits between these rails: it would fold back on "
-            f"itself near {_near(result.twist_at)}", ["Rail1", "Rail2"])
+            Words(
+                "no panel fits between these rails: it would fold back on "
+                "itself near {}",
+                _near(result.twist_at)), ["Rail1", "Rail2"])
     return result
 
 

@@ -28,22 +28,27 @@ from freecad.GenSurf.ui import look
 from freecad.GenSurf.ui.picking import from_observer, label_of
 from freecad.GenSurf.ui.task_panels import (
     Panel, build_params_box, error_text, issues_text)
+from freecad.GenSurf.words import mark, tr
 
 
 _PROMPTS = {
-    "section": "Click a section: a curve, an edge or a sketch.",
-    "rail": "Click a rail: a curve, an edge or a sketch.",
-    "sup_section": "Click the surface that this section continues, or go on "
-                   "with the next section.",
-    "sup_rail": "Click the surface that this rail continues, or go on with "
-                "the next rail.",
-    "spine": "Click a curve that runs along the loft.",
-    "seam": "Click where the chosen closed section starts: a corner of it, "
-            "or a point.",
-    "match": "Click corners or points on the sections that belong together, "
-             "as many on each section.",
+    "section": mark("Click a section: a curve, an edge or a sketch."),
+    "rail": mark("Click a rail: a curve, an edge or a sketch."),
+    "sup_section": mark(
+        "Click the surface that this section continues, or go on with the "
+        "next section."),
+    "sup_rail": mark(
+        "Click the surface that this rail continues, or go on with the next "
+        "rail."),
+    "spine": mark("Click a curve that runs along the loft."),
+    "seam": mark(
+        "Click where the chosen closed section starts: a corner of it, or a "
+        "point."),
+    "match": mark(
+        "Click corners or points on the sections that belong together, as "
+        "many on each section."),
 }
-_NO_CURVE = "That is not a curve. Click a curve, an edge or a sketch."
+_NO_CURVE = mark("That is not a curve. Click a curve, an edge or a sketch.")
 
 
 class LoftTaskPanel(Panel):
@@ -57,23 +62,26 @@ class LoftTaskPanel(Panel):
         self.form, layout = look.panel_form(obj)
 
         self.sec_table = self._make_table(
-            "Sections", layout, self._sec_buttons(),
-            extra=("Seam", "Direction"), more=self._seam_buttons())
+            tr("Sections"), tr("Section"), layout, self._sec_buttons(),
+            extra=(tr("Seam"), tr("Direction")), more=self._seam_buttons())
         self.match_name = self._make_line(
-            "Matching points", "optional", layout, (
-                ("Add", "Then click corners or points on the sections that "
-                 "belong together: the surface runs from one to the next",
+            tr("Matching points"), tr("optional"), layout, (
+                (tr("Add"), tr(
+                    "Then click corners or points on the sections that "
+                    "belong together: the surface runs from one to the next"),
                  lambda: self._set_mode("match")),
-                ("Undo last", "Take out the last one", self._drop_match),
-                ("Clear", "Take out all of them", self._clear_match)))
-        self.gui_table = self._make_table("Rails", layout,
-                                          self._gui_buttons())
+                (tr("Undo last"), tr("Take out the last one"),
+                 self._drop_match),
+                (tr("Clear"), tr("Take out all of them"), self._clear_match)))
+        self.gui_table = self._make_table(
+            tr("Rails"), tr("Rail"), layout, self._gui_buttons())
         self.spine_name = self._make_line(
-            "Spine", "optional (else from section to section)", layout, (
-                ("Select", "Then click a curve along the loft: the planes "
-                 "across it decide which points of the rails belong "
-                 "together", lambda: self._set_mode("spine")),
-                ("Clear", "Go without a spine", self._reset_spine)))
+            tr("Spine"), tr("optional (else from section to section)"), layout,
+            ((tr("Select"), tr(
+                "Then click a curve along the loft: the planes across it "
+                "decide which points of the rails belong together"),
+              lambda: self._set_mode("spine")),
+             (tr("Clear"), tr("Go without a spine"), self._reset_spine)))
 
         self.hint = QtWidgets.QLabel("")
         self.hint.setWordWrap(True)
@@ -83,12 +91,12 @@ class LoftTaskPanel(Panel):
         self.params, self.advanced = (
             build_params_box(obj, skipped, lambda m: self.hint.setText(m),
                              lambda _name: self._show_hint(), title)
-            for skipped, title in ((folded, "Parameters"),
+            for skipped, title in ((folded, tr("Parameters")),
                                    (names - folded, "")))
         layout.addWidget(self.params)
         layout.addWidget(look.Folded(
-            "Advanced", self.advanced, "Rarely needed: the usual values "
-            "suit most shapes"))
+            tr("Advanced"), self.advanced, tr(
+                "Rarely needed: the usual values suit most shapes")))
         layout.addWidget(self.hint)
         layout.addStretch()
 
@@ -99,13 +107,13 @@ class LoftTaskPanel(Panel):
     # -- UI scaffolding ----------------------------------------------------
 
     @staticmethod
-    def _make_table(title, layout, buttons, extra=(), more=()):
-        """A group with a table and its buttons; `more`: a second row of
-        them, for closed sections only."""
+    def _make_table(title, each, layout, buttons, extra=(), more=()):
+        """A group with a table and its buttons; `each`: what one
+        row of it is; `more`: a second row of buttons, for closed sections only."""
         box = QtWidgets.QGroupBox(title)
         column = look.narrow(QtWidgets.QVBoxLayout(box))
-        table = look.table((title[:-1], "Support", "Continuity", *extra),
-                           (0, 1))
+        table = look.table(
+            (each, tr("Support"), tr("Continuity"), *extra), (0, 1))
         look.as_wide_as(table, 2, "".join(look.ORDERS))
         column.addWidget(table)
         for number, labels in enumerate((buttons, more)):
@@ -153,29 +161,37 @@ class LoftTaskPanel(Panel):
         self.refresh()
 
     def _sec_buttons(self):
-        return (("Add", "Then click the sections, in order",
+        return ((tr("Add"), tr("Then click the sections, in order"),
                  lambda: self._set_mode("section")),
-                ("Remove", "Take out the chosen section",
+                (tr("Remove"), tr("Take out the chosen section"),
                  self._remove_section),
-                ("Set support", "Then click the surface that the chosen "
-                 "section continues. Only the first and the last section "
-                 "can", lambda: self._set_mode("sup_section")),
-                ("Reverse", "The chosen section runs the other way, when "
-                 "the surface folds through itself", self._reverse_section))
+                (tr("Set support"), tr(
+                    "Then click the surface that the chosen section "
+                    "continues. Only the first and the last section can"),
+                 lambda: self._set_mode("sup_section")),
+                (tr("Reverse"), tr(
+                    "The chosen section runs the other way, when the surface "
+                    "folds through itself"), self._reverse_section))
 
     def _seam_buttons(self):
-        return (("Set seam", "Then click where the chosen closed section "
-                 "starts: seams are joined, so they set how the surface "
-                 "turns", lambda: self._set_mode("seam")),
-                ("Automatic seam", "The chosen closed section starts "
-                 "nearest to the one before again", self._auto_seam))
+        return ((tr("Set seam"), tr(
+                    "Then click where the chosen closed section starts: seams "
+                    "are joined, so they set how the surface turns"),
+                 lambda: self._set_mode("seam")),
+                (tr("Automatic seam"), tr(
+                    "The chosen closed section starts nearest to the one "
+                    "before again"), self._auto_seam))
 
     def _gui_buttons(self):
-        return (("Add", "Then click curves that the surface follows from "
-                 "section to section", lambda: self._set_mode("rail")),
-                ("Remove", "Take out the chosen rail", self._remove_rail),
-                ("Set support", "Then click the surface that the chosen "
-                 "rail continues", lambda: self._set_mode("sup_rail")))
+        return ((tr("Add"), tr(
+                    "Then click curves that the surface follows from section "
+                    "to section"),
+                 lambda: self._set_mode("rail")),
+                (tr("Remove"), tr("Take out the chosen rail"),
+                 self._remove_rail),
+                (tr("Set support"),
+                 tr("Then click the surface that the chosen rail continues"),
+                 lambda: self._set_mode("sup_rail")))
 
     def _set_mode(self, mode):
         self.mode = mode
@@ -186,8 +202,8 @@ class LoftTaskPanel(Panel):
         options that matter now."""
         for box in (self.params, self.advanced):
             box.hide_unused()
-        parts = (_PROMPTS.get(self.mode, ""), issues_text(self.obj),
-                 self.obj.Proxy.measured)
+        parts = (tr(_PROMPTS.get(self.mode, "")), issues_text(self.obj),
+                 tr(self.obj.Proxy.measured))
         self.hint.setText("\n".join(p for p in parts if p))
 
     # -- model access ------------------------------------------------------
@@ -224,9 +240,9 @@ class LoftTaskPanel(Panel):
                 self._place(self.sec_table, r, None)
             self.sec_table.setItem(r, 3, look.cell(
                 label_of(*seam_map[r]) if r in seam_map
-                else "auto" if closed[r] else ""))
+                else tr("auto") if closed[r] else ""))
             self.sec_table.setItem(r, 4, look.cell(
-                "reversed" if r < len(directions) and directions[r]
+                tr("reversed") if r < len(directions) and directions[r]
                 else ""))
         self.sec_table.setColumnHidden(3, not any(closed))
         self.sec_table.setColumnHidden(4, not any(directions))
@@ -235,8 +251,9 @@ class LoftTaskPanel(Panel):
 
         names = [label_of(*pick)
                  for pick in self._entries(obj.MatchingPoints)]
-        self.match_name.setText(f"{len(names)} picked" if names else "")
-        self.match_name.setToolTip("\n".join(names) or "optional")
+        self.match_name.setText(
+            tr("{} picked", len(names)) if names else "")
+        self.match_name.setToolTip("\n".join(names) or tr("optional"))
         spine = self._entries([obj.Spine] if obj.Spine else [])
         self.spine_name.setText(label_of(*spine[0]) if spine else "")
 
@@ -302,7 +319,7 @@ class LoftTaskPanel(Panel):
     def _selected_section(self):
         r = self.sec_table.currentRow()
         if r < 0 or r >= self.sec_table.rowCount():
-            self.hint.setText("Choose a section in the list first.")
+            self.hint.setText(tr("Choose a section in the list first."))
             return None
         return r
 
@@ -434,8 +451,9 @@ class LoftTaskPanel(Panel):
             if r is None:
                 return
             if not self._is_point(picked, sub):
-                self.hint.setText("That is not a point. Click a corner "
-                                  "of the section, or a point.")
+                self.hint.setText(tr(
+                    "That is not a point. Click a corner of the section, or "
+                    "a point."))
                 return
             seam_map = self._support_map("SeamPoints", "SeamPointRows")
             seam_map[r] = (picked, sub)
@@ -449,8 +467,10 @@ class LoftTaskPanel(Panel):
         if self.mode == "match":
             if not self._is_point(picked, sub):
                 self.hint.setText(
-                    "That is not a point. Click a corner of a section, or a "
-                    "point; Point GS makes one anywhere on a section.")
+                    tr(
+                        "That is not a point. Click a corner of a section, "
+                        "or a point; Point GS makes one anywhere on a "
+                        "section."))
                 return
             picks = self._entries(self.obj.MatchingPoints)
             pick = picked, sub or ""
@@ -462,7 +482,7 @@ class LoftTaskPanel(Panel):
             return
         if self.mode == "spine":
             if not self._is_curveish(picked, sub):
-                self.hint.setText(_NO_CURVE)
+                self.hint.setText(tr(_NO_CURVE))
                 return
             self.obj.Spine = (picked, [sub] if sub else [""])
             self.mode = None
@@ -472,7 +492,7 @@ class LoftTaskPanel(Panel):
         if self.mode in ("section", "rail"):
             prop = "Sections" if self.mode == "section" else "Rails"
             if not self._is_curveish(picked, sub):
-                self.hint.setText(_NO_CURVE)
+                self.hint.setText(tr(_NO_CURVE))
                 return
             self._append_row(prop, picked, sub)
             self._recompute()
@@ -494,8 +514,9 @@ class LoftTaskPanel(Panel):
                 return
             if not self._is_faceish(picked, sub):
                 self.hint.setText(
-                    "That is not a face. Click the surface to continue, or "
-                    "the next curve.")
+                    tr(
+                        "That is not a face. Click the surface to continue, "
+                        "or the next curve."))
                 return
             shape = self._shape_of(picked, sub)
             if shape.ShapeType != "Face" and len(shape.Faces) == 1:
@@ -503,8 +524,8 @@ class LoftTaskPanel(Panel):
             if self.mode == "sup_section":
                 r = self.sec_table.currentRow()
                 if r < 0:
-                    self.hint.setText("Choose a section in the list "
-                                      "first.")
+                    self.hint.setText(tr(
+                        "Choose a section in the list first."))
                     return
                 sup_map = self._support_map("SectionSupports",
                                             "SectionSupportRows")
@@ -514,7 +535,7 @@ class LoftTaskPanel(Panel):
             else:
                 r = self.gui_table.currentRow()
                 if r < 0:
-                    self.hint.setText("Choose a rail in the list first.")
+                    self.hint.setText(tr("Choose a rail in the list first."))
                     return
                 sup_map = self._rail_support_map()
                 sup_map[r] = (picked, sub)

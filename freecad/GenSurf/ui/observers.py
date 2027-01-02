@@ -13,6 +13,7 @@ first; anything already parented to a group or Body is left alone.
 
 import FreeCAD as App
 import FreeCADGui as Gui
+from freecad.GenSurf.words import tr
 
 _observer = None
 _restore_observer = None
@@ -84,7 +85,7 @@ class SketchCapture:
             return  # no set in this document — don't surprise the user
         own_step = not doc.HasPendingTransaction
         if own_step:
-            doc.openTransaction(f"Add {obj.Label} to {active.Label}")
+            doc.openTransaction(tr("Add {} to {}", obj.Label, active.Label))
         active.addObject(obj)
         if own_step:
             doc.commitTransaction()

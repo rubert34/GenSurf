@@ -12,6 +12,7 @@ import FreeCAD as App
 import numpy as np
 import Part
 
+from ..words import Words
 from . import loft_engine, loft_sections
 from .base import GenSurfError, curve_wires
 from .loft_frame import Walk, unit
@@ -64,8 +65,10 @@ class Target:
                             else Part.makeCompound(edges))
         if len(wires) != 1:
             raise GenSurfError(
-                "meet-target-pieces", f"the target is {len(wires)} separate "
-                "curves. Pick edges that follow each other", [slot])
+                "meet-target-pieces", Words(
+                    "the target is {} separate curves. Pick edges that "
+                    "follow each other",
+                    len(wires)), [slot])
         section = loft_sections.Section.from_wire(wires[0])
         self.closed, self.length = section.closed, section.length
         self._faces = self._of_pieces(section, picked)

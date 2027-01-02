@@ -15,6 +15,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words, joined
 from .base import (WARNING, GenSurfError, GSFeature, curve_wires,
                    direction_from_link, make_feature, resolve_linksub)
 from .comb_engine import comb_of, of_edge, own_lines, sections
@@ -227,8 +228,9 @@ class CurvatureComb(GSFeature):
             high / step + 1e-9)
         if last - first >= _MOST:
             self.report(obj, GenSurfError(
-                "comb-many", f"that would be {int(last - first) + 1} planes: "
-                f"only the first {_MOST} are shown", ("Distance",),
+                "comb-many", Words(
+                    "that would be {} planes: only the first {} are shown",
+                    int(last - first) + 1, _MOST), ("Distance",),
                 severity=WARNING))
             last = first + _MOST - 1
         return [step * k for k in np.arange(first, last + 1)]
@@ -268,20 +270,24 @@ class CurvatureComb(GSFeature):
             radius = length_text(1.0 / comb.peak[0])
             places.append(comb.peak[1])
             labels.append(f"R {radius}")
-            notes.append(f"Smallest radius {radius}")
+            notes.append(Words("Smallest radius {}", radius))
         joints = comb.smooth_joints()
         if joints:
             angle = max(j.angle for j in joints)
             worst = max(joints, key=lambda j: j.step)
             where = "1 place" if len(joints) == 1 else \
-                f"{len(joints)} places"
-            notes.append(f"Pieces meet at {where}: at most {angle:.2f}° and "
-                         f"{100 * worst.step:.1f}% of curvature apart")
+                Words("{} places", len(joints))
+            notes.append(Words(
+                "Pieces meet at {}: at most {:.2f}° and {:.1f}% of curvature "
+                "apart",
+                where, angle, 100 * worst.step))
             if worst.step > 0.01:
                 places.append(worst.point)
                 labels.append(f"{100 * worst.step:.0f}%")
         if turns:
-            notes.append(f"Starts to bend the other way {len(turns)} times"
+            notes.append(Words(
+                "Starts to bend the other way {} times",
+                len(turns))
                          if len(turns) > 1 else
                          "Starts to bend the other way once")
         if short:
@@ -289,7 +295,7 @@ class CurvatureComb(GSFeature):
         obj.Turns = _vectors(turns) if obj.Marks else []
         obj.Places = _vectors(places) if obj.Marks else []
         obj.Labels = labels if obj.Marks else []
-        self.finding = "\n".join(notes)
+        self.finding = joined("\n", notes)
 
 
 def make_curvature_comb(doc, name="CurvatureComb"):

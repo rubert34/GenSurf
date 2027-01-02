@@ -32,6 +32,7 @@ import math
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    make_feature)
 from .changing import Changeable, Options, checked
@@ -197,7 +198,7 @@ class SweepCircle(Changeable, GSFeature):
             wires.append(rail_wire(obj.Rail2, "reference curve"))
         elif mode == TWO_TOUCH:
             if not obj.Rail2:
-                raise GSFeatureError(f"'{mode}' needs rail curve 2")
+                raise GSFeatureError(Words("'{}' needs rail curve 2", mode))
             wires.append(rail_wire(obj.Rail2, "rail curve 2"))
         if "surface" in mode and not obj.TangentSurface:
             raise GSFeatureError("pick the surface that the arc is to touch")
@@ -222,9 +223,10 @@ class SweepCircle(Changeable, GSFeature):
             sol = obj.Solution % 4
             checked(at, ("Radius",), lambda leg, f, _end: at(
                 "Radius", leg, f) > way(leg, f).Length / 2 - 1e-9,
-                lambda leg, f: f"the radius, {at('Radius', leg, f):.4g} mm, "
-                "is smaller than half the distance between the rails, "
-                f"{way(leg, f).Length / 2:.4g} mm,")
+                lambda leg, f: Words(
+                    "the radius, {:.4g} mm, is smaller than half the "
+                    "distance between the rails, {:.4g} mm,",
+                    at('Radius', leg, f), way(leg, f).Length / 2))
             return sweep(self, obj, rails, lambda leg, fs: arcs(
                 [self._between(leg, f, at("Radius", leg, f), sol)
                  for f in fs]), normal=section_normal)
@@ -247,13 +249,15 @@ class SweepCircle(Changeable, GSFeature):
                 ((rails.bend(leg, f), at("Radius", leg, f), at.share(leg, f))
                  for leg, f, _end in at.everywhere()),
                 key=lambda found: found[0] * found[1])
-            where = f" at {100 * (place % 1.0 or place):.3g} % of it"
+            where = Words(" at {:.3g} % of it", 100 * (place % 1.0 or place))
         if bend * radius > 1.0:
             self.report(obj, GenSurfError(
                 "tube-folds",
-                f"the rail bends to a radius of {1.0 / bend:.3g} mm{where}, "
-                f"tighter than the tube's {radius:.6g} mm, so the "
-                "tube folds into itself there", ["Radius", "Rail1"],
+                Words(
+                    "the rail bends to a radius of {:.3g} mm{}, tighter than "
+                    "the tube's {:.6g} mm, so the tube folds into itself "
+                    "there",
+                    1.0 / bend, where, radius), ["Radius", "Rail1"],
                 severity=WARNING))
         rounded = obj.Corners == "Rounded"
         if rounded and not steady and not self._level_at_corners(rails, at):
@@ -469,9 +473,11 @@ class SweepCircle(Changeable, GSFeature):
         half = chord.Length / 2.0
         if radius < half - 1e-9:
             raise GSFeatureError(
-                f"radius {radius:.6g} mm is smaller than half the "
-                f"distance between the rails ({half:.3f} mm at "
-                f"{f * 100:.0f} % of their length)")
+                Words(
+                    "radius {:.6g} mm is smaller than half the distance "
+                    "between the rails ({:.3f} mm at {:.0f} % of their "
+                    "length)",
+                    radius, half, f * 100))
         side = n.cross(chord)
         side.normalize()
         if solution & 1:
@@ -532,8 +538,10 @@ class SweepCircle(Changeable, GSFeature):
                     raise GSFeatureError("the rails touch")
                 if radius < half - 1e-9:
                     raise GSFeatureError(
-                        f"radius {radius} mm is smaller than half the "
-                        f"rail distance ({half:.3f} mm)")
+                        Words(
+                            "radius {} mm is smaller than half the rail "
+                            "distance ({:.3f} mm)",
+                            radius, half))
                 m = p + chord * 0.5
                 w = n.cross(chord)
                 w.normalize()

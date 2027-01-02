@@ -13,6 +13,7 @@ from freecad.GenSurf.ui.numbers import number_field
 from freecad.GenSurf.ui.overlay import BLUE, Overlay, Recomputed
 from freecad.GenSurf.ui.picking import from_observer, kind_of, place_of
 from freecad.GenSurf.ui.task_panels import FeatureTaskPanel
+from freecad.GenSurf.words import tr
 
 _ON = 1e-5   # of its length: an edge this close is part of the run
 
@@ -42,7 +43,7 @@ class MarkedTaskPanel(FeatureTaskPanel):
         self.overlay.clear()
         place = place_of(self.obj)
         for point, words in self.obj.Proxy.marks:
-            self.overlay.label(place.multVec(point), words, BLUE)
+            self.overlay.label(place.multVec(point), tr(words), BLUE)
 
     def _cleanup(self):
         super()._cleanup()
@@ -61,13 +62,14 @@ class FilletTaskPanel(MarkedTaskPanel):
     def _add_rows(self, _layout):
         self.stops = QtWidgets.QGroupBox()
         column = look.narrow(QtWidgets.QVBoxLayout(self.stops))
-        self.table = look.table(("Place (%)", ""), numbered=False)
+        self.table = look.table((tr("Place (%)"), ""), numbered=False)
         column.addWidget(self.table)
         row = QtWidgets.QHBoxLayout()
         for text, action, tip in (
-                ("Add", self._add, "Add a place in the widest gap. Or click "
-                 "on the edge, or on the fillet, where it goes"),
-                ("Remove", self._remove, "Remove the chosen place")):
+                (tr("Add"), self._add, tr(
+                    "Add a place in the widest gap. Or click on the edge, or "
+                    "on the fillet, where it goes")),
+                (tr("Remove"), self._remove, tr("Remove the chosen place"))):
             row.addWidget(look.button(text, tip, action), 1)
         column.addLayout(row)
 
@@ -87,9 +89,9 @@ class FilletTaskPanel(MarkedTaskPanel):
 
     def _list(self):
         rows = self._rows()
-        self.stops.setTitle(f"{self.obj.Size} in between")
+        self.stops.setTitle(tr("{} in between", self.obj.Size))
         self.table.setHorizontalHeaderLabels(
-            ["Place (%)", self.obj.Size])
+            [tr("Place (%)"), tr(self.obj.Size)])
         self.table.setRowCount(len(rows))
         for number, (at, size) in enumerate(rows):
             length = App.Units.Quantity(size, App.Units.Length)
@@ -167,10 +169,9 @@ class FilletTaskPanel(MarkedTaskPanel):
         super()._hide_unused()
         changing = self._changing()
         self.stops.setVisible(changing)
-        for label in self._params.findChildren(QtWidgets.QLabel):
-            size = label.text().removesuffix(" at the start")
-            if size in ("Radius", "Width"):   # not at the end, then
-                label.setText(f"{size} at the start" if changing else size)
+        for size in ("Radius", "Width"):
+            self._params.rename(size, tr("{} at the start", size)
+                                if changing else tr(size))
 
     def _changed(self, name):
         super()._changed(name)

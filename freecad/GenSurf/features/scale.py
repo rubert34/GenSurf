@@ -17,6 +17,7 @@ wherever all directions get the same ratio; 1 made them free-form.
 
 import FreeCAD as App
 
+from ..words import Words
 from .base import GenSurfError, make_feature, resolve_linksub
 from .moves import (ORIGINAL, Moved, along, axes_of, copies_property, count,
                     length_text, point_of, reference, result_property,
@@ -46,7 +47,9 @@ class Scale(Moved):
     SEGMENTED = ("Mode", "Result")
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Elements", "Scale",
-         "Elements to scale; they stay as they are", None),
+         "Elements to scale; they stay as they are. An edge of a surface "
+         "or a corner can be clicked by itself; a face stands for the whole "
+         "object", None),
         ("App::PropertyEnumeration", "Mode", "Scale",
          "Ratio: by a number. Size: so that something picked gets the size "
          "you say. X Y Z: a ratio for each axis", None),
@@ -113,8 +116,9 @@ class Scale(Moved):
                         "direction that is scaled")
         if size < 1e-6:
             raise GenSurfError("size-zero", "the size is zero", ("Size",))
-        self.finding = (f"{length_text(now)} becomes {length_text(size)}: "
-                        f"ratio {size / now:.6g}")
+        self.finding = (Words(
+            "{} becomes {}: ratio {:.6g}",
+            length_text(now), length_text(size), size / now))
         return size / now
 
     @staticmethod

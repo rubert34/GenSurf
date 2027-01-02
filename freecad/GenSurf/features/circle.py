@@ -21,6 +21,7 @@ import math
 import FreeCAD as App
 import Part
 
+from ..words import Words, joined
 from .base import (GSFeature, GenSurfError, WARNING, axis_from_link,
                    make_feature, plane_from_link, resolve_linksub)
 from .choosing import Choosing, choice_properties
@@ -200,8 +201,8 @@ class Circle(Choosing, GSFeature):
                 TOUCHING: self._between}[obj.CircleType]
         circle, ends, middle = find(obj)
         if obj.SizeBy == UP_TO and not self._sliding(obj):
-            self._told.append(f"Radius {length_text(circle.Radius)}")
-        self.finding = "\n".join(self._told)
+            self._told.append(Words("Radius {}", length_text(circle.Radius)))
+        self.finding = joined("\n", self._told)
         if obj.Extent == WHOLE:
             return circle.toShape()
         if obj.Extent == ANGLES:
@@ -251,8 +252,9 @@ class Circle(Choosing, GSFeature):
         name = DIAMETER if obj.SizeBy == DIAMETER else RADIUS
         radius = getattr(obj, name).Value / (2.0 if name == DIAMETER else 1.0)
         if radius < 1e-9:
-            raise GenSurfError("radius-too-small", f"the {name.lower()} must "
-                               "be larger than zero", (name,))
+            raise GenSurfError("radius-too-small", Words(
+                "the {} must be larger than zero",
+                name.lower()), (name,))
         return radius
 
     def _normal(self, obj, place, chord=None, name=""):
@@ -282,8 +284,10 @@ class Circle(Choosing, GSFeature):
 
     def _passes_by(self, obj, off, *names):
         self.report(obj, GenSurfError(
-            "point-off-plane", f"the point is {length_text(off)} off the "
-            "plane of the circle: the circle passes over or under it", names,
+            "point-off-plane", Words(
+                "the point is {} off the plane of the circle: the circle "
+                "passes over or under it",
+                length_text(off)), names,
             severity=WARNING))
 
     # around a center ......................................................
@@ -452,8 +456,9 @@ class Circle(Choosing, GSFeature):
         name = DIAMETER if obj.SizeBy == DIAMETER else RADIUS
         least = apart if name == DIAMETER else apart / 2.0
         return GenSurfError(
-            "radius-too-small", f"they are {length_text(apart)} apart, so "
-            f"the {name.lower()} has to be at least {length_text(least)}",
+            "radius-too-small", Words(
+                "they are {} apart, so the {} has to be at least {}",
+                length_text(apart), name.lower(), length_text(least)),
             (name,))
 
     def _nothing(self, obj, elements, names, endless):
@@ -478,11 +483,13 @@ class Circle(Choosing, GSFeature):
             RADIUS, 1.0)
         fits = _nearest_radius(elements, radius)
         return GenSurfError(
-            "nothing-touches", f"no circle with this {name.lower()} does "
-            "this. " + ("No other size was found that does either: the "
-                        "places where it would touch may be past the ends of "
-                        "the curves, so extend them" if fits is None else
-                        f"{length_text(fits * times)} would do"),
+            "nothing-touches", Words(
+                "no circle with this {} does this. No other size was found "
+                "that does either: the places where it would touch may be "
+                "past the ends of the curves, so extend them", name.lower())
+            if fits is None else
+            Words("no circle with this {} does this. {} would do",
+                  name.lower(), length_text(fits * times)),
             (name, *names))
 
 

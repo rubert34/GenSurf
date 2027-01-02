@@ -34,6 +34,7 @@ Lofts made by earlier versions keep their geometry until upgraded:
 import FreeCAD as App
 import Part
 
+from ..words import Words, joined
 from . import loft_engine, loft_rails, loft_sections, skinning
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    resolve_linksublist, make_feature, curve_wires,
@@ -169,7 +170,7 @@ class Loft(GSFeature):
                     ("rail", obj.RailContinuities, obj.RailSupportRows))
                 for k, cont in enumerate(conts or [])
                 if cont and k not in (supported or [])]
-        return f"Position, without a support: {', '.join(rows)}." \
+        return Words("Position, without a support: {}.", joined(', ', rows)) \
             if rows else ""
 
     # -- shared sampling helpers ------------------------------------------
@@ -188,8 +189,10 @@ class Loft(GSFeature):
             ws = curve_wires(shape)
             if len(ws) > 1:
                 self.report(obj, GenSurfError(
-                    "several-curves", f"pick {len(wires) + 1} consists of "
-                    f"{len(ws)} separate curves: the first one is used",
+                    "several-curves", Words(
+                        "pick {} consists of {} separate curves: the first "
+                        "one is used",
+                        len(wires) + 1, len(ws)),
                     [prop], severity=WARNING))
             wires.append(ws[0])
         return wires
@@ -257,8 +260,9 @@ class Loft(GSFeature):
                     faces = shape.Faces
                     if len(faces) != 1:
                         raise GSFeatureError(
-                            f"{what} {k + 1} support must be a single "
-                            "face")
+                            Words(
+                                "{} {} support must be a single face",
+                                what, k + 1))
                     shape = faces[0]
                 return shape, cont
         return None, 0
@@ -330,10 +334,12 @@ class Loft(GSFeature):
             i = gaps.index((gap, row))
             self.report(obj, GenSurfError(
                 "rail-deviation",
-                f"the surface leaves rail {row} by up to {gap:.3f} mm "
-                f"between sections {i + 1} and {i + 2} (it rounds a "
-                "corner in a rail); a section added there would hold it "
-                "closer", ["Rails", "Sections"], severity=WARNING))
+                Words(
+                    "the surface leaves rail {} by up to {:.3f} mm between "
+                    "sections {} and {} (it rounds a corner in a rail); a "
+                    "section added there would hold it closer",
+                    row, gap, i + 1,
+                    i + 2), ["Rails", "Sections"], severity=WARNING))
         if fine_pts:
             surface, _along = skinning.skin(
                 [base for base, _anchors in
@@ -619,9 +625,10 @@ class Loft(GSFeature):
         for mid in range(1, max(n_rows - 1, 1)):
             if mid < len(sec_conts) and sec_conts[mid] > 0:
                 self.report(obj, GenSurfError(
-                    "support-in-between", f"the support of section {mid + 1} "
-                    "has no effect: only the first and the last section can "
-                    "have one", ["SectionSupports"], severity=WARNING))
+                    "support-in-between", Words(
+                        "the support of section {} has no effect: only the "
+                        "first and the last section can have one",
+                        mid + 1), ["SectionSupports"], severity=WARNING))
         sup_first, c_first = self._row_support(
             obj.SectionSupports, obj.SectionSupportRows, sec_conts,
             0, "section")
@@ -639,10 +646,11 @@ class Loft(GSFeature):
                 self.algo_version(obj) < 3:
             self.report(obj, GenSurfError(
                 "loft-upgrade-for-matching",
-                f"Matching \"{obj.Matching}\" needs the current Loft "
-                "algorithm (until then the sections are matched by "
-                "length); right-click the Loft and choose Upgrade to "
-                "current algorithm", ["Matching"], severity=WARNING))
+                Words(
+                    "Matching \"{}\" needs the current Loft algorithm (until "
+                    "then the sections are matched by length); right-click "
+                    "the Loft and choose Upgrade to current algorithm",
+                    obj.Matching), ["Matching"], severity=WARNING))
         if obj.MatchingPoints and not current:
             self.report(obj, GenSurfError(
                 "loft-upgrade-for-matching",
@@ -669,7 +677,7 @@ class Loft(GSFeature):
                 return self._constrained_loft(
                     obj, sampled, sup_first, c_first, sup_last, c_last)
             except KERNEL_ERRORS as err:
-                raise GSFeatureError(f"constrained loft failed: {err}")
+                raise GSFeatureError(Words("constrained loft failed: {}", err))
 
         if not rail_wires:
             loft_wires = wires
@@ -690,7 +698,7 @@ class Loft(GSFeature):
             try:
                 return Part.makeLoft(loft_wires, False, obj.Ruled)
             except KERNEL_ERRORS as err:
-                raise GSFeatureError(f"loft failed: {err}")
+                raise GSFeatureError(Words("loft failed: {}", err))
 
         n = min(max(int(obj.Samples), 8), _MAX_SAMPLES)
         sampled = [self._sample(w, n, obj.Matching) for w in wires]
@@ -699,7 +707,7 @@ class Loft(GSFeature):
         try:
             return self._guided_loft(obj, sampled, wires, rail_wires)
         except KERNEL_ERRORS as err:
-            raise GSFeatureError(f"loft along rails failed: {err}")
+            raise GSFeatureError(Words("loft along rails failed: {}", err))
 
 
     # -- algorithm version 2 -----------------------------------------------
@@ -714,8 +722,10 @@ class Loft(GSFeature):
             if len(shape.Vertexes) != 1:
                 raise GenSurfError(
                     "seam-not-a-point",
-                    f"the seam point of section {row + 1} must be a "
-                    "corner or a point", ["SeamPoints"])
+                    Words(
+                        "the seam point of section {} must be a corner or a "
+                        "point",
+                        row + 1), ["SeamPoints"])
             seams[row] = shape.Vertexes[0].Point
         return seams
 
@@ -729,7 +739,9 @@ class Loft(GSFeature):
             if len(shape.Vertexes) != 1 or shape.Edges:
                 raise GenSurfError(
                     "matching-point-off",
-                    f"{name} is not a corner or a point", ["MatchingPoints"])
+                    Words(
+                        "{} is not a corner or a point",
+                        name), ["MatchingPoints"])
             out.append((name, shape.Vertexes[0].Point))
         return out
 
@@ -780,7 +792,7 @@ class Loft(GSFeature):
                     obj, sampled, [s.wire() for s in matched.sections],
                     rail_wires, fine)
             except KERNEL_ERRORS as err:
-                raise GSFeatureError(f"loft failed: {err}")
+                raise GSFeatureError(Words("loft failed: {}", err))
 
         by_parameter = obj.Matching == loft_sections.BY_PARAMETER
         try:
@@ -794,7 +806,7 @@ class Loft(GSFeature):
             return self._guided_loft(
                 obj, sampled, [s.wire() for s in sections], rail_wires)
         except KERNEL_ERRORS as err:
-            raise GSFeatureError(f"loft failed: {err}")
+            raise GSFeatureError(Words("loft failed: {}", err))
 
 
     def _build_on_rails(self, obj, matched, rail_wires, marks,
@@ -826,11 +838,11 @@ class Loft(GSFeature):
                 min(max(int(obj.Stations), 1), _MAX_STATIONS), marks=marks)
             for issue in loft.issues:
                 self.report(obj, issue)
-            self.measured = "\n".join(filter(None, (
+            self.measured = joined("\n", filter(None, (
                 loft.measured(), self.measured)))
             return loft.shape()
         except KERNEL_ERRORS as err:
-            raise GSFeatureError(f"loft failed: {err}")
+            raise GSFeatureError(Words("loft failed: {}", err))
 
 
 def make_loft(doc, name="Loft"):

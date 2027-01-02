@@ -21,6 +21,7 @@ import numpy as np
 
 import Part
 
+from ..words import Words, joined
 from .base import (CONTINUITY, KERNEL_ERRORS, WARNING, GenSurfError,
                    GSFeature, make_feature, plane_from_link, resolve_linksub,
                    resolve_linksublist)
@@ -39,23 +40,32 @@ _MANY = 3           # breaks named in a message
 _LOTS = 12          # angles: more look like a curve made of short lines
 
 
-def _plural(count, word):
-    return f"{count} {word}{'' if count == 1 else 's'}"
+#: how one, and how several of a kind are called
+_COUNTED = {
+    GAP: ("1 gap", "{} gaps"), ANGLE: ("1 angle", "{} angles"),
+    JUMP: ("1 curvature jump", "{} curvature jumps"),
+    "curve": ("1 new curve", "{} new curves"),
+    "other": ("1 other break", "{} other breaks")}
+
+
+def _plural(count, kind):
+    one, several = _COUNTED[kind]
+    return one if count == 1 else Words(several, count)
 
 
 def _break_text(breach):
     if breach.kind == GAP:
-        return f"a gap of {breach.gap:.3g} mm"
+        return Words("a gap of {:.3g} mm", breach.gap)
     if breach.kind == ANGLE:
-        return f"an angle of {breach.angle:.3g}°"
-    return f"a curvature jump of {100.0 * breach.jump:.3g} %"
+        return Words("an angle of {:.3g}°", breach.angle)
+    return Words("a curvature jump of {:.3g} %", 100.0 * breach.jump)
 
 
 def _mark_text(breach):
     """The same for the 3D view."""
-    return f"gap {breach.gap:.3g} mm" if breach.kind == GAP else \
+    return Words("gap {:.3g} mm", breach.gap) if breach.kind == GAP else \
         f"{breach.angle:.3g}°" if breach.kind == ANGLE else \
-        f"curvature jump {100.0 * breach.jump:.3g} %"
+        Words("curvature jump {:.3g} %", 100.0 * breach.jump)
 
 
 def _kept_at(piece, shape, gap):
@@ -235,8 +245,10 @@ class SmoothCurve(GSFeature):
             for piece in chain.pieces for n in range(9))
         if off > _OFF:
             raise GenSurfError(
-                "curve-off-support", f"the curve is up to {off:.3g} mm away "
-                "from the support: project it first, with Projection",
+                "curve-off-support", Words(
+                    "the curve is up to {:.3g} mm away from the support: "
+                    "project it first, with Projection",
+                    off),
                 ("Curve", "Support"))
         return ground
 
@@ -282,11 +294,14 @@ class SmoothCurve(GSFeature):
     # -- what is said about it --------------------------------------------
 
     def _tell_too_close(self, obj, limits, needed):
-        text = f"no single smooth curve was found within " \
-            f"{limits.deviation:g} mm: the breaks were smoothed one by " \
-            "one instead"
+        text = Words(
+            "no single smooth curve was found within {:g} mm: the breaks "
+            "were smoothed one by one instead",
+            limits.deviation)
         if None not in needed:
-            text += f". {rounded_up(max(needed)):.4g} mm is enough for it"
+            text += Words(
+                ". {:.4g} mm is enough for it",
+                rounded_up(max(needed)))
         self.report(obj, GenSurfError(
             "whole-too-close", text, ("LargestDeviation",),
             severity=WARNING))
@@ -302,25 +317,29 @@ class SmoothCurve(GSFeature):
         def named(some):
             texts = [_break_text(breach) for _p, breach, _n in some[:_MANY]]
             if len(some) > _MANY:
-                texts.append(f"{len(some) - _MANY} more")
-            return ", ".join(texts)
+                texts.append(Words("{} more", len(some) - _MANY))
+            return joined(", ", texts)
         if close:
             enough_for_all = rounded_up(max(n for _p, _b, n in close))
             self.report(obj, GenSurfError(
-                "deviation-too-small", "too little room within "
-                f"{limits.deviation:g} mm, so this is still there: "
-                f"{named(close)}. A largest deviation of "
-                f"{enough_for_all:.4g} mm is enough",
+                "deviation-too-small", Words(
+                    "too little room within {:g} mm, so this is still there: "
+                    "{}. A largest deviation of {:.4g} mm is enough",
+                    limits.deviation, named(close), enough_for_all),
                 ("LargestDeviation",), severity=WARNING))
         if beside:
             self.report(obj, GenSurfError(
-                "support-not-smooth", "the surface has an edge or ends "
-                f"there, so this is still there: {named(beside)}",
+                "support-not-smooth", Words(
+                    "the surface has an edge or ends there, so this is still "
+                    "there: {}",
+                    named(beside)),
                 ("Support",), severity=WARNING))
         if narrow:
             self.report(obj, GenSurfError(
-                "no-room", "what is kept unchanged leaves no room, so this "
-                f"is still there: {named(narrow)}", ("Keep",),
+                "no-room", Words(
+                    "what is kept unchanged leaves no room, so this is still "
+                    "there: {}",
+                    named(narrow)), ("Keep",),
                 severity=WARNING))
 
     def _verify(self, obj, limits, outcomes):
@@ -344,38 +363,42 @@ class SmoothCurve(GSFeature):
                     self.marks.append((place, _mark_text(breach), "failed"))
         if worst:
             self.report(obj, GenSurfError(
-                "not-reached", "the result is not as smooth as asked: there "
-                f"is {_break_text(worst)}", ("Continuity",),
+                "not-reached", Words(
+                    "the result is not as smooth as asked: there is {}",
+                    _break_text(worst)), ("Continuity",),
                 severity=WARNING))
 
     def _tell(self, obj, limits, outcomes):
         off, where = max(((o.off, o.where) for o in outcomes),
                          key=lambda f: f[0])
         obj.MeasuredDeviation = off
-        removed = [(sum(o.removed[kind] for o in outcomes), word)
-                   for kind, word in ((GAP, "gap"), (ANGLE, "angle"),
-                                      (JUMP, "curvature jump"))]
-        words = [_plural(count, word) for count, word in removed if count]
+        removed = [(sum(o.removed[kind] for o in outcomes), kind)
+                   for kind in (GAP, ANGLE, JUMP)]
+        words = [_plural(count, kind) for count, kind in removed if count]
         lines = []
         if len(outcomes) > 1:
-            lines.append(f"{len(outcomes)} separate curves.")
+            lines.append(Words("{} separate curves.", len(outcomes)))
         fresh = sum(o.fresh for o in outcomes)
         if fresh:
-            lines.append(f"Smooth from corner to corner: "
-                         f"{_plural(fresh, 'new curve')}.")
+            lines.append(Words(
+                "Smooth from corner to corner: {}.",
+                _plural(fresh, "curve")))
         if words:
-            lines.append(f"Taken out: {', '.join(words)}.")
+            lines.append(Words("Taken out: {}.", joined(', ', words)))
         if sum(o.removed[ANGLE] for o in outcomes) > _LOTS and not fresh:
             lines.append("Each break was smoothed for itself. For one "
                          "smooth curve, choose Whole curve.")
         if not words and not fresh and not any(o.failed for o in outcomes):
             lines.append("Nothing to take out: the curve stays as it is.")
         if where is not None:
-            lines.append(f"Largest deviation: {off:.3g} mm.")
-            self.marks.append((where, f"furthest: {off:.3g} mm", "off"))
+            lines.append(Words("Largest deviation: {:.3g} mm.", off))
+            self.marks.append((where, Words(
+                "furthest: {:.3g} mm", off), "off"))
         tight = [o.radius for o in outcomes if o.radius]
         if tight:
-            lines.append(f"Tightest new bend: radius {min(tight):.4g} mm.")
+            lines.append(Words(
+                "Tightest new bend: radius {:.4g} mm.",
+                min(tight)))
         corners = [b for o in outcomes for _p, b, _n in o.left]
         for o in outcomes:
             self.marks += [(place, _mark_text(breach), "left")
@@ -384,13 +407,16 @@ class SmoothCurve(GSFeature):
         angles = [b.angle for b in corners if b.angle > limits.angle]
         if angles:
             lines.append(
-                f"Kept: {_plural(len(angles), 'corner')}, "
-                f"{'the slightest of ' if len(angles) > 1 else ''}"
-                f"{min(angles):.3g}°.")
+                Words("Kept: 1 corner, {:.3g}°.", angles[0])
+                if len(angles) == 1 else
+                Words("Kept: {} corners, the slightest of {:.3g}°.",
+                      len(angles), min(angles)))
         rest = len(corners) - len(angles)
         if rest:
-            lines.append(f"Kept as asked: {_plural(rest, 'other break')}.")
-        self.finding = "\n".join(lines)
+            lines.append(Words(
+                "Kept as asked: {}.",
+                _plural(rest, "other")))
+        self.finding = joined("\n", lines)
 
 
 def make_smooth_curve(doc, name="SmoothCurve"):

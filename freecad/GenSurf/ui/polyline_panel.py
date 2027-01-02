@@ -13,6 +13,7 @@ from freecad.GenSurf.ui import look
 from freecad.GenSurf.ui.numbers import number_field
 from freecad.GenSurf.ui.picking import from_observer, kind_of, label_of
 from freecad.GenSurf.ui.task_panels import FeatureTaskPanel
+from freecad.GenSurf.words import tr
 
 
 class PolylineTaskPanel(FeatureTaskPanel):
@@ -21,15 +22,15 @@ class PolylineTaskPanel(FeatureTaskPanel):
         self._list()
 
     def _add_rows(self, layout):
-        box = QtWidgets.QGroupBox("Corners")
+        box = QtWidgets.QGroupBox(tr("Corners"))
         column = look.narrow(QtWidgets.QVBoxLayout(box))
-        self.table = look.table(("Point", "Radius"))
+        self.table = look.table((tr("Point"), tr("Radius")))
         column.addWidget(self.table)
         row = QtWidgets.QHBoxLayout()
         for text, action, tip in (
-                ("Remove", self._remove, "Remove the chosen point"),
-                ("Same as all", self._as_all, "The chosen corner gets the "
-                 "radius of all corners again")):
+                (tr("Remove"), self._remove, tr("Remove the chosen point")),
+                (tr("Same as all"), self._as_all, tr(
+                    "The chosen corner gets the radius of all corners again"))):
             row.addWidget(look.button(text, tip, action), 1)
         column.addLayout(row)
         layout.addWidget(box)
@@ -43,7 +44,7 @@ class PolylineTaskPanel(FeatureTaskPanel):
         ends = () if self.obj.Closed else (0, len(points) - 1)
         for k, pick in enumerate(points):
             self.table.setItem(k, 0, look.cell(label_of(*pick)))
-            self.table.setItem(k, 1, QtWidgets.QTableWidgetItem("end"))
+            self.table.setItem(k, 1, QtWidgets.QTableWidgetItem(tr("end")))
             if k in ends:
                 self.table.removeCellWidget(k, 1)
                 continue
@@ -52,8 +53,9 @@ class PolylineTaskPanel(FeatureTaskPanel):
                 App.Units.Quantity(radius, App.Units.Length),
                 lambda value, row=k: self._enter(row, value), lowest=0.0)
             field.setToolTip(look.tip(
-                "Radius of this corner only" if k + 1 in own else "Radius of "
-                "all corners. A number typed here holds for this one only"))
+                tr("Radius of this corner only") if k + 1 in own else
+                tr("Radius of all corners. A number typed here holds for "
+                   "this one only")))
             self.table.setCellWidget(k, 1, field)
         if choose is not None:
             self.table.selectRow(choose)
@@ -77,7 +79,7 @@ class PolylineTaskPanel(FeatureTaskPanel):
     def _remove(self):
         row = self._chosen()
         if row is None:
-            self.hint.setText("Choose a point in the list first.")
+            self.hint.setText(tr("Choose a point in the list first."))
             return
         model.remove_point(self.obj, row)
         self._rebuild()
@@ -85,7 +87,7 @@ class PolylineTaskPanel(FeatureTaskPanel):
     def _as_all(self):
         row = self._chosen()
         if row is None:
-            self.hint.setText("Choose a corner in the list first.")
+            self.hint.setText(tr("Choose a corner in the list first."))
             return
         model.set_radius(self.obj, row, None)
         self._rebuild(row)

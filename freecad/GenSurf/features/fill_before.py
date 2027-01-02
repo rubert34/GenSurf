@@ -18,6 +18,7 @@ import FreeCAD as App
 import Part
 from Part import GeomPlate
 
+from ..words import Words, joined
 from .base import (GenSurfError, GSFeatureError, WARNING,
                    resolve_linksublist, curve_wires, KERNEL_ERRORS)
 from .continuity import CURVATURE, TANGENT, breaks
@@ -55,8 +56,10 @@ def _owner_face(linked, sub, edge):
         if any(edge.isSame(e) for e in f.Edges):
             return f
     raise GSFeatureError(
-        "a Tangent/Curvature boundary must be an edge of a surface "
-        f"({linked.Label} pick has no owning face)")
+        Words(
+            "a Tangent/Curvature boundary must be an edge of a surface ({} "
+            "pick has no owning face)",
+            linked.Label))
 
 
 def _support_rows(edge, face, order, n=15, reach=0.02, least=0.05):
@@ -153,8 +156,10 @@ def _check_loop(all_edges):
     groups = sorter(list(all_edges))
     if len(groups) != 1:
         raise GSFeatureError(
-            f"boundary splits into {len(groups)} separate chains — "
-            "it must form one connected loop")
+            Words(
+                "boundary splits into {} separate chains — it must form one "
+                "connected loop",
+                len(groups)))
     wire = Part.Wire(groups[0])
     if not wire.isClosed():
         raise GSFeatureError(
@@ -199,7 +204,7 @@ def _build_plate(wire, constrained, points, version):
     try:
         builder.perform()
     except KERNEL_ERRORS as err:
-        raise GSFeatureError(f"plate solver failed: {err}")
+        raise GSFeatureError(Words("plate solver failed: {}", err))
     if not builder.isDone():
         raise GSFeatureError("plate solver did not converge")
     approx = builder.surface().makeApprox(
@@ -231,16 +236,19 @@ def _report_misses(feature, obj, misses):
         return
     _past, angle, ratio, order, pick = past[0]
     where = f"{obj.Document.getObject(pick[0]).Label}.{pick[1]}"
-    many = f" ({len(past)} edges; the worst is {where})" \
+    many = Words(" ({} edges; the worst is {})", len(past), where) \
         if len(past) > 1 else f" ({where})"
     if angle > TANGENT:
         key, text = "fill-not-tangent", \
-            f"the patch meets its neighbour at {angle:.2g}° instead of " \
-            "tangent"
+            Words(
+                "the patch meets its neighbour at {:.2g}° instead of tangent",
+                angle)
     else:
         key, text = "fill-not-curvature", \
-            "the patch is tangent, but its curvature differs from its " \
-            f"neighbour's by up to {100 * ratio:.0f} %"
+            Words(
+                "the patch is tangent, but its curvature differs from its "
+                "neighbour's by up to {:.0f} %",
+                100 * ratio)
     feature.report(obj, GenSurfError(
         key, text + many,
         sorted({"BoundaryTangent" if m[3] == 1 else "BoundaryCurvature"
@@ -279,7 +287,7 @@ def build(feature, obj):
             break
     if best is None:
         raise problem if isinstance(problem, GSFeatureError) \
-            else GSFeatureError(f"fill failed: {problem}")
+            else GSFeatureError(Words("fill failed: {}", problem))
     _report_misses(feature, obj, best[1])
     _report_points(feature, obj, best[0], points)
     return best[0]
@@ -293,7 +301,8 @@ def _report_points(feature, obj, patch, points):
     if missed:
         far = max(missed)[0]
         feature.report(obj, GenSurfError(
-            "points-missed", "the surface does not go through passing "
-            f"point {', '.join(str(i) for _f, i in missed)}, by up to "
-            f"{far:.3g} mm: it lies outside the boundary, or too close "
-            "to it", ("PassingPoints",), severity=WARNING))
+            "points-missed", Words(
+                "the surface does not go through passing point {}, by up to "
+                "{:.3g} mm: it lies outside the boundary, or too close to it",
+                joined(', ', (str(i) for _f, i in missed)),
+                far), ("PassingPoints",), severity=WARNING))

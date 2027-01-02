@@ -11,6 +11,7 @@ kernel has no answer to.
 
 import numpy as np
 
+from ..words import Words, joined
 from .base import GenSurfError, WARNING
 from .fillet_options import (CHANGING, CONIC, RADIUS, RADIUS_OF, SECTION,
                              SECTIONS, STRAIGHT, TANGENT, WIDTH, _mm, _range)
@@ -194,12 +195,13 @@ class Rolled:
                 ("ReverseSide2", "ReverseSide1"), self.sides,
                 self._side_of(track)) if mine != here] for track in found]
             flip = min(flips, key=len)
-            words = " and ".join(f"support {name[-1]}" for name in
-                                 sorted(flip))
+            words = joined(" and ", (Words("support {}", name[-1]) for name in
+                                 sorted(flip)))
             raise GenSurfError(
-                "fillet-other-side", "there is no fillet on these sides of "
-                f"the supports, but there is on others: turn {words} round "
-                "(Keep the other side)", tuple(sorted(flip)))
+                "fillet-other-side", Words(
+                    "there is no fillet on these sides of the supports, but "
+                    "there is on others: turn {} round (Keep the other side)",
+                    words), tuple(sorted(flip)))
         if size is None:
             raise GenSurfError(
                 "fillet-no-contact", "no ball touches one support along this "
@@ -212,11 +214,13 @@ class Rolled:
             kind = "width" if wide else "radius"
             share = size / getattr(self.obj, self.obj.Size).getValueAs(
                 "mm").Value      # of the ball, with curvature continuity
-            text = f"no fillet with this {kind} touches both supports"
+            text = Words("no fillet with this {} touches both supports", kind)
             if size < least:
-                text += f": it takes about {_mm(least / share)} at the least"
+                text += Words(
+                    ": it takes about {} at the least",
+                    _mm(least / share))
             elif size > most:
-                text += f": about {_mm(most / share)} is the most"
+                text += Words(": about {} is the most", _mm(most / share))
         raise GenSurfError("fillet-no-contact", text,
                            (self.obj.Size, *SUPPORTS))
 
@@ -233,17 +237,22 @@ class Rolled:
         else:
             touches = "" if isinstance(self.section, Arc) else \
                 ", of the ball that touches along the same lines"
-            feature.finding = f"Radius {_range(least, most)}{touches}."
+            feature.finding = Words(
+                "Radius {}{}.",
+                _range(least, most), touches)
         if self.three and feature.solutions > 1:
-            feature.finding += f"\nSolution {self.solution} of 0 to " \
-                f"{feature.solutions - 1}."
+            feature.finding += Words(
+                "\nSolution {} of 0 to {}.",
+                self.solution, feature.solutions - 1)
         if obj.Along == CHANGING and not self.three and obj.Size != LINE:
             feature.runs = runs
             feature.mark(obj, runs, sorted(feature.stops(obj)))
         for wall in fillet.uncut:
             feature.report(obj, GenSurfError(
-                "support-uncut", f"support {wall + 1} is not cut and joined: "
-                "the fillet ends inside it",
+                "support-uncut", Words(
+                    "support {} is not cut and joined: the fillet ends "
+                    "inside it",
+                    wall + 1),
                 (SUPPORTS[wall],), severity=WARNING))
         why = {why for strand in fillet.strands for why in strand.track.why}
         if "blocked" in why:
@@ -268,15 +277,18 @@ class Rolled:
                    for part in strand.strip.parts), default=0.0)
         if off > 1e-3 * least:
             feature.report(obj, GenSurfError(
-                "fillet-off", "the fillet changes so fast somewhere that it "
-                f"is up to {_mm(off)} off", SUPPORTS, severity=WARNING))
+                "fillet-off", Words(
+                    "the fillet changes so fast somewhere that it is up to "
+                    "{} off",
+                    _mm(off)), SUPPORTS, severity=WARNING))
         led = self.spine is not None or obj.Size == LINE and not self.three
         if led and (bend := max(strand.strip.bend()
                                 for strand in fillet.strands)) > 0.2:
             feature.report(obj, GenSurfError(
-                "fillet-bend", f"the fillet has a bend of {bend:.2g}° where "
-                "its way goes from one curve to the next: a smoother one "
-                "avoids that", ("Spine", "ContactLine"), severity=WARNING))
+                "fillet-bend", Words(
+                    "the fillet has a bend of {:.2g}° where its way goes "
+                    "from one curve to the next: a smoother one avoids that",
+                    bend), ("Spine", "ContactLine"), severity=WARNING))
         if fillet.left_out:
             feature.report(obj, GenSurfError(
                 "fillet-left-out", "another fillet would also fit here, but "

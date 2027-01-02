@@ -25,6 +25,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words, joined
 from .base import GSFeature, GenSurfError, make_feature, plane_from_link
 from .circle import _plane_frame
 from .moves import length_text, wrong
@@ -159,8 +160,9 @@ class Spiral(GSFeature):
                 for name in ("EndRadius", "Turns", "Pitch", "Length")}
         for name in uses & {"Turns", "Pitch", "Length"}:
             if size[name] < 1e-9:
-                raise GenSurfError("size-zero", f"{name} must be larger than "
-                                   "0", (name,))
+                raise GenSurfError("size-zero", Words(
+                    "{} must be larger than 0",
+                    name), (name,))
         growth = obj.Growth if "Growth" in uses else _EVEN
         end, rate = size["EndRadius"], size["Pitch"] / (2.0 * math.pi)
         inward = end < start if obj.Mode == _PITCH_RADIUS else \
@@ -168,8 +170,9 @@ class Spiral(GSFeature):
         rate *= -1.0 if inward else 1.0
         if growth != _EVEN and min(start, end) < 1e-9:
             raise GenSurfError(
-                "radius-zero", f"with Growth {growth} both radii must be "
-                "larger than 0", ("Growth", "StartRadius", "EndRadius"))
+                "radius-zero", Words(
+                    "with Growth {} both radii must be larger than 0",
+                    growth), ("Growth", "StartRadius", "EndRadius"))
         if start < 1e-9 and end < 1e-9 and "EndRadius" in uses:
             raise GenSurfError("radius-zero", "both radii are 0",
                                ("StartRadius", "EndRadius"))
@@ -178,8 +181,9 @@ class Spiral(GSFeature):
             end = start + rate * angle
             if end < -1e-9:
                 raise GenSurfError(
-                    "center-reached", "it reaches the center after "
-                    f"{start / size['Pitch']:.4g} turns", ("Turns", "Pitch"))
+                    "center-reached", Words(
+                        "it reaches the center after {:.4g} turns",
+                        start / size['Pitch']), ("Turns", "Pitch"))
         elif obj.Mode == _PITCH_RADIUS:
             if abs(end - start) < 1e-9:
                 raise GenSurfError(
@@ -196,8 +200,9 @@ class Spiral(GSFeature):
             angle = 2.0 * math.pi * size["Turns"]
         if angle > 2.0 * math.pi * _MOST:
             raise GenSurfError(
-                "too-many-turns", f"that makes {angle / 2 / math.pi:.0f} "
-                f"turns, and {_MOST} are the most", tuple(
+                "too-many-turns", Words(
+                    "that makes {:.0f} turns, and {} are the most",
+                    angle / 2 / math.pi, _MOST), tuple(
                     uses & {"Turns", "Pitch", "Length"}))
         return _Law(growth, start, max(end, 0.0), angle)
 
@@ -209,8 +214,9 @@ class Spiral(GSFeature):
                 if start else 0.0
             if length > most * (1.0 + 1e-12):
                 raise GenSurfError(
-                    "center-reached", "it reaches the center after "
-                    f"{length_text(most)}", ("Length", "Pitch"))
+                    "center-reached", Words(
+                        "it reaches the center after {}",
+                        length_text(most)), ("Length", "Pitch"))
         low, high = (start, start + length) if rate > 0 else (start, 0.0)
         return _halved(lambda end: _Law(
             _EVEN, start, end, (end - start) / rate).length() - length,
@@ -222,8 +228,10 @@ class Spiral(GSFeature):
         least = abs(end - start)
         if length <= least * (1.0 + 1e-9):
             raise GenSurfError(
-                "length-too-short", "from one radius to the other it is "
-                f"{length_text(least)} straight, and a spiral is longer",
+                "length-too-short", Words(
+                    "from one radius to the other it is {} straight, and a "
+                    "spiral is longer",
+                    length_text(least)),
                 ("Length",))
         return _halved(lambda angle: _Law(growth, start, end, angle).length()
                        - length, 0.0, 4.0 * length / max(start, end))
@@ -235,20 +243,22 @@ class Spiral(GSFeature):
                        "Length": law.length(),
                        "Way": "Inward" if law.end < law.start else "Outward"}
         told = {
-            "Turns": f"{turns:.6g} turns",
-            "EndRadius": f"end radius {length_text(law.end)}",
-            "Length": f"{length_text(law.length())} long"}
+            "Turns": Words("{:.6g} turns", turns),
+            "EndRadius": Words("end radius {}", length_text(law.end)),
+            "Length": Words("{} long", length_text(law.length()))}
         notes = [text for name, text in told.items()
                  if name not in _USES[obj.Mode]]
         if "Pitch" not in _USES[obj.Mode] and pitch > 1e-9:
             if law.growth == _PROPORTIONAL:
-                notes.append("each turn "
-                             f"{(law.end / law.start) ** (1 / turns):.4g} "
-                             "times as large as the one before")
+                notes.append(Words(
+                    "each turn {:.4g} times as large as the one before",
+                    (law.end / law.start) ** (1 / turns)))
             else:
                 notes.append(("" if law.growth == _EVEN else "on average ")
-                             + f"{length_text(pitch)} from turn to turn")
-        text = ", ".join(notes)
+                             + Words(
+                                 "{} from turn to turn",
+                                 length_text(pitch)))
+        text = joined(", ", notes)
         self.finding = text[:1].upper() + text[1:]
 
 

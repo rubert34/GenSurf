@@ -21,6 +21,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words, joined
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    KERNEL_ERRORS, curve_wires, direction_from_link,
                    make_feature, not_empty, plane_from_link,
@@ -54,7 +55,7 @@ _ROUND = 1e-5   # of its radius: a spline this close to a circle is one
 
 def _vertex_point(link, what):
     if not link:
-        raise GSFeatureError(f"{what}: pick a point")
+        raise GSFeatureError(Words("{}: pick a point", what))
     linked, subs = link
     if datum(linked) == "Point":
         return place_of(linked).Base
@@ -64,7 +65,7 @@ def _vertex_point(link, what):
         if len(shape.Vertexes) == 1:
             shape = shape.Vertexes[0]
         else:
-            raise GSFeatureError(f"{what}: pick a single point")
+            raise GSFeatureError(Words("{}: pick a single point", what))
     return App.Vector(shape.Point)
 
 
@@ -328,8 +329,10 @@ class Point(GSFeature):
             start, far = course.nearest(point_of(obj, "RefPoint"))
             begins = course.walked(start)
             if far > _ON:
-                self.finding = "From the nearest point of the curve, " \
-                    f"{length_text(far)} from the picked one"
+                self.finding = Words(
+                    "From the nearest point of the curve, {} from the picked "
+                    "one",
+                    length_text(far))
         count = few_enough(max(int(obj.Points), 0))
         if obj.Measure == RATIO:
             rest = course.length if course.closed or not obj.RefPoint else (
@@ -364,11 +367,14 @@ class Point(GSFeature):
                 found = walk(start, way * amount, count)
             places = [course.point(at) for at in found]
             walked = [course.walked(at) for at in found]
-        whole = f"The curve is {length_text(course.length)} long"
-        told = f"{len(places)} points. {whole}" if len(places) != 1 else \
-            f"{whole}: the point is at {length_text(walked[0])}, " \
-            f"{100 * walked[0] / course.length:.4g} %"
-        self.finding = "\n".join(filter(None, (self.finding, told)))
+        whole = Words("The curve is {} long", length_text(course.length))
+        told = Words(
+            "{} points. {}",
+            len(places), whole) if len(places) != 1 else \
+            Words(
+                "{}: the point is at {}, {:.4g} %",
+                whole, length_text(walked[0]), 100 * walked[0] / course.length)
+        self.finding = joined("\n", filter(None, (self.finding, told)))
         return places
 
     def _on_it(self, obj):
@@ -418,7 +424,9 @@ class Point(GSFeature):
             raise wrong("DropOnto", "the surface is not above or below the "
                         "point")
         hit = min(hits, key=lambda h: (h - point).Length)
-        self.finding = f"Dropped by {length_text((hit - point).Length)}"
+        self.finding = Words(
+            "Dropped by {}",
+            length_text((hit - point).Length))
         return [hit]
 
     def _on_surface(self, obj):
@@ -445,8 +453,9 @@ class Point(GSFeature):
         far, pairs, _info = face.distToShape(Part.Vertex(start))
         foot = pairs[0][0]
         if far > _ON:
-            self.finding = f"The picked point is {length_text(far)} away " \
-                "from the surface"
+            self.finding = Words(
+                "The picked point is {} away from the surface",
+                length_text(far))
         if not length:
             return [foot]
         return [across(face, foot, unit(direction_from_link(
@@ -478,7 +487,7 @@ class Point(GSFeature):
                     break
                 middle = sum((p.CenterOfMass * w for p, w in zip(
                     parts, weights)), App.Vector()) / total
-                self.finding = f"Of its {what}"
+                self.finding = Words("Of its {}", what)
                 return [middle]
         raise wrong("Element", "this is only a point")
 
@@ -513,9 +522,11 @@ class Point(GSFeature):
                 "the way" if straight else
                 "the curve runs nowhere along this direction",
                 ("DirectionRef",))
-        self.finding = f"{len(places)} places" if len(places) > 1 else ""
+        self.finding = Words(
+            "{} places",
+            len(places)) if len(places) > 1 else ""
         if straight:
-            self.finding = "\n".join(filter(None, (
+            self.finding = joined("\n", filter(None, (
                 self.finding, "Straight pieces that run along it are left "
                 "out")))
         return [course.point(at) for at in places]
@@ -526,16 +537,18 @@ class Point(GSFeature):
         shares = [k / (count + 1) for k in range(1, count + 1)] \
             if count > 1 else [obj.Ratio]
         if not obj.Curve:
-            self.finding = f"They are {length_text((last - first).Length)} " \
-                "apart"
+            self.finding = Words(
+                "They are {} apart",
+                length_text((last - first).Length))
             return [first * (1 - r) + last * r for r in shares]
         course = Course(curve_wires(resolve_linksub(obj.Curve))[0])
         ends = []
         for prop, point in (("RefPoint", first), ("Point2", last)):
             at, far = course.nearest(point)
             if far > _ON:
-                raise wrong(prop, f"the point is {length_text(far)} away "
-                            "from the curve")
+                raise wrong(prop, Words(
+                    "the point is {} away from the curve",
+                    length_text(far)))
             ends.append(at)
         if not all(0 <= r <= 1 for r in shares):
             raise GenSurfError("ratio-outside", "along a curve the ratio is "

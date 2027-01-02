@@ -14,7 +14,9 @@ check the console output for "Traceback".
 """
 
 import os
+import re
 import shutil
+import sys
 import tempfile
 import traceback
 
@@ -1290,38 +1292,58 @@ def changing_fillet():
     return "two clicks, a typed radius, a width, cancel"
 
 
-def new_sketch():
-    """FreeCAD's New Sketch, started from GenSurf on a GenSurf plane:
-    follows the plane, and GenSurf comes back after."""
+def sketch_on_a_plane():
+    """Sketch GS: on the plane that is selected, by its face or its border,
+    on the one in the open panel, or on what is clicked next."""
     from freecad.GenSurf.features import make_datum_plane
+    from freecad.GenSurf.ui import commands
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
     doc = App.newDocument("SmokeSketch")
-    timer = QtCore.QTimer()
+    press = commands._COMMANDS["GenSurf_Sketch"].Activated
 
-    def accept():   # FreeCAD asks how to attach it
-        for window in QtWidgets.QApplication.topLevelWidgets():
-            if isinstance(window, QtWidgets.QDialog) and window.isVisible():
-                window.accept()
-    timer.timeout.connect(accept)
+    def drawn(where, on, sub=""):
+        """The sketch that is open; closes it."""
+        for _ in range(3):
+            _pump()
+        edited = Gui.activeDocument().getInEdit()
+        if edited is None or edited.Object.TypeId != \
+                "Sketcher::SketchObject":
+            raise RuntimeError(f"{where}: no sketch is open")
+        sketch = edited.Object
+        found = [(o, tuple(subs)) for o, subs in sketch.AttachmentSupport]
+        if found != ([(on, (sub,))] if on else []):
+            raise RuntimeError(f"{where}: lies on {found}")
+        if on and sketch.MapMode != "FlatFace":
+            raise RuntimeError(f"{where}: {sketch.MapMode}")
+        Gui.activeDocument().resetEdit()
+        for _ in range(3):
+            _pump()
+        return sketch
+
+    def select(*picks):
+        Gui.Selection.clearSelection()
+        for pick in picks:
+            Gui.Selection.addSelection(*pick)
+
+    def asked():
+        press()
+        _pump()
+        if not Gui.Control.activeDialog():
+            raise RuntimeError("it does not ask for a plane")
     try:
         box = doc.addObject("Part::Box", "Box")
+        ball = doc.addObject("Part::Sphere", "Ball")
         plane = make_datum_plane(doc)
         plane.PlaneType, plane.Support = "Offset", (box, ["Face2"])
         plane.Offset = 15
+        several = make_datum_plane(doc, "Several")
+        several.PlaneType, several.Support = "Offset", (box, ["Face6"])
+        several.Offset, several.Planes = 5, 3
         doc.recompute()
-        Gui.Selection.clearSelection()
-        Gui.Selection.addSelection(plane, "Face1")
-        timer.start(200)
-        Gui.runCommand("Sketcher_NewSketch", 0)
-        for _ in range(5):
-            _pump()
-        timer.stop()
-        sketch = next((o for o in doc.Objects
-                       if o.TypeId == "Sketcher::SketchObject"), None)
-        if sketch is None or sketch.AttachmentSupport[0][0] != plane:
-            raise RuntimeError("no sketch on the plane")
-        Gui.activeDocument().resetEdit()
-        for _ in range(5):
-            _pump()
+
+        select((plane,))
+        press()
+        sketch = drawn("selected in the tree", plane)
         before = sketch.Placement.Base.x
         plane.Offset = 40
         doc.recompute()
@@ -1330,10 +1352,173 @@ def new_sketch():
         name = Gui.activeWorkbench().name()
         if name != "GenerativeSurfacesWorkbench":
             raise RuntimeError(f"left in {name}")
+        # leaving a sketch is a step of its own, FreeCAD's
+        count, done = len(doc.Objects), doc.UndoNames
+        while doc.UndoCount and len(doc.Objects) == count:
+            doc.undo()
+        if len(doc.Objects) != count - 1 or "Sketch GS" in doc.UndoNames:
+            raise RuntimeError(f"Undo: {done} -> {doc.UndoNames}, "
+                               f"{count} -> {len(doc.Objects)} objects")
+        for sub in ("Face1", "Edge2"):
+            select((plane, sub))
+            press()
+            drawn(f"{sub} selected", plane)
+        select((several, "Edge10"))
+        press()
+        found = drawn("border of the third plane", several, "Face3")
+        if abs(found.Placement.Base.z - 25) > 1e-6:
+            raise RuntimeError(f"third plane: {found.Placement}")
+        select((box, "Face6"))
+        press()
+        drawn("flat face", box, "Face6")
+
+        open_feature_dialog(plane)   # its panel is still open
+        press()
+        last = drawn("from the panel", plane)
+        select((last,))
+        press()
+        if drawn("a sketch again", plane) != last:
+            raise RuntimeError("a selected sketch does not open again")
+
+        select((box, "Face1"), (plane, "Face1"))   # which one?
+        asked()
+        Gui.Selection.addSelection(ball, "Face1")
+        _pump()
+        if not Gui.Control.activeDialog():
+            raise RuntimeError("a sketch on a ball")
+        Gui.Selection.addSelection(plane, "Face1")
+        drawn("clicked after", plane)
+        select()
+        asked()
+        side = [b for b in QtWidgets.QApplication.allWidgets()
+                if isinstance(b, QtWidgets.QPushButton) and b.text() == "XZ"]
+        if len(side) != 1:
+            raise RuntimeError(f"{len(side)} buttons for XZ")
+        side = side[0]
+        side.click()
+        flat = drawn("plane of the document", None)
+        if flat.Placement.Rotation.multVec(App.Vector(0, 0, 1)).y > -0.999:
+            raise RuntimeError(f"XZ: {flat.Placement}")
+        asked()
+        count = len(doc.Objects)
+        Gui.Control.closeDialog()
+        _pump()
+        if len(doc.Objects) != count:
+            raise RuntimeError("something is left after Cancel")
     finally:
-        timer.stop()
+        if Gui.activeDocument().getInEdit():
+            Gui.activeDocument().resetEdit()
+        if Gui.Control.activeDialog():
+            Gui.Control.closeDialog()
         App.closeDocument(doc.Name)
-    return "on a plane, follows it, back in GenSurf"
+    return "selected, in the panel, clicked after; follows it"
+
+
+def planes_on_the_screen(folder):
+    """A plane is as large at every zoom and seen through, Fit All looks
+    at the rest, and it can be picked; all that in an opened file too."""
+    from freecad.GenSurf.features import make_datum_plane
+    doc = App.newDocument("SmokePlanes")
+
+    def look_from(view):
+        view.setAnimationEnabled(False)
+        view.viewTop()
+        view.fitAll()
+        _drawn(view)
+
+    def _drawn(view):
+        view.redraw()
+        for _ in range(4):
+            QtCore.QThread.msleep(25)
+            _pump()
+
+    def side(view, plane, number=0):
+        """How long the sides of a plane are on the screen."""
+        made = plane.ViewObject.Proxy
+        corners = [p.getValue() for p, of in zip(
+            made._points.point.getValues(), made._of) if of == number][:4]
+        spots = [view.getPointOnViewport(plane.Placement.multVec(
+            App.Vector(*corner))) for corner in corners]
+        return max(max(abs(a[k] - b[k]) for k in (0, 1))
+                   for a in spots for b in spots)
+    try:
+        box = doc.addObject("Part::Box", "Box")
+        plane = make_datum_plane(doc)
+        plane.PlaneType, plane.Support = "Offset", (box, ["Face6"])
+        plane.Offset, plane.Planes = 4, 2
+        plane.Placement.Base = App.Vector(3, 0, 0)
+        doc.recompute()
+        view = Gui.activeDocument().activeView()
+        for camera in ("Orthographic", "Perspective"):
+            view.setCameraType(camera)
+            look_from(view)
+            first = side(view, plane)
+            node = view.getCameraNode()
+            for times in (4.0, 0.15):   # from the first: 4, then 0.6
+                if camera == "Orthographic":
+                    node.height = node.height.getValue() * times
+                else:
+                    x, y, z = node.position.getValue().getValue()
+                    node.position = (x, y, 14 + (z - 14) * times)
+                _drawn(view)
+                for number in (0, 1):
+                    if abs(side(view, plane, number) / first - 1) > 0.08:
+                        raise RuntimeError(
+                            f"{camera}, {times}: {first} -> "
+                            f"{side(view, plane, number)} pixels")
+        view.setCameraType("Orthographic")
+        look_from(view)
+        node = view.getCameraNode()
+        fitted = node.height.getValue()
+        node.height = fitted * 500
+        _drawn(view)
+        view.fitAll()
+        _drawn(view)
+        if node.height.getValue() > fitted * 1.2:
+            raise RuntimeError("Fit All fits the planes, not the box")
+        at = view.getPointOnViewport(App.Vector(8, 5, 18))
+        away = int(first * 0.35)
+        found = view.getObjectInfo((at[0] + away, at[1] + away))
+        if not found or (found["Object"], found["Component"]) != (
+                plane.Name, "Face2"):
+            raise RuntimeError(f"picked {found}")
+        if plane.ViewObject.Transparency < 50:
+            raise RuntimeError("it is not seen through")
+        # a file from before, in which a plane was drawn like a face
+        from freecad.GenSurf.ui.view_provider import (GSViewProvider,
+                                                      ensure_view_providers)
+        plane.ViewObject.Proxy = GSViewProvider(plane.ViewObject)
+        plane.ViewObject.Transparency = 0
+        path = os.path.join(folder, "planes.FCStd")
+        doc.saveAs(path)
+        App.closeDocument(doc.Name)
+        for again in range(2):
+            doc = App.openDocument(path)
+            _pump()
+            ensure_view_providers(doc)
+            view = Gui.activeDocument().activeView()
+            plane = doc.getObject("Plane")
+            look_from(view)
+            if plane.ViewObject.Transparency < 50 or \
+                    abs(side(view, plane) / first - 1) > 0.08:
+                raise RuntimeError(f"opened {again}: {side(view, plane)}")
+            doc.save()
+            App.closeDocument(doc.Name)
+        doc = App.newDocument("SmokePlanes")
+        plane = make_datum_plane(doc)
+        plane.PlaneType, plane.EquationD = "Equation", 5000
+        doc.recompute()
+        view = Gui.activeDocument().activeView()
+        view.viewFront()
+        view.fitAll()
+        _drawn(view)
+        at, size = view.getPointOnViewport(App.Vector(0, 0, 5000)), \
+            view.getSize()
+        if any(not 0.3 < at[k] / size[k] < 0.7 for k in (0, 1)):
+            raise RuntimeError(f"a plane alone is not found: {at} {size}")
+    finally:
+        App.closeDocument(doc.Name)
+    return f"{first} pixels at every zoom"
 
 
 def points_by_clicking():
@@ -1601,6 +1786,7 @@ def moving_tools():
     what was moved, or is part of the result, is hidden."""
     import Part
     from freecad.GenSurf import features as gs
+    from freecad.GenSurf.ui import commands
     from freecad.GenSurf.ui.view_provider import open_feature_dialog
     doc = App.newDocument("Moves")
     try:
@@ -1618,7 +1804,7 @@ def moving_tools():
                 panel.addSelection(doc.Name, box.Name, sub, (0, 0, 0))
 
         move, panel = opened(gs.make_translate)
-        pick(panel, "Face6", "Edge1")
+        pick(panel, "Face6", "Face1")
         if [(o.Name, tuple(s)) for o, s in move.Elements] not in (
                 [(box.Name, ("",))], [(box.Name, ())]):
             raise RuntimeError(f"picked {move.Elements}")
@@ -1649,9 +1835,30 @@ def moving_tools():
         panel.accept()
         if box.ViewObject.Visibility:
             raise RuntimeError("the original lies inside the result")
+        box.ViewObject.Visibility = True
+
+        # an edge is moved as a curve, and the box stays where it is
+        for before in (False, True):
+            Gui.Selection.clearSelection()
+            if before:
+                Gui.Selection.addSelection(box, "Edge1")
+                commands._COMMANDS["GenSurf_Translate"].Activated()
+                panel = _active_panel()
+                edge = panel.obj
+            else:
+                edge, panel = opened(gs.make_translate)
+                pick(panel, "Edge1")
+            edge.Distance = 4
+            doc.recompute()
+            if [(o.Name, tuple(s)) for o, s in edge.Elements] != [
+                    (box.Name, ("Edge1",))] or len(edge.Shape.Edges) != 1:
+                raise RuntimeError(f"edge: {edge.Elements}")
+            panel.accept()
+            if not box.ViewObject.Visibility:
+                raise RuntimeError("the box went with its edge")
     finally:
         App.closeDocument(doc.Name)
-    return "whole objects, modes, notes, what stays visible"
+    return "whole objects, edges, modes, notes, what stays visible"
 
 
 def edit_existing(obj):
@@ -2130,6 +2337,124 @@ def meet_edge_panel():
         App.closeDocument(doc.Name)
 
 
+class InBrackets:
+    """A language in which every text stands in brackets, so that what
+    cannot be translated shows. In place of FreeCAD's translations in
+    GenSurf alone: all of FreeCAD takes minutes to change its language."""
+
+    def __init__(self, known):
+        self.Qt = self      # as in FreeCAD.Qt.translate
+        self.known = known
+        self.missing = {}   # texts that no translator is given
+
+    def translate(self, context, text):
+        if "\u2039" in text:
+            return text     # it is translated already
+        if (context, text) not in self.known:
+            self.missing[text] = context
+            return text
+        return f"\u2039{text}\u203a"
+
+
+def _shown(panel):
+    """Every text in a panel: {text: where it stands}."""
+    out = {}
+    for widget in [panel.form, *panel.form.findChildren(QtWidgets.QWidget)]:
+        kind = type(widget).__name__
+        for ask in ("text", "title", "toolTip", "placeholderText"):
+            if ask == "text" and isinstance(
+                    widget, (QtWidgets.QLineEdit,
+                             QtWidgets.QAbstractSpinBox)):
+                continue    # names of objects, and numbers
+            out.setdefault(widget.property(ask) or "", f"{kind}.{ask}")
+        if isinstance(widget, QtWidgets.QComboBox):
+            for n in range(widget.count()):
+                out.setdefault(widget.itemText(n), kind)
+        if isinstance(widget, QtWidgets.QTableWidget):
+            for n in range(widget.columnCount()):
+                head = widget.horizontalHeaderItem(n)
+                out.setdefault(head.text() if head else "", "column")
+    return out
+
+
+def _untranslated(panel, names):
+    """What stays English in a panel, besides the names of objects."""
+    return {text: where for text, where in _shown(panel).items()
+            if "\u2039" not in text
+            and any(len(word) > 2 for word in re.findall(r"[^\W\d_]+", text))
+            and "xpression" not in text     # FreeCAD's own hover texts
+            and not any(name in text for name in names)}
+
+
+def every_text_in_every_mode(docs):
+    """All panels, in every mode, in a language that is all brackets."""
+    sys.path.insert(0, os.path.join(REPO, "tools"))
+    import texts
+    from freecad.GenSurf import words
+    from freecad.GenSurf.ui import commands
+    from freecad.GenSurf.ui.view_provider import open_feature_dialog
+    brackets, real = InBrackets(set(texts.texts())), words.App
+    left, count, before = {}, 0, set(App.listDocuments())
+
+    def look_at(panel, name):
+        nonlocal count
+        names = {o.Label for o in panel.obj.Document.Objects} | {
+            o.Name for o in panel.obj.Document.Objects}
+        for text, where in _untranslated(panel, names).items():
+            left.setdefault(text, f"{name}, {where}")
+        count += 1
+
+    def through(obj, name, modes=()):
+        """Every value of every choice, each on its own."""
+        panel = _active_panel()
+        look_at(panel, name)
+        for option in modes:
+            if not hasattr(panel, "_changed") or not hasattr(obj, option):
+                continue
+            before = getattr(obj, option)
+            for value in obj.getEnumerationsOfProperty(option):
+                setattr(obj, option, value)
+                obj.Document.recompute()
+                try:
+                    panel._changed(option)
+                except TypeError:
+                    break       # another kind of panel
+                look_at(panel, f"{name} {option}={value}")
+            setattr(obj, option, before)
+        panel.reject()
+        QtWidgets.QApplication.processEvents()
+
+    words.App = brackets
+    try:
+        App.newDocument("Brackets")
+        for name, type_id, _text, _tip in commands._FEATURES:
+            commands._COMMANDS[name].Activated()
+            QtWidgets.QApplication.processEvents()
+            obj = _active_panel().obj
+            through(obj, name, obj.Proxy.ENUMS)
+        from freecad.GenSurf.ui.sketch_start import SketchPanel
+        ask = SketchPanel(App.ActiveDocument)
+        ask.obj = App.ActiveDocument.addObject("App::FeaturePython", "Any")
+        look_at(ask, "GenSurf_Sketch")
+        for path in docs:
+            doc = App.openDocument(path)
+            doc.recompute()
+            for obj in [o for o in doc.Objects if getattr(
+                    o, "GSType", "") and hasattr(o.Proxy, "ENUMS")]:
+                open_feature_dialog(obj)
+                QtWidgets.QApplication.processEvents()
+                through(obj, obj.Name)
+    finally:
+        words.App = real
+        _close_leftover_dialog()
+        for name in set(App.listDocuments()) - before:
+            App.closeDocument(name)
+    problems = [f"{where}: {text!r}" for text, where in left.items()]
+    if problems:
+        raise RuntimeError(f"{len(problems)} texts: " + "; ".join(problems))
+    return f"{count} looks at {len(brackets.known)} texts"
+
+
 def run():
     from freecad.GenSurf.ui import commands, view_provider
     Gui.activateWorkbench("GenerativeSurfacesWorkbench")
@@ -2169,7 +2494,8 @@ def run():
         check("untouched edge", untouched_edge)
         check("changing fillet", changing_fillet)
         check("changing sweep", changing_sweep)
-        check("new sketch", new_sketch)
+        check("sketch on a plane", sketch_on_a_plane)
+        check("planes on the screen", lambda: planes_on_the_screen(tmp))
         check("points by clicking", points_by_clicking)
         check("plane definitions", plane_definitions)
         check("lines by clicking", lines_by_clicking)
@@ -2208,6 +2534,13 @@ def run():
         legacy.saveAs(again)
         App.closeDocument(legacy.Name)
         check("reopen without attach", lambda: reopen_without_attach(again))
+        copies = []
+        for name in ("gensurf_v028_legacy", "GenSurf_Demo"):
+            copies.append(os.path.join(tmp, f"{name}-copy.FCStd"))
+            shutil.copyfile(os.path.join(REPO, "tests", "data",
+                                         f"{name}.FCStd"), copies[-1])
+        check("every text can be translated",
+              lambda: every_text_in_every_mode(copies))
     except Exception:  # noqa: BLE001
         RESULTS.append("FAIL harness: " + traceback.format_exc())
     finally:

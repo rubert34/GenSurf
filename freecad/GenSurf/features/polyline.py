@@ -19,6 +19,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words, joined
 from .base import GSFeature, GenSurfError, INFO, WARNING, make_feature
 from .moves import length_text
 from .point import _vertex_point
@@ -124,7 +125,7 @@ class Polyline(GSFeature):
             here = end
         self._line(edges, here, first if closed else corners[-1].place)
         wire = Part.Wire(edges)
-        self.finding = f"{length_text(wire.Length)} long"
+        self.finding = Words("{} long", length_text(wire.Length))
         return wire
 
     @staticmethod
@@ -139,13 +140,14 @@ class Polyline(GSFeature):
         out, twice = [], []
         for number, (source, sub) in enumerate(point_entries(obj), 1):
             place = array(_vertex_point((source, [sub] if sub else []),
-                                        f"point {number}"))
+                                        Words("point {}", number)))
             radius = own.get(number, common)
             if radius < 0:
-                raise GenSurfError("radius-negative", f"point {number}: the "
-                                   "radius is less than 0", ("OwnRadii",))
+                raise GenSurfError("radius-negative", Words(
+                    "point {}: the radius is less than 0",
+                    number), ("OwnRadii",))
             if out and np.linalg.norm(place - out[-1].place) < _SAME:
-                twice.append(f"{out[-1].number} and {number}")
+                twice.append(Words("{} and {}", out[-1].number, number))
                 if out[-1].number in own or number not in own:
                     continue
                 out.pop()   # the one with a radius of its own stays
@@ -157,8 +159,9 @@ class Polyline(GSFeature):
             closed = True
         if twice:
             self.report(obj, GenSurfError(
-                "points-coincide", f"points {', '.join(twice)} are at the "
-                "same place, which counts once", ("Points",),
+                "points-coincide", Words(
+                    "points {} are at the same place, which counts once",
+                    joined(', ', twice)), ("Points",),
                 severity=WARNING))
         return out, closed
 
@@ -170,12 +173,14 @@ class Polyline(GSFeature):
             number = turn.corner.number
             if turn.corner.radius:
                 raise GenSurfError(
-                    "radius-too-large", f"point {number}: the line goes "
-                    "straight back from here, so no radius fits. Set it to "
-                    "0 for this point", self._source(obj, number))
+                    "radius-too-large", Words(
+                        "point {}: the line goes straight back from here, so "
+                        "no radius fits. Set it to 0 for this point",
+                        number), self._source(obj, number))
             self.report(obj, GenSurfError(
-                "polyline-back", f"at point {number} the line goes straight "
-                "back over itself", ("Points",), severity=WARNING))
+                "polyline-back", Words(
+                    "at point {} the line goes straight back over itself",
+                    number), ("Points",), severity=WARNING))
         # (turn or None, turn or None, length) of each line
         ends = [*turns, turns[0]] if closed else [None, *turns, None]
         lines = [(a, b, np.linalg.norm(
@@ -193,7 +198,9 @@ class Polyline(GSFeature):
             # as large as it can be, with its neighbours as they are
             room = _room([turn], lines)
             if room > _SAME:
-                text = f"The largest one is {_rounded_down(room)} mm" + (
+                text = Words(
+                    "The largest one is {} mm",
+                    _rounded_down(room)) + (
                     ", with the neighbours as they are" if len(both) > 1
                     else "")
                 break
@@ -207,20 +214,23 @@ class Polyline(GSFeature):
                 room = _room(group, lines)
                 if room > _SAME:
                     others = sorted(t.corner.number for t in group[1:])
-                    text = "There is none left next to point " \
-                        f"{' and '.join(map(str, others))}: the largest " \
-                        f"one for all of them is {_rounded_down(room)} mm"
+                    text = Words(
+                        "There is none left next to point {}: the largest "
+                        "one for all of them is {} mm",
+                        joined(' and ', map(str, others)), _rounded_down(room))
                     break
         number, radius = turn.corner.number, turn.corner.radius
-        text = f"point {number}: there is no room for a radius of " \
-            f"{radius:g} mm{text and '. '}{text}"
+        text = Words(
+            "point {}: there is no room for a radius of {:g} mm{}{}",
+            number, radius, text and '. ', text)
         own = radius_entries(obj)
         if number not in own and len(turns) > 1:
             room = _room([t for t in turns if t.corner.number not in own],
                          lines)
             if room > _SAME:
-                text += ". For all corners, it is " \
-                    f"{_rounded_down(room)} mm"
+                text += Words(
+                    ". For all corners, it is {} mm",
+                    _rounded_down(room))
         raise GenSurfError("radius-too-large", text,
                            self._source(obj, number))
 

@@ -21,29 +21,32 @@ from PySide import QtCore, QtGui, QtWidgets
 
 from freecad.GenSurf.features import deleted
 from freecad.GenSurf.features.base import GSFeature
-from freecad.GenSurf.features.picks import split_path
+from freecad.GenSurf.features.picks import meant, split_path
 from freecad.GenSurf.features.pieces import pieces
 from freecad.GenSurf.ui import look
 from freecad.GenSurf.ui.numbers import count_field, property_field, show
 from freecad.GenSurf.ui.picking import (
     from_observer, kind_of, label_of, on_one_object, watch)
 from freecad.GenSurf.ui.qt_compat import is_apply, standard_buttons  # noqa: F401
+from freecad.GenSurf.words import joined, mark, tr
 
 #: what a kind of shape is called
-KINDS = {"Vertex": "a point", "Edge": "an edge", "Wire": "a curve",
-         "Face": "a face", "Shell": "a surface of several faces",
-         "Solid": "a solid", "Compound": "an object of several parts",
-         "": "an object without a shape"}
+KINDS = {"Vertex": mark("a point"), "Edge": mark("an edge"),
+         "Wire": mark("a curve"),
+         "Face": mark("a face"), "Shell": mark("a surface of several faces"),
+         "Solid": mark("a solid"),
+         "Compound": mark("an object of several parts"),
+         "": mark("an object without a shape")}
 #: what the panel says when nothing is left to pick
-_DONE = "Everything needed is picked. Press OK to finish."
-_NOT_YET = ("Everything needed is picked, but there is no result yet: "
-            "see above.")
+_DONE = mark("Everything needed is picked. Press OK to finish.")
+_NOT_YET = mark(
+    "Everything needed is picked, but there is no result yet: see above.")
 _LENGTH_TYPES = ("App::PropertyDistance", "App::PropertyLength")
 
 
 def error_text(err):
     """Message for the panel's hint line."""
-    return look.sentence(str(err))
+    return look.sentence(getattr(err, "message", None) or str(err))
 
 
 def issues_text(obj):
@@ -60,10 +63,10 @@ def _told(proxy, issue):
     """An issue in words: the message, and the inputs at fault that it does
     not name itself, as the panel calls them."""
     text, titles = look.sentence(issue.message), _titles(proxy)
-    names = dict.fromkeys(titles.get(name) or look.plain_label(name)
+    names = dict.fromkeys(tr(titles.get(name)) or look.plain_label(name)
                           for name in issue.faulty_properties)
     missing = [name for name in names if name.lower() not in text.lower()]
-    return f"{text} See: {', '.join(missing)}." if missing else text
+    return tr("{} See: {}.", text, ", ".join(missing)) if missing else text
 
 
 def _titles(proxy):
@@ -265,7 +268,7 @@ def unused(obj):
 
 
 def build_params_box(obj, skip_names, error_cb, changed=None,
-                     title="Parameters"):
+                     title=None):
     """Parameter group box for every non-link property of a feature.
     Shared by the declarative panel and custom (table) panels.
     changed(name) is called after an option was changed here."""
@@ -297,12 +300,12 @@ def build_params_box(obj, skip_names, error_cb, changed=None,
     def show_lengths(*_):
         for name, spin in lengths.items():
             show(spin, getattr(obj, name))
-    box = QtWidgets.QGroupBox(title)
+    box = QtWidgets.QGroupBox(tr("Parameters") if title is None else title)
     form = look.narrow(QtWidgets.QFormLayout(box))
     form.setRowWrapPolicy(QtWidgets.QFormLayout.WrapLongRows)
     form.setFieldGrowthPolicy(QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
     for name, doc, w in rows:
-        form.addRow(labels.get(name) or look.plain_label(name), w)
+        form.addRow(tr(labels.get(name)) or look.plain_label(name), w)
         doc = look.tip(doc, obj.getEnumerationsOfProperty(name) or ()
                        if name in obj.Proxy.ENUMS else ())
         for part in (w, form.labelForField(w)):
@@ -322,6 +325,13 @@ def build_params_box(obj, skip_names, error_cb, changed=None,
 
     box.hide_unused, box.show_lengths = hide_unused, show_lengths
     box.show_values = show_values
+    def rename(name, text):
+        """Call an option something else, as another one is now."""
+        for known, _doc, w in rows:
+            if known == name:
+                form.labelForField(w).setText(text)
+
+    box.rename = rename
     hide_unused()
     return box
 
@@ -333,14 +343,18 @@ class Panel:
     feature, or every change made to an existing one. The step is opened by
     whoever opens the panel (``view_provider.open_feature_dialog``)."""
 
+    shown = None   # the one that is open
+
     def start(self):
         """The panel is about to be shown: listen to picks."""
         Gui.Selection.clearSelection()
         watch(self)
+        Panel.shown = self
 
     def _cleanup(self):
         """Undo start(), even if it only ran in part."""
         Gui.Selection.removeObserver(self)
+        Panel.shown = None
 
     def _recompute(self):
         self.obj.Document.recompute()
@@ -397,7 +411,7 @@ class FeatureTaskPanel(Panel):
         first = set(getattr(obj.Proxy, "FIRST", ()))
         folded = set(getattr(obj.Proxy, "ADVANCED", ()))
         # what comes first decides what comes below it
-        self._choice = self._options(first, "Definition")
+        self._choice = self._options(first, tr("Definition"))
         if self._choice is not None:
             layout.addWidget(self._choice)
 
@@ -408,12 +422,14 @@ class FeatureTaskPanel(Panel):
             field = QtWidgets.QLineEdit()
             field.setReadOnly(True)
             row.addWidget(field)
-            btn = look.button("Select", "Then click it in the 3D view or in "
-                              "the model tree", lambda p=prop: self._arm(p),
+            btn = look.button(
+                tr("Select"),
+                tr("Then click it in the 3D view or in the model tree"),
+                lambda p=prop: self._arm(p),
                               choice=True)
             buttons = [btn]
             self._clears[prop] = look.button(
-                "Clear", "Take out what was picked",
+                tr("Clear"), tr("Take out what was picked"),
                 lambda p=prop: self._clear(p))
             buttons.append(self._clears[prop])
             look.same_width(buttons)
@@ -431,26 +447,29 @@ class FeatureTaskPanel(Panel):
 
         self._params = self._options(
             {spec[1] for spec in obj.Proxy.PROPERTIES}
-            - {s[0] for s in self.slots} - first - folded, "Parameters")
+            - {s[0] for s in self.slots} - first - folded, tr("Parameters"))
         if self._params is not None:
             layout.addWidget(self._params)
         self._advanced = self._options(folded, "")
         self._fold = None
         if self._advanced is not None:
             self._fold = look.Folded(
-                "Advanced", self._advanced, "Rarely needed: the usual "
-                "values suit most shapes", self._differs(folded))
+                tr("Advanced"), self._advanced,
+                tr("Rarely needed: the usual values suit most shapes"),
+                self._differs(folded))
             layout.addWidget(self._fold)
 
         self.notes = QtWidgets.QLabel("")
         self.notes.setWordWrap(True)
         layout.addWidget(self.notes)
         self.one_piece = look.button(
-            "Keep one piece", "Press OK here, and go on with Nearest Piece "
-            "to choose which piece to keep", self._keep_one)
+            tr("Keep one piece"), tr(
+                "Press OK here, and go on with Nearest Piece to choose which "
+                "piece to keep"), self._keep_one)
         self.another = look.button(
-            "", "Several results fit. The first one is the nearest to where "
-            "the curves were clicked", self._take_another)
+            "", tr(
+                "Several results fit. The first one is the nearest to where "
+                "the curves were clicked"), self._take_another)
         for each in (self.one_piece, self.another):
             each.setVisible(False)   # until there is something to choose
             layout.addWidget(each)
@@ -500,7 +519,7 @@ class FeatureTaskPanel(Panel):
 
     def _tell(self):
         """What the last recompute measured, and what was wrong."""
-        parts = (getattr(self.obj.Proxy, "finding", ""),
+        parts = (tr(getattr(self.obj.Proxy, "finding", "")),
                  issues_text(self.obj))
         text = "\n".join(part for part in parts if part)
         self.notes.setText(text)
@@ -508,14 +527,15 @@ class FeatureTaskPanel(Panel):
         self.one_piece.setVisible(self._in_pieces())
         count = getattr(self.obj.Proxy, "fitting", 0)
         self.another.setVisible(count > 1 and self.obj.isValid())
-        self.another.setText("Another solution ({} of {})".format(
+        self.another.setText(tr(
+            "Another solution ({} of {})",
             getattr(self.obj.Proxy, "taken", 0) + 1, count))
-        if self.hint.text() in (_DONE, _NOT_YET):
+        if self.hint.text() in (tr(_DONE), tr(_NOT_YET)):
             self._say_done()
 
     def _say_done(self):
         """Nothing is left to pick: is the result there too?"""
-        self.hint.setText(_DONE if self.obj.isValid() else _NOT_YET)
+        self.hint.setText(tr(_DONE if self.obj.isValid() else _NOT_YET))
 
     def _in_pieces(self):
         """Is the result in several pieces, where one may be meant?"""
@@ -577,7 +597,7 @@ class FeatureTaskPanel(Panel):
         names, (title, empty) = self._names(prop), self._words(prop)
         self._boxes[prop].setTitle(title)
         field.setText(names[0] if len(names) == 1 else
-                      f"{len(names)} picked" if names else "")
+                      tr("{} picked", len(names)) if names else "")
         field.setPlaceholderText(empty)
         field.setToolTip("\n".join(names) or look.tip(empty))
         optional, multiple = next(s[3:] for s in self.slots if s[0] == prop)
@@ -604,10 +624,12 @@ class FeatureTaskPanel(Panel):
         for p, (field, btn) in self._widgets.items():
             btn.setChecked(p == prop)
         title, _empty = self._words(prop)
-        what = "them one after the other" if self._is_multi(prop) else "it"
-        self.hint.setText(f"{title}." if "click" in title else
-                          f"{title}. Click {what} in the 3D view or in the "
-                          "model tree.")
+        said = next(label for p, label, *_rest in self.slots if p == prop)
+        self.hint.setText(
+            f"{title}." if "click" in said else
+            tr("{}. Click them one after the other in the 3D view or in the "
+               "model tree.", title) if self._is_multi(prop) else
+            tr("{}. Click it in the 3D view or in the model tree.", title))
 
     def _arm_first_empty(self):
         hidden, proxy = unused(self.obj), self.obj.Proxy
@@ -662,11 +684,10 @@ class FeatureTaskPanel(Panel):
             kind = kind_of(picked, sub)
             if kind not in expect:
                 self.hint.setText(
-                    f"That is {KINDS.get(kind, kind)}. Needed here: "
-                    f"{' or '.join(KINDS[k] for k in expect)}.")
+                    tr("That is {}. Needed here: {}.", KINDS.get(kind, kind),
+                       joined(" or ", (KINDS[k] for k in expect))))
                 return
-        if self.armed in getattr(self.obj.Proxy, "WHOLE", ()):
-            sub = split_path(sub)[0]   # the object, wherever it is clicked
+        sub = meant(self.obj.Proxy, self.armed, picked, sub)
         try:
             clicked = getattr(self.obj.Proxy, "picked_at", None)
             if clicked is not None and clicked(self.obj, self.armed, picked,
@@ -687,7 +708,7 @@ class FeatureTaskPanel(Panel):
                 if any(o is picked and sub in (ss or [""])
                        for o, ss in current):
                     self.hint.setText(
-                        f"{label_of(picked, sub)} is picked already.")
+                        tr("{} is picked already.", label_of(picked, sub)))
                     return
                 current.append((picked, [sub] if sub else [""]))
                 setattr(self.obj, self.armed, current)
@@ -729,8 +750,11 @@ class FeatureTaskPanel(Panel):
             if not link:
                 continue
             entries = link if isinstance(link, list) else [link]
+            borders = prop in getattr(self.obj.Proxy, "BORDERS", ())
             for entry in entries:
                 linked = entry[0] if isinstance(entry, tuple) else entry
+                if borders and any(split_path(s)[1] for s in entry[1]):
+                    continue   # the rest of it is still needed
                 vo = getattr(linked, "ViewObject", None)
                 if vo is not None:
                     vo.Visibility = False

@@ -17,6 +17,7 @@ from collections import namedtuple
 
 import numpy as np
 
+from ..words import Words
 from .base import GenSurfError
 from .loft_frame import array, unit
 from .loft_sections import AT_TANGENT, Section, split_at_breaks
@@ -294,9 +295,10 @@ class Grid:
                       "network needs at least two curves each way that "
                       "cross each other. Loft joins curves that do not")
             if len(members) < 2:
-                _fail("network-one-way", "only one curve runs "
-                      f"{kind.lower()}, {self.strands[members[0]].label}; a "
-                      "network needs at least two each way")
+                _fail("network-one-way", Words(
+                    "only one curve runs {}, {}; a network needs at least "
+                    "two each way",
+                    kind.lower(), self.strands[members[0]].label))
         self._closed(families)
         self._complete(*families)
         self._order(families)
@@ -312,9 +314,10 @@ class Grid:
                     self.strands[i] for i in members
                     if self.strands[i].closed is closed)
                     for closed in (True, False))
-                _fail("network-half-closed", f"{_named(one)} is closed and "
-                      f"{_named(other)} is not, though they run the same "
-                      "way; either all of them or none can be")
+                _fail("network-half-closed", Words(
+                    "{} is closed and {} is not, though they run the same "
+                    "way; either all of them or none can be",
+                    _named(one), _named(other)))
             if kinds == {True}:
                 if self.round is not None:
                     _fail("network-ring", "the curves are closed both ways; "
@@ -348,29 +351,34 @@ class Grid:
         for i in along:
             for j in across:
                 if len(found.table[i][j]) > 1:
-                    _fail("network-twice", f"{_named(self.strands[i])} and "
-                          f"{_named(self.strands[j])} cross more than "
-                          "once; each pair may cross only once")
+                    _fail("network-twice", Words(
+                        "{} and {} cross more than once; each pair may cross "
+                        "only once",
+                        _named(self.strands[i]), _named(self.strands[j])))
 
     def _miss(self, gap, i, j, count):
         found = self.found
         one, two = self.strands[i], self.strands[j]
         if not found.table[i][j]:
-            _fail("network-point", f"{_named(one)} and {_named(two)} only "
-                  "meet in the picked point, where the surface ends")
+            _fail("network-point", Words(
+                "{} and {} only meet in the picked point, where the surface "
+                "ends",
+                _named(one), _named(two)))
         met = found.table[i][j][0]
-        more = f" {count - 1} more pairs miss each other too." \
+        more = Words(" {} more pairs miss each other too.", count - 1) \
             if count > 2 else " Another pair misses each other too." \
             if count == 2 else ""
         ends = [_stops_short(one, met.p, met.b - met.a),
                 _stops_short(two, met.q, met.a - met.b)]
         if any(ends):
             short, other = (one, two) if ends[0] else (two, one)
-            _fail("network-short", f"{_named(short)} ends {found.text(gap)} "
-                  f"before {_named(other)}. Extend it, or remove it.{more}")
-        _fail("network-gap", f"{_named(one)} and {_named(two)} miss each "
-              f"other by {found.text(gap)}. The limit is "
-              f"{found.text(found.limit)}.{more}")
+            _fail("network-short", Words(
+                "{} ends {} before {}. Extend it, or remove it.{}",
+                _named(short), found.text(gap), _named(other), more))
+        _fail("network-gap", Words(
+            "{} and {} miss each other by {}. The limit is {}.{}",
+            _named(one), _named(two), found.text(gap),
+            found.text(found.limit), more))
 
     def _place(self, i, j):
         """Where strand j crosses strand i, as a share of its length."""
@@ -432,11 +440,11 @@ class Grid:
                     if met.gap <= close and all(
                             self._inside(a, x, others)
                             for a, x in ((i, met.p), (j, met.q))):
-                        _fail("network-same-way", f"{_named(self.strands[i])}"
-                              f" and {_named(self.strands[j])} cross each "
-                              "other. Curves that run the same way must "
-                              "not; for a surface with three sides pick the "
-                              "point where they meet as well")
+                        _fail("network-same-way", Words(
+                            "{} and {} cross each other. Curves that run the "
+                            "same way must not; for a surface with three "
+                            "sides pick the point where they meet as well",
+                            _named(self.strands[i]), _named(self.strands[j])))
 
     def _inside(self, i, place, others):
         at = [self.found.table[i][j][0].p for j in others]
@@ -458,9 +466,10 @@ class Grid:
         wrong = np.nonzero(np.diff(at) <= 0)[0]
         if len(wrong):
             one, two = (self.strands[members[wrong[0] + n]] for n in (0, 1))
-            _fail("network-tangled", "the curves are tangled: "
-                  f"{_named(one)} and {_named(two)} come in a different "
-                  f"order on {_named(self.strands[i])}")
+            _fail("network-tangled", Words(
+                "the curves are tangled: {} and {} come in a different order "
+                "on {}",
+                _named(one), _named(two), _named(self.strands[i])))
         self._turn[i] = turned
 
     def _cut(self, families):
@@ -526,9 +535,10 @@ class Grid:
                 spot = c2.value(a2)
         if spot is not None:
             at = ", ".join(f"{x / self.found.scale:.2f}" for x in spot)
-            _fail("network-corner", f"{_named(strand)} has a corner at "
-                  f"({at}). A network needs smooth curves: round the corner, "
-                  "or make one surface on each side of it")
+            _fail("network-corner", Words(
+                "{} has a corner at ({}). A network needs smooth curves: "
+                "round the corner, or make one surface on each side of it",
+                _named(strand), at))
 
     def _measure(self, families):
         """Gaps and crossing angles, along by across."""

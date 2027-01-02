@@ -17,6 +17,7 @@ import FreeCAD as App
 import numpy as np
 import Part
 
+from ..words import Words
 from . import loft_sections, matching_points
 from .base import GenSurfError
 from .smooth import Rising, Through
@@ -246,8 +247,10 @@ class Frame:
             elif len(hits) > 2:
                 raise GenSurfError(
                     "rail-crossing",
-                    f"rail {k + 1} crosses another rail, or a break of the "
-                    "sections, or runs onto the end of a section",
+                    Words(
+                        "rail {} crosses another rail, or a break of the "
+                        "sections, or runs onto the end of a section",
+                        k + 1),
                     ["Rails", "Sections"])
             else:
                 self._loose[-1] = xs

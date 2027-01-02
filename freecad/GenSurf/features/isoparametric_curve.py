@@ -12,6 +12,7 @@ import numpy as np
 
 import Part
 
+from ..words import Words, joined
 from .base import (GenSurfError, GSFeature, make_feature, resolve_linksublist)
 from .isolines import Lines, joined
 from .moves import length_text
@@ -149,8 +150,9 @@ class IsoparametricCurve(GSFeature):
                     beside = not low <= at[1 - axis] <= high
                     out.append((k, axis, (near if beside else at)[1 - axis]))
         if far > _ON:
-            self.finding = (f"Points are up to {length_text(far)} away from "
-                            "the surface")
+            self.finding = (Words(
+                "Points are up to {} away from the surface",
+                length_text(far)))
         return out
 
     def build(self, obj):
@@ -173,8 +175,8 @@ class IsoparametricCurve(GSFeature):
                 ("PositionU", "PositionV") if obj.Where == PLACE
                 else ("Surfaces",))
         if len(out) > 1:
-            self.finding = "\n".join(filter(None, (
-                self.finding, f"{len(out)} separate curves")))
+            self.finding = joined("\n", filter(None, (
+                self.finding, Words("{} separate curves", len(out)))))
         return out[0] if len(out) == 1 else Part.makeCompound(out)
 
 

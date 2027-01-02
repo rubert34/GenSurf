@@ -11,6 +11,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import (GenSurfError, axis_from_link, plane_from_link,
                    resolve_linksub)
 from .in_plane import lowest
@@ -26,14 +27,16 @@ _ALONG = 1e-9       # sine of an angle that counts as none
 
 def _missed(prop, what, far):
     return GenSurfError(
-        "not-reached", f"the line passes {what} at a distance of "
-        f"{length_text(far)}", (prop,))
+        "not-reached", Words(
+            "the line passes {} at a distance of {}",
+            what, length_text(far)), (prop,))
 
 
 def _parallel(prop, what):
     return GenSurfError(
-        "not-reached", f"the line runs parallel to {what} and never gets "
-        "there", (prop,))
+        "not-reached", Words(
+            "the line runs parallel to {} and never gets there",
+            what), (prop,))
 
 
 def _on_plane(prop, base, way, position, normal):
@@ -118,7 +121,7 @@ def reached(obj, prop, base, way):
     lengths = [(p - base).dot(way) for p in points]
     far = (points[0] - base - way * lengths[0]).Length
     return lengths, "" if far < _TOUCH else \
-        f"It ends beside the point, {length_text(far)} from it"
+        Words("It ends beside the point, {} from it", length_text(far))
 
 
 def end_at(lengths, natural, onward, leave=0.0):

@@ -29,6 +29,7 @@ import math
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
 from .changing import Changeable, Options, checked
 from .registry import register
@@ -216,9 +217,10 @@ class SweepConic(Changeable, GSFeature):
         at = self.along(obj, rails)
         self.finding = self.found()
         checked(at, ("Parameter",), lambda leg, f, _end: _LEAST - 1e-9 < at(
-            "Parameter", leg, f) < _MOST + 1e-9, lambda leg, f: "the conic "
-            f"parameter is {at('Parameter', leg, f):.4g}, and has to be "
-            f"between {_LEAST} and {_MOST},")
+            "Parameter", leg, f) < _MOST + 1e-9, lambda leg, f: Words(
+                "the conic parameter is {:.4g}, and has to be between {} and "
+                "{},",
+                at('Parameter', leg, f), _LEAST, _MOST))
         kinds = set()  # does the section have an apex?
 
         def ways(leg, f, n):
@@ -243,9 +245,11 @@ class SweepConic(Changeable, GSFeature):
             kinds.add(apex is not None)
             if len(kinds) > 1:
                 raise GSFeatureError(
-                    "the two tangent directions become parallel at "
-                    f"{f * 100:.0f} % of the rails, where the conic has "
-                    "no apex; change Angle 1 or Angle 2")
+                    Words(
+                        "the two tangent directions become parallel at "
+                        "{:.0f} % of the rails, where the conic has no apex; "
+                        "change Angle 1 or Angle 2",
+                        f * 100))
             if apex is None:  # half an ellipse
                 return conic(p, d1 * (chord.Length * 0.5 * weight), 0.0, q)
             return conic(p, apex * weight, weight, q)
@@ -280,10 +284,13 @@ class SweepConic(Changeable, GSFeature):
         """Exact conics through the rails, tangent where surfaces are."""
         names = _RAILS[obj.Mode]
         if not all(getattr(obj, name) for name in names):
-            raise GSFeatureError(f"'{obj.Mode}' needs the last rail and all "
-                                 "those before it")
+            raise GSFeatureError(Words(
+                "'{}' needs the last rail and all those before it",
+                obj.Mode))
         rails = Rails([rail_wire(getattr(obj, name),
-                                 f"rail curve {name[-1]}") for name in names])
+                                 Words(
+                                     "rail curve {}",
+                                     name[-1])) for name in names])
         at = self.along(obj, rails)
         self.finding = self.found()
         ends = [None, None]
@@ -293,7 +300,7 @@ class SweepConic(Changeable, GSFeature):
                 raise GSFeatureError("pick the surface that the conic is "
                                      "tangent to at rail 1"
                                      + (" and at the last rail" if k else ""))
-            ends[k] = (support_faces(link, f"tangent surface {k + 1}"),
+            ends[k] = (support_faces(link, Words("tangent surface {}", k + 1)),
                        _ANGLES[k])
 
         def section(leg, f):
@@ -312,7 +319,7 @@ class SweepConic(Changeable, GSFeature):
                         ends, (p, points[-1]), (chord, chord.negative()),
                         (0, -1))]
             return through(points, n, *ways,
-                           where=f" ({f * 100:.0f} % of the rails)")
+                           where=Words(" ({:.0f} % of the rails)", f * 100))
         return sweep(self, obj, rails,
                      lambda leg, fs: [section(leg, f) for f in fs],
                      normal=_last_normal)
@@ -359,7 +366,7 @@ class SweepConic(Changeable, GSFeature):
             raise GSFeatureError("'Through 5 rails' needs all five")
         rails = [p_pts] + [
             paired_stations(self, obj, p_pts, f"Rail{k}",
-                            f"rail curve {k}") for k in range(2, 6)]
+                            Words("rail curve {}", k)) for k in range(2, 6)]
         for k in range(len(p_pts)):
             pts = [rails[j][k] for j in range(5)]
             bs = Part.BSplineCurve()
@@ -367,7 +374,7 @@ class SweepConic(Changeable, GSFeature):
                 bs.interpolate(pts)
             except KERNEL_ERRORS as err:
                 raise GSFeatureError(
-                    f"section interpolation failed ({err})")
+                    Words("section interpolation failed ({})", err))
             sections.append(Part.Wire([bs.toShape()]))
         return loft_sections(sections)
 

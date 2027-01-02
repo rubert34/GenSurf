@@ -19,6 +19,7 @@ import math
 
 import numpy as np
 
+from ..words import Words
 from .base import GenSurfError, KERNEL_ERRORS, WARNING
 from .fillet_engine import ConicFillet, SmoothFillet
 from .fillet_radii import (CHANGES, ROOM, STRAIGHT, Chain, Course, chains,
@@ -85,11 +86,13 @@ ROUGH = 0.5    # degrees: an angle that shows
 
 
 def _mm(value):
-    return f"{value:.4g} mm"
+    return Words("{:.4g} mm", value)
 
 
 def _range(least, most):
-    return _mm(least) + (f" to {_mm(most)}" if most > least * 1.001 else "")
+    return _mm(least) + (Words(
+        " to {}",
+        _mm(most)) if most > least * 1.001 else "")
 
 
 class Rounding:
@@ -130,8 +133,9 @@ class Rounding:
             value = getattr(obj, name).getValueAs("mm").Value
             if value < 1e-9:
                 raise GenSurfError(
-                    "fillet-size", f"the {obj.Size.lower()} has to be more "
-                    "than zero", (name,))
+                    "fillet-size", Words(
+                        "the {} has to be more than zero",
+                        obj.Size.lower()), (name,))
             return value
         start = size(obj.Size)
         if obj.Along == CONSTANT:
@@ -139,8 +143,9 @@ class Rounding:
         places, sizes = list(obj.StopAt), list(obj.StopSizes)
         if len(places) != len(sizes):
             raise GenSurfError(
-                "fillet-stops", f"{len(places)} places between start and "
-                f"end, but {len(sizes)} sizes", ("StopAt", "StopSizes"))
+                "fillet-stops", Words(
+                    "{} places between start and end, but {} sizes",
+                    len(places), len(sizes)), ("StopAt", "StopSizes"))
         out = [(0.0, start), (1.0, size("End" + obj.Size))]
         for place, value in zip(places, sizes):
             if not 0.0 < place < 100.0 or value < 1e-9:
@@ -150,7 +155,9 @@ class Rounding:
                     "zero", ("StopAt", "StopSizes"))
             if any(abs(place / 100.0 - known) < 1e-4 for known, _s in out):
                 raise GenSurfError(
-                    "fillet-stops", f"two sizes are given at {place:g} %",
+                    "fillet-stops", Words(
+                        "two sizes are given at {:g} %",
+                        place),
                     ("StopAt",))
             out.append((place / 100.0, value))
         return out
@@ -212,9 +219,10 @@ class Rounding:
                 shape, edges, fit.most, fit.most / wider, out, fit.places),
                 fit.least, fit.most)
         else:
-            self.finding = f"Radius {_range(fit.least, fit.most)}."
-        self.finding += f"\n{obj.Size} as given, within " \
-            f"{max(100.0 * fit.off, 0.001):.1g} %."
+            self.finding = Words("Radius {}.", _range(fit.least, fit.most))
+        self.finding += Words(
+            "\n{} as given, within {:.1g} %.",
+            obj.Size, max(100.0 * fit.off, 0.001))
         return out
 
     @staticmethod
@@ -266,8 +274,9 @@ class Rounding:
             return 0.0
         if not LEAST_LEAD <= obj.LeadIn <= MOST_LEAD:
             raise GenSurfError(
-                "fillet-lead-in", "the lead-in has to be between "
-                f"{LEAST_LEAD} and {MOST_LEAD} %", ("LeadIn",))
+                "fillet-lead-in", Words(
+                    "the lead-in has to be between {} and {} %",
+                    LEAST_LEAD, MOST_LEAD), ("LeadIn",))
         return 1.0 + obj.LeadIn / 100.0
 
     def _constant(self, obj, shape, edges, ball, wider, conic):
@@ -281,22 +290,26 @@ class Rounding:
         out = rounded(shape, edges, ball, version >= 2, version >= 3)
         if out is None:
             raise GenSurfError(
-                "fillet-failed", f"no fillet with a radius of {_mm(ball)} "
-                "fits here" + _largest(shape, edges, ball), ("Radius",))
+                "fillet-failed", Words(
+                    "no fillet with a radius of {} fits here",
+                    _mm(ball)) + _largest(shape, edges, ball), ("Radius",))
         return out
 
     def _conic(self, obj, fillet, least, most):
         """The fillet with conic sections; says in the panel what came
         out."""
         result = fillet.build()
-        self.finding = f"Same contact lines as a round fillet of " \
-            f"{_range(least, most)}.\nTangent within " \
-            f"{max(fillet.angle, 0.001):.1g}°."
+        self.finding = Words(
+            "Same contact lines as a round fillet of {}.\nTangent within "
+            "{:.1g}°.",
+            _range(least, most), max(fillet.angle, 0.001))
         if fillet.angle > ROUGH:
             self.report(obj, GenSurfError(
-                "fillet-not-smooth", "where three of these edges meet, the "
-                f"fillet has an angle of up to {fillet.angle:.1f}°: a conic "
-                "parameter closer to 0.5 makes it smoother",
+                "fillet-not-smooth", Words(
+                    "where three of these edges meet, the fillet has an "
+                    "angle of up to {:.1f}°: a conic parameter closer to 0.5 "
+                    "makes it smoother",
+                    fillet.angle),
                 ("ConicParameter",), severity=WARNING))
         return result
 
@@ -313,20 +326,24 @@ class Rounding:
         most = max(most_ball / fillet.wider, fillet.radii[1])
         arc = fillet.arcs
         self.finding = (
-            f"Arc in the middle: radius {_range(least, most)} over "
-            f"{arc[0]:.0%}"
-            + (f" to {arc[1]:.0%}" if arc[1] - arc[0] > 0.01 else "")
-            + " of the turn. Same contact lines as a round fillet of "
-            f"{_range(least_ball, most_ball)}.\nAlong the contact lines: "
-            f"tangent within {max(fillet.angle, 0.001):.1g}°, curvature "
-            f"within {max(fillet.bend, 0.001):.1%} of that of the arc.")
+            Words(
+                "Arc in the middle: radius {} over {:.0%}",
+                _range(least, most), arc[0])
+            + (Words(" to {:.0%}", arc[1]) if arc[1] - arc[0] > 0.01 else "")
+            + Words(
+                " of the turn. Same contact lines as a round fillet of "
+                "{}.\nAlong the contact lines: tangent within {:.1g}°, "
+                "curvature within {:.1%} of that of the arc.",
+                _range(least_ball, most_ball), max(fillet.angle, 0.001),
+                max(fillet.bend, 0.001)))
         wanted = fillet.exceeded
         if wanted is not None:
             self.report(obj, GenSurfError(
-                "fillet-sharp-angle", "where the faces meet at a sharp "
-                "angle or bend towards each other, a radius of "
-                f"{_mm(wanted[0])} leaves no arc in the middle: it goes up "
-                f"to {_mm(wanted[1])} there. Less lead-in keeps the radius",
+                "fillet-sharp-angle", Words(
+                    "where the faces meet at a sharp angle or bend towards "
+                    "each other, a radius of {} leaves no arc in the middle: "
+                    "it goes up to {} there. Less lead-in keeps the radius",
+                    _mm(wanted[0]), _mm(wanted[1])),
                 ("LeadIn", obj.Size), severity=WARNING))
 
     def mark(self, obj, runs, stops):
@@ -364,4 +381,6 @@ def _largest(shape, edges, ball):
     if not low:
         return ""
     digit = 10.0 ** math.floor(math.log10(low) - 1)
-    return f": about {math.floor(low / digit) * digit:.2g} mm is the most"
+    return Words(
+        ": about {:.2g} mm is the most",
+        math.floor(low / digit) * digit)

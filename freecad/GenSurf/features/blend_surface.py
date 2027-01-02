@@ -37,6 +37,7 @@ from collections import namedtuple
 import FreeCAD as App
 import Part
 
+from ..words import Words, joined
 from . import loft_engine, loft_sections, skinning
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    CONTINUITY, resolve_linksub, make_feature, curve_wires,
@@ -57,8 +58,9 @@ def _only_meets(sides):
     """What to say of curves with a continuity but no support."""
     if not sides:
         return ""
-    return f"Curve {' and '.join(sides)}: no support is given, so the " \
-        "surface only meets the curve."
+    return Words(
+        "Curve {}: no support is given, so the surface only meets the curve.",
+        joined(' and ', sides))
 
 
 class BlendSurface(GSFeature):
@@ -366,7 +368,7 @@ class BlendSurface(GSFeature):
         try:
             surface = Part.makeLoft(sections, False, False)
         except KERNEL_ERRORS as err:
-            raise GSFeatureError(f"blend loft failed: {err}")
+            raise GSFeatureError(Words("blend loft failed: {}", err))
         if surface.isNull() or not surface.Faces:
             raise GSFeatureError("blend produced no surface")
         return surface
@@ -401,7 +403,7 @@ class BlendSurface(GSFeature):
                 min(max(int(obj.Samples), 8), 100), names=("curve 1",
                                                            "curve 2"))
         except KERNEL_ERRORS as err:
-            raise GSFeatureError(f"blend failed: {err}")
+            raise GSFeatureError(Words("blend failed: {}", err))
         borders = loft.runs[0].borders
         self.corners = [
             Corner(i + 1, end, f"Align{end}{i + 1}", *(
@@ -411,7 +413,7 @@ class BlendSurface(GSFeature):
             for i in (0, 1) for k, end in enumerate(_ENDS)]
         for issue in loft.issues:
             self.report(obj, issue)
-        self.finding = "\n".join(filter(
+        self.finding = joined("\n", filter(
             None, (loft.measured(), _only_meets(alone))))
         return loft.shape()
 

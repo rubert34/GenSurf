@@ -14,6 +14,7 @@ import math
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import WARNING, GenSurfError, KERNEL_ERRORS
 from .continuation import bend
 from .cutting import Cut, NotCutThrough
@@ -189,10 +190,11 @@ class Reach:
             if turned > _TURN and bend(d1, d2) > _GROWTH * bent:
                 self.warn(
                     "continuation-curls",
-                    "the exact continuation bends more and more, and has "
-                    f"turned by {math.degrees(turned):.0f}°: it starts to "
-                    "curl up. Use a shorter length, or Curvature or "
-                    "Tangent", ("Mode", "Length"))
+                    Words(
+                        "the exact continuation bends more and more, and has "
+                        "turned by {:.0f}°: it starts to curl up. Use a "
+                        "shorter length, or Curvature or Tangent",
+                        math.degrees(turned)), ("Mode", "Length"))
                 return
 
 

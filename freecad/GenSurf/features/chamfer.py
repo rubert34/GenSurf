@@ -10,6 +10,7 @@ and corner capping.
 
 import math
 
+from ..words import Words
 from . import stretches
 from .base import (GenSurfError, GSFeature, GSFeatureError, make_feature)
 from .edge_fillet import edges_on_one_object, inner_edges, spread_edges
@@ -96,9 +97,11 @@ class Chamfer(stretches.OnStretches, GSFeature):
         result = bevelled(shape, edges, d1, d2, self.algo_version(obj) >= 3)
         if result is None:
             raise GenSurfError(
-                "chamfer-failed", f"no chamfer of {d1:.4g} x {d2:.4g} mm "
-                "fits here: it is too large for the faces beside the edge, "
-                "or these run on smoothly and there is no corner to cut",
+                "chamfer-failed", Words(
+                    "no chamfer of {:.4g} x {:.4g} mm fits here: it is too "
+                    "large for the faces beside the edge, or these run on "
+                    "smoothly and there is no corner to cut",
+                    d1, d2),
                 ("Edges", "Length1", "Length2"))
         return result, max(d1, d2)
 

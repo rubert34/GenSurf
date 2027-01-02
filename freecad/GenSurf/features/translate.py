@@ -11,6 +11,7 @@ The geometry itself is not touched: a circle stays a circle.
 
 import FreeCAD as App
 
+from ..words import Words
 from .base import direction_from_link, make_feature
 from .moves import (ORIGINAL, SPACINGS, Moved, axes_of, copies_property,
                     count, length_text, point_of, result_property,
@@ -38,7 +39,9 @@ class Translate(Moved):
     SEGMENTED = ("Mode", "Spacing", "Result")
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Elements", "Translate",
-         "Elements to translate; they stay as they are", None),
+         "Elements to translate; they stay as they are. An edge of a surface "
+         "or a corner can be clicked by itself; a face stands for the whole "
+         "object", None),
         ("App::PropertyEnumeration", "Mode", "Translate",
          "Direction: by a distance along a direction. Points: as far as "
          "from one point to another. X Y Z: along three axes", None),
@@ -82,7 +85,7 @@ class Translate(Moved):
     def _way(self, obj):
         if obj.Mode == "Points":
             way = point_of(obj, "Onto") - point_of(obj, "From")
-            self.finding = f"Distance {length_text(way.Length)}"
+            self.finding = Words("Distance {}", length_text(way.Length))
             return way
         if obj.Mode == "X Y Z":
             return axes_of(obj, "Axes").Rotation.multVec(App.Vector(

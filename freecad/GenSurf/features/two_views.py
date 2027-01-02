@@ -28,6 +28,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import GenSurfError
 from .seen_curve import Conic, Straight, View, level_out
 
@@ -70,8 +71,9 @@ def common_axis(along1, along2):
         raise GenSurfError(
             "views-parallel", "both curves are seen from the same side: the "
             "two directions are parallel"
-            + ("" if size < 1e-9 else " but for "
-               f"{math.degrees(math.asin(size)):.2g}°")
+            + ("" if size < 1e-9 else Words(
+                " but for {:.2g}°",
+                math.degrees(math.asin(size))))
             + ". Pick another direction for one of them, or a curve in "
             "another plane", ("Direction1", "Direction2"))
     return up / size * (1.0 if up[np.abs(up).argmax()] > 0 else -1.0)
@@ -94,8 +96,9 @@ class Crossing:
                 self.views.append(View(wire, along, up, self.near))
             except GenSurfError as err:
                 which = "first" if name == "Curve1" else "second"
-                raise GenSurfError(err.key, f"the {which} curve: "
-                                   f"{err.message}", (name,))
+                raise GenSurfError(err.key, Words(
+                    "the {} curve: {}",
+                    which, err.message), (name,))
         level_out(self.views, self.near)
         self.chains = self._chains()
 

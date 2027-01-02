@@ -7,6 +7,8 @@ import textwrap
 
 from PySide import QtCore, QtWidgets
 
+from freecad.GenSurf.words import Words, mark, tr
+
 #: FreeCAD's themes make every button at least 50 to 90 wide, which makes a
 #: panel wider than a narrow task pane: here a button fits its text. What is
 #: on, or is being picked, stands out in every theme.
@@ -34,51 +36,77 @@ _SAID = {
 
 ORDERS = ("G0", "G1", "G2")
 ORDER_TIPS = (
-    "Position: only meets it",
-    "Tangent: no crease to the neighbouring surface",
-    "Curvature: also bends as the neighbouring surface does, so "
-    "reflections flow on")
+    mark("Position: only meets it"),
+    mark("Tangent: no crease to the neighbouring surface"),
+    mark("Curvature: also bends as the neighbouring surface does, so "
+         "reflections flow on"))
 
 
 # -- words -------------------------------------------------------------------
+#
+# english_... is the text as it is written here, which tools/texts.py collects;
+# the others say it in the user's language.
 
 
-def said(value):
+def english_value(value):
     """A value as the panel writes it: "At an Angle" -> "At an angle"."""
     return _SAID.get(value) or re.sub(
         r"(?<=[a-z] )[A-Z](?=[a-z])", lambda m: m.group().lower(), value)
 
 
-def plain_label(name):
+def said(value):
+    return tr(english_value(value))
+
+
+def english_label(name):
     """A property name as a label: LengthFwd1 -> "Length fwd 1"."""
     words = re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name)
     return " ".join([words[0]] + [w.lower() if len(w) > 1 else w
                                   for w in words[1:]])
 
 
-def tip(text, values=()):
-    """A hover text in lines that can be read, with the values called as
-    the panel calls them."""
+def plain_label(name):
+    return tr(english_label(name))
+
+
+def english_tip(text, values=()):
+    """A hover text, with the values called as the panel calls them."""
+    pattern = getattr(text, "pattern", text)
     for value in values:
         if value in _SAID:
-            text = re.sub(rf"\b{re.escape(value)}\b", said(value), text)
+            pattern = re.sub(rf"\b{re.escape(value)}\b", english_value(value),
+                             pattern)
+    return Words(pattern, *getattr(text, "values", ()))
+
+
+def tip(text, values=()):
+    """A hover text in lines that can be read."""
     return "\n".join(textwrap.fill(line, _TIP_WIDTH)
-                     for line in text.split("\n"))
+                     for line in tr(english_tip(text, values)).split("\n"))
 
 
-def input_words(label):
+def english_input(label):
     """(title, what its empty field says) of an input. "Spine (else rail 1)"
     and "Spine (optional)" may stay empty; other words in brackets belong to
     the title."""
-    match = re.fullmatch(r"(.*) \((optional|else .*)\)", label)
+    pattern, values = getattr(label, "pattern", label), \
+        getattr(label, "values", ())
+    match = re.fullmatch(r"(.*) \((optional|else .*)\)", pattern)
     if match is None:
         return label, ""
     title, rest = match.groups()
-    return title, rest if rest == "optional" else f"optional ({rest})"
+    return Words(title, *values), rest if rest == "optional" else \
+        Words("optional ({})", rest)
+
+
+def input_words(label):
+    title, rest = english_input(label)
+    return tr(title), tr(rest)
 
 
 def sentence(text):
     """A message as a sentence."""
+    text = tr(text)
     first = text.split(" ", 1)[0]
     if first.isalpha() and first.islower():
         text = text[0].upper() + text[1:]
@@ -107,6 +135,7 @@ def narrow(layout):
 
 def button(text, hover, clicked=None, choice=False):
     """A push button; `choice`: one that stays lit while it is on."""
+    text = tr(text)
     out = QtWidgets.QPushButton(text)
     out.setToolTip(tip(hover))
     out.setCheckable(choice)

@@ -13,6 +13,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from . import smooth_spline
 from .base import GenSurfError, curve_wires, resolve_linksub
 from .loft_sections import Section
@@ -93,8 +94,9 @@ def _smoothed(pieces, closed):
 def one_wire(link, name):
     wires = curve_wires(resolve_linksub(link))
     if len(wires) != 1:
-        raise GenSurfError("curve-pieces", "this has to be one curve, or "
-                           f"several joined ones, not {len(wires)} apart",
+        raise GenSurfError("curve-pieces", Words(
+            "this has to be one curve, or several joined ones, not {} apart",
+            len(wires)),
                            (name,))
     return wires[0]
 
@@ -668,7 +670,7 @@ def held_tracks(walls, line, spine=None):
     if off[wall] > _ON:
         raise GenSurfError(
             "line-off", "the contact line has to be on one of the supports"
-            + (f": it is up to {off[wall]:.3g} mm away from it"
+            + (Words(": it is up to {:.3g} mm away from it", off[wall])
                if off[wall] < size else ""), ("ContactLine",))
     if spine is not None:
         spine = Guide(spine, "Spine", size)

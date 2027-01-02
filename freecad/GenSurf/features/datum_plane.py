@@ -7,8 +7,9 @@ curve lies in), Best Fit (closest to any number of points and curves).
 On something: Across a Curve, Tangent (to a surface).
 Equation: a x + b y + c z = d.
 
-What is shown is a square patch. Datum planes are endless: Size changes the
-picture only, and what depends on one reads the plane, not its border.
+Datum planes are endless: what depends on one reads the plane, not its
+border. The face that the object holds is for FreeCAD's own tools; on the
+screen a plane is always as large (ui.plane_view).
 
 Planes gives several at once: one offset or angle after the other, or
 shared out evenly between two planes or along a curve.
@@ -21,6 +22,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    KERNEL_ERRORS, axis_from_link, curve_wires, make_feature,
                    plane_from_link, resolve_linksub, resolve_linksublist)
@@ -45,7 +47,7 @@ _NEEDS = {   # definition: (what it needs, what it can use)
         "EquationA", "EquationB", "EquationC", "EquationD", "Point", "Axes")),
 }
 # FreeCAD takes a property called A or C for a unit, hence EquationA
-_ALWAYS = {"PlaneType", "Reverse", "Size"}
+_ALWAYS = {"PlaneType", "Reverse"}   # Size: in the property editor
 _FLAT = 1e-5      # of its length: how far a flat curve may leave its plane
 _ALONG = 1e-9     # sine of an angle that counts as none
 
@@ -53,6 +55,7 @@ _ALONG = 1e-9     # sine of an angle that counts as none
 class DatumPlane(GSFeature):
     TYPE_ID = "GenSurf::DatumPlane"
     ALGO_VERSION = 2  # 2: a face of a solid is left on its outer side
+    VIEW = "plane"
     FIRST = ("PlaneType",)
     INPUT_SLOTS = (
         ("Support", "Plane or flat face", ("Face",), False),
@@ -71,8 +74,7 @@ class DatumPlane(GSFeature):
     ENUMS = {"PlaneType": tuple(_NEEDS)}
     LABELS = {"PlaneType": "Type", "Ratio": "Ratio (0 to 1)",
               "EquationA": "a", "EquationB": "b", "EquationC": "c",
-              "EquationD": "d", "Opposite": "Other way round",
-              "Size": "Shown size"}
+              "EquationD": "d", "Opposite": "Other way round"}
     PROPERTIES = (
         ("App::PropertyEnumeration", "PlaneType", "Plane",
          "How the plane is defined", None),
@@ -124,8 +126,8 @@ class DatumPlane(GSFeature):
          "Offset: to the other side. Else: the same plane, facing the other "
          "way", False),
         ("App::PropertyLength", "Size", "Display",
-         "How large it is drawn, from the middle to a side. It has no effect "
-         "on what is built with it", "50 mm"),
+         "Of the face that FreeCAD's own tools work with, from the middle to "
+         "a side. On the screen a plane is always as large", "50 mm"),
     )
 
     #: what the last build found out, for the panel
@@ -215,8 +217,9 @@ class DatumPlane(GSFeature):
             return place.Base, normal, place.Base
         plane = plane_from_link(link)
         if plane is None:
-            raise GSFeatureError(f"{linked.Label} is not a flat face or a "
-                                 "datum plane: pick one")
+            raise GSFeatureError(Words(
+                "{} is not a flat face or a datum plane: pick one",
+                linked.Label))
         shape = resolve_linksub(link)
         face = shape if shape.ShapeType == "Face" else shape.Faces[0]
         normal = plane[1]
@@ -253,9 +256,10 @@ class DatumPlane(GSFeature):
             share = math.cos(math.radians(angle)) / least
             if abs(share) > 1.0 + 1e-9:
                 raise GenSurfError(
-                    "out-of-reach", "the line leaves the plane at "
-                    f"{angle_text(math.degrees(math.acos(least)))}, and no "
-                    "plane through it is closer to it than that",
+                    "out-of-reach", Words(
+                        "the line leaves the plane at {}, and no plane "
+                        "through it is closer to it than that",
+                        angle_text(math.degrees(math.acos(least)))),
                     ("Angle", "Line"))
             turn = math.copysign(math.acos(max(-1.0, min(1.0, share))),
                                  math.sin(math.radians(angle)))
@@ -273,7 +277,7 @@ class DatumPlane(GSFeature):
             if abs(apart) < 1e-7:
                 raise GenSurfError("planes-alike", "both are the same plane",
                                    ("Support", "Support2"))
-            self.finding = f"They are {length_text(abs(apart))} apart"
+            self.finding = Words("They are {} apart", length_text(abs(apart)))
             foot = centre - first * (centre - one[0]).dot(first)
             return [(foot + first * (apart * k / (count + 1)), first, None)
                     for k in range(1, count + 1)]
@@ -297,7 +301,9 @@ class DatumPlane(GSFeature):
         if obj.Opposite:
             b = b.negative()
         full = math.atan2(way.dot(a.cross(b)), a.dot(b))
-        self.finding = f"They meet at {angle_text(math.degrees(abs(full)))}"
+        self.finding = Words(
+            "They meet at {}",
+            angle_text(math.degrees(abs(full))))
         out = []
         for k in range(1, count + 1):
             turn = App.Rotation(way, math.degrees(full) * k / (count + 1))
@@ -327,9 +333,10 @@ class DatumPlane(GSFeature):
         apart = abs(between.dot(normal))
         if apart > 1e-6:
             self.report(obj, GenSurfError(
-                "lines-apart", "the lines pass each other at "
-                f"{length_text(apart)}: the plane holds the first one and is "
-                "parallel to the second", ("Line2",), severity=WARNING))
+                "lines-apart", Words(
+                    "the lines pass each other at {}: the plane holds the "
+                    "first one and is parallel to the second",
+                    length_text(apart)), ("Line2",), severity=WARNING))
         middle = (mid_a + mid_b) * 0.5
         return [(middle - normal * (middle - a).dot(normal), normal, one)]
 
@@ -351,8 +358,10 @@ class DatumPlane(GSFeature):
                                "the plane is open", ("Curve",))
         if far > _FLAT * wire.Length:
             raise GenSurfError(
-                "curve-not-flat", f"the curve leaves its plane by up to "
-                f"{length_text(far)}; Best Fit gives the closest plane",
+                "curve-not-flat", Words(
+                    "the curve leaves its plane by up to {}; Best Fit gives "
+                    "the closest plane",
+                    length_text(far)),
                 ("Curve",))
         plane = wire.findPlane(2 * _FLAT * wire.Length)
         if plane is not None:
@@ -376,7 +385,9 @@ class DatumPlane(GSFeature):
         if not round_:
             raise GenSurfError("points-in-line", "all of it is in one line, "
                                "so the plane is open", ("Points",))
-        self.finding = f"The farthest point is {length_text(far)} away" \
+        self.finding = Words(
+            "The farthest point is {} away",
+            length_text(far)) \
             if far > 1e-7 else "Everything lies in the plane"
         return [(centre, normal, None)]
 
@@ -457,8 +468,10 @@ class DatumPlane(GSFeature):
         except KERNEL_ERRORS:
             raise wrong("Point", "the surface has no direction there")
         if far > 1e-6:
-            self.finding = "Touches the surface where it is closest to the " \
-                f"point, {length_text(far)} away"
+            self.finding = Words(
+                "Touches the surface where it is closest to the point, {} "
+                "away",
+                length_text(far))
         return foot, unit(normal), None
 
     def _equation(self, obj, _count):

@@ -10,6 +10,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import (GenSurfError, KERNEL_ERRORS, plane_from_link,
                    resolve_linksub)
 from .meeting import Curve, Dot
@@ -37,13 +38,16 @@ class Pick:
             self.cloud = np.array([array(self.point)])
             return
         if datum(link[0]):
-            raise wrong(name, f"{link[0].Label} is neither a point nor a "
-                        "curve with a beginning and an end")
+            raise wrong(name, Words(
+                "{} is neither a point nor a curve with a beginning and an "
+                "end",
+                link[0].Label))
         shape = resolve_linksub(link)
         self.edges = [e for e in shape.Edges if not e.Degenerated]
         if not self.edges or shape.Faces:
-            raise wrong(name, f"{link[0].Label} is neither a point nor a "
-                        "curve")
+            raise wrong(name, Words(
+                "{} is neither a point nor a curve",
+                link[0].Label))
         self.cloud = np.array([array(e.valueAt(t)) for e in self.edges
                                for t in np.linspace(*e.ParameterRange, 15)])
 
@@ -121,7 +125,9 @@ def plane_of(picks, given=None, prop="Support"):
         far = max(abs(plane.height(App.Vector(*p))) for p in pick.cloud)
         if far > within:
             raise GenSurfError(
-                "off-plane", f"this is up to {length_text(far)} off the plane "
+                "off-plane", Words(
+                    "this is up to {} off the plane ",
+                    length_text(far))
                 + ("that is picked" if given is not None else
                    "of the others") +
                 ": bring it into the plane first, for instance with "

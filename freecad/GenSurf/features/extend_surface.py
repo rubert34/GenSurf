@@ -12,6 +12,7 @@ import math
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import GenSurfError, KERNEL_ERRORS
 from .continuation import grown_surface
 from .known import Known
@@ -735,9 +736,11 @@ class Extension:
             worst = max(worst, (tips[0] - tips[1]).Length)
         if worst > _PART:
             self.reach.warn(
-                "strips-part", "the exact continuations of neighbouring "
-                f"faces run up to {worst:.3g} mm apart, which leaves a gap "
-                "or an overlap between them; Tangent keeps them together",
+                "strips-part", Words(
+                    "the exact continuations of neighbouring faces run up to "
+                    "{:.3g} mm apart, which leaves a gap or an overlap "
+                    "between them; Tangent keeps them together",
+                    worst),
                 ("Mode",))
         return worst
 

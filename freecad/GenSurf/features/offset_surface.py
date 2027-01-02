@@ -10,6 +10,7 @@ its offset that is a wall all around a hollow.
 
 import math
 
+from ..words import Words
 from .base import (ERROR, GSFeature, GSFeatureError, GenSurfError,
                    KERNEL_ERRORS, WARNING, make_feature, resolve_linksub)
 from .registry import register
@@ -94,7 +95,9 @@ class OffsetSurface(GSFeature):
             faces = src.Faces
             if not faces:
                 raise GSFeatureError(
-                    f"source contains no surface (got {src.ShapeType})")
+                    Words(
+                        "source contains no surface (got {})",
+                        src.ShapeType))
             src = faces[0] if len(faces) == 1 else Part.makeShell(faces)
 
         offset = obj.Offset.getValueAs("mm").Value
@@ -110,9 +113,10 @@ class OffsetSurface(GSFeature):
         radius = _tightest(src, 1 if offset > 0 else -1)
         if radius < abs(offset) * (1.0 + 1e-6):
             self._too_far(
-                obj, "the surface bends with a radius of "
-                f"{radius:.4g} mm on that side, so an offset of "
-                f"{abs(offset):g} mm would cross itself")
+                obj, Words(
+                    "the surface bends with a radius of {:.4g} mm on that "
+                    "side, so an offset of {:g} mm would cross itself",
+                    radius, abs(offset)))
         try:
             result = src.makeOffsetShape(offset, 1e-6)
         except KERNEL_ERRORS as err:
@@ -120,8 +124,10 @@ class OffsetSurface(GSFeature):
             if solid:   # the offset alone is not needed
                 return self._filled(src, offset)
             raise GSFeatureError(
-                f"offset failed at {offset} mm — surface may self-intersect "
-                f"at this distance ({err})")
+                Words(
+                    "offset failed at {} mm — surface may self-intersect at "
+                    "this distance ({})",
+                    offset, err))
         if result.isNull() or not result.Faces:
             if solid:
                 return self._filled(src, offset)
@@ -129,9 +135,11 @@ class OffsetSurface(GSFeature):
         near = _nearest(result, src, abs(offset))
         if near < abs(offset) * (1.0 - _SHORT) - 1e-4:
             self._too_far(
-                obj, f"the offset comes as close as {near:.4g} mm to the "
-                f"surface instead of {abs(offset):g} mm, because another "
-                "part of the surface is in its way")
+                obj, Words(
+                    "the offset comes as close as {:.4g} mm to the surface "
+                    "instead of {:g} mm, because another part of the surface "
+                    "is in its way",
+                    near, abs(offset)))
         if not solid:
             return result
         if not border(src) and not border(result):
@@ -152,10 +160,12 @@ class OffsetSurface(GSFeature):
                 name = f"Face{number}" if not subs or not subs[0] else \
                     subs[0].rsplit(".", 1)[-1]
                 raise GenSurfError(
-                    "face-kinked", f"{name} of {source.Label} has a kink "
-                    "inside, maybe a very small one, and a face with a kink "
-                    "has no offset at any distance: make that face again, "
-                    "or leave it out", ("Source",), ((source.Name, name),))
+                    "face-kinked", Words(
+                        "{} of {} has a kink inside, maybe a very small one, "
+                        "and a face with a kink has no offset at any "
+                        "distance: make that face again, or leave it out",
+                        name,
+                        source.Label), ("Source",), ((source.Name, name),))
 
     def _too_far(self, obj, why):
         """An error; in an old file, where it was shown, a warning."""

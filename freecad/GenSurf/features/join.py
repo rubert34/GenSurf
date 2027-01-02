@@ -18,6 +18,7 @@ import math
 
 import Part
 
+from ..words import Words
 from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
                    WARNING, make_feature)
 from .extract import joint_angle
@@ -132,8 +133,10 @@ class Join(GSFeature):
         count = len(pieces(result))
         if count > 1:
             self.report(obj, GenSurfError(
-                "not-joined", f"{count} parts touch or cross, but not border "
-                "to border, so they stay separate in the result",
+                "not-joined", Words(
+                    "{} parts touch or cross, but not border to border, so "
+                    "they stay separate in the result",
+                    count),
                 ("Elements",), severity=WARNING))
 
     def build(self, obj):
@@ -149,14 +152,16 @@ class Join(GSFeature):
                         edges.extend(shape.Edges)
                     else:
                         raise GSFeatureError(
-                            f"{linked.Label} has no geometry to join")
+                            Words("{} has no geometry to join", linked.Label))
                 except Exception:
                     if not obj.IgnoreErroneous:
                         raise
                     self.report(obj, GenSurfError(
-                        "input-skipped", f"left out: {sub or 'the shape'} of "
-                        f"{linked.Label}, which is gone or is no surface "
-                        "and no curve", ("Elements",), severity=WARNING))
+                        "input-skipped", Words(
+                            "left out: {} of {}, which is gone or is no "
+                            "surface and no curve",
+                            sub or 'the shape',
+                            linked.Label), ("Elements",), severity=WARNING))
         if faces and edges:
             raise GSFeatureError(
                 "pick only surfaces or only curves: they cannot be joined "
@@ -184,8 +189,10 @@ class Join(GSFeature):
                 Part.__sortEdges__(work)
             if obj.CheckConnectivity and len(groups) > 1:
                 raise GSFeatureError(
-                    f"the curves form {len(groups)} chains, not one: they "
-                    f"branch, or there are gaps of more than {tol} mm")
+                    Words(
+                        "the curves form {} chains, not one: they branch, or "
+                        "there are gaps of more than {} mm",
+                        len(groups), tol))
             wires = [Part.Wire(g) for g in groups]
             return wires[0] if len(wires) == 1 else \
                 Part.makeCompound(wires)
@@ -195,16 +202,20 @@ class Join(GSFeature):
             comps = self._components(faces, _near(tol))
             if len(comps) > 1:
                 raise GSFeatureError(
-                    f"the surfaces form {len(comps)} separate groups: between "
-                    f"them are gaps of more than {tol} mm")
+                    Words(
+                        "the surfaces form {} separate groups: between them "
+                        "are gaps of more than {} mm",
+                        len(comps), tol))
 
         result = sew(faces, tol)
         sewn_faces = result.Faces
 
         if obj.CheckManifold and (worst := crowded(result)) > 2:
             raise GSFeatureError(
-                f"{worst} surfaces meet at one edge, where only two can "
-                "be joined")
+                Words(
+                    "{} surfaces meet at one edge, where only two can be "
+                    "joined",
+                    worst))
 
         if obj.CheckTangency:
             limit = obj.AngularThreshold.getValueAs("rad").Value + 1e-9
@@ -212,9 +223,10 @@ class Join(GSFeature):
                          for edge, pair in _joints(result)), default=0.0)
             if worst > limit:
                 raise GSFeatureError(
-                    "the result is not smooth: two faces meet at an angle of "
-                    f"{math.degrees(worst):.4g}°, and at most "
-                    f"{math.degrees(limit):.4g}° is allowed")
+                    Words(
+                        "the result is not smooth: two faces meet at an "
+                        "angle of {:.4g}°, and at most {:.4g}° is allowed",
+                        math.degrees(worst), math.degrees(limit)))
 
         if result.ShapeType != "Shell" and len(sewn_faces) > 1:
             if crowded(result) > 2:

@@ -14,6 +14,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import KERNEL_ERRORS, WARNING, GenSurfError, resolve_linksub
 from .skin import Skin, array
 
@@ -45,8 +46,10 @@ class OnSurface:
                     Part.Vertex(p))[0] for skin in self.skins))
         if far > _OFF:
             feature.report(obj, GenSurfError(
-                "rail-off-surface", f"rail 1 is up to {far:.3f} mm away from "
-                "the surface, so the sweep does not touch it there",
+                "rail-off-surface", Words(
+                    "rail 1 is up to {:.3f} mm away from the surface, so the "
+                    "sweep does not touch it there",
+                    far),
                 ("Rail1", name), severity=WARNING))
 
     def normal(self, p):
@@ -62,7 +65,7 @@ class OnSurface:
 def solutions(count):
     """What the panel says about the choice."""
     return "Only one solution" if count == 1 else \
-        f"{count} solutions: 0 to {count - 1}"
+        Words("{} solutions: 0 to {}", count, count - 1)
 
 
 def _sign(value):
@@ -337,10 +340,11 @@ class Contact:
 
     def _lost(self, _leg, f):
         raise GenSurfError(
-            "sweep-contact-lost", "the section stops touching the surface "
-            f"at {f * 100:.0f} % of the rail: the surface ends there, or "
-            "bends away. Try another Solution, extend the surface, or "
-            "shorten the rail", ("Solution", *self.names))
+            "sweep-contact-lost", Words(
+                "the section stops touching the surface at {:.0f} % of the "
+                "rail: the surface ends there, or bends away. Try another "
+                "Solution, extend the surface, or shorten the rail",
+                f * 100), ("Solution", *self.names))
 
 
 # -- joined with the surface ------------------------------------------------

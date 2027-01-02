@@ -25,7 +25,9 @@ class Reposition(Moved):
     SEGMENTED = ("Result",)
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Elements", "Reposition",
-         "Elements to reposition; they stay as they are", None),
+         "Elements to reposition; they stay as they are. An edge of a surface "
+         "or a corner can be clicked by itself; a face stands for the whole "
+         "object", None),
         ("App::PropertyLinkSub", "From", "Reposition",
          "The coordinate system they belong to; the document's when none is "
          "picked", None),

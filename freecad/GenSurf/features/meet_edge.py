@@ -18,6 +18,7 @@ from collections import namedtuple
 import FreeCAD as App
 import Part
 
+from ..words import Words, joined
 from .base import (CONTINUITY, GenSurfError, GSFeature, INFO, WARNING,
                    make_feature, resolve_linksub, resolve_linksublist)
 from .meet_edge_engine import (GAP, LIMITS, SQUARE, STEEP, Meet, Meeting,
@@ -49,7 +50,7 @@ def _spot(share):
     if share is None:
         return "all along"
     return "near the start" if share < 0.05 else "near the end" \
-        if share > 0.95 else f"at {100 * share:.0f} % of its length"
+        if share > 0.95 else Words("at {:.0f} % of its length", 100 * share)
 
 
 def length_text(mm):
@@ -57,7 +58,7 @@ def length_text(mm):
         return "0 mm"
     if mm < 0.01:       # one digit, and no power of ten
         return f"{float(f'{mm:.1g}'):.7f}".rstrip("0") + " mm"
-    return f"{mm:.3g} mm" if mm < 100 else f"{mm:.0f} mm"
+    return Words("{:.3g} mm", mm) if mm < 100 else Words("{:.0f} mm", mm)
 
 
 def _angle_text(degrees):
@@ -326,27 +327,34 @@ class MeetEdge(GSFeature):
         ends = meeting.pairing.ends
         for angle, x in target.kinks(*ends, meeting.order > 0):
             raise GenSurfError(
-                "meet-kink", f"the target has a kink of {angle:.1f}° "
-                f"{_spot(x)}. Nothing smooth can follow it there",
+                "meet-kink", Words(
+                    "the target has a kink of {:.1f}° {}. Nothing smooth can "
+                    "follow it there",
+                    angle, _spot(x)),
                 [side.target])
         if target.off > 1e-2:
             self.report(obj, GenSurfError(
-                "meet-off-support", "the target does not lie on its support "
-                f"(up to {length_text(target.off / scale)} away)",
+                "meet-off-support", Words(
+                    "the target does not lie on its support (up to {} away)",
+                    length_text(target.off / scale)),
                 [side.target, side.support], severity=WARNING))
         if not meeting.order:
             return
         steep, share = meeting.steep
         if steep > SQUARE:
             raise GenSurfError(
-                "meet-square", "the surface stands almost square to the "
-                f"target ({steep:.0f}° {_spot(share)}). Tangent is not "
-                "possible. Turn it first, or use Blend",
+                "meet-square", Words(
+                    "the surface stands almost square to the target ({:.0f}° "
+                    "{}). Tangent is not possible. Turn it first, or use "
+                    "Blend",
+                    steep, _spot(share)),
                 ["Edge", side.target])
         if steep > STEEP:
             self.report(obj, GenSurfError(
-                "meet-steep", f"the surface has to turn by {steep:.0f}° "
-                f"{_spot(share)}. Check the shape next to the edge",
+                "meet-steep", Words(
+                    "the surface has to turn by {:.0f}° {}. Check the shape "
+                    "next to the edge",
+                    steep, _spot(share)),
                 ["Edge"], severity=WARNING))
         if meeting.over:
             self.report(obj, GenSurfError(
@@ -361,12 +369,15 @@ class MeetEdge(GSFeature):
                  if meeting.part_of(change) > LIMITS[2]]
         if jumps:
             change, x = max(jumps)
-            places = f" in {len(jumps)} places, the most" \
+            places = Words(" in {} places, the most", len(jumps)) \
                 if len(jumps) > 1 else ""
             self.report(obj, GenSurfError(
-                "meet-bend-jumps", f"the target's curvature jumps{places} by "
-                f"{_part_text(change)} {_spot(x)}. Curvature is not possible "
-                "there", [meeting.side.target], severity=WARNING))
+                "meet-bend-jumps", Words(
+                    "the target's curvature jumps{} by {} {}. Curvature is "
+                    "not possible there",
+                    places,
+                    _part_text(change),
+                    _spot(x)), [meeting.side.target], severity=WARNING))
 
     # -- what there is to say -------------------------------------------------
 
@@ -387,11 +398,13 @@ class MeetEdge(GSFeature):
         for m in meetings:
             found, name = m.before, m.side.name.capitalize()
             word = ("within " + length_text(float(found.gaps.max()) / scale),
-                    f"tangent within {_angle_text(float(found.angles.max()))}",
+                    Words(
+                        "tangent within {}",
+                        _angle_text(float(found.angles.max()))),
                     "curvature continuous within "
                     + _part_text(m.part_of(float(found.bends.max()))))
-            parts.append(f"{name}: already {word[m.order]}.")
-        self.finding = "\n".join(parts + ["Nothing was changed."])
+            parts.append(Words("{}: already {}.", name, word[m.order]))
+        self.finding = joined("\n", parts + ["Nothing was changed."])
         self.report(obj, GenSurfError(
             "meet-already", "the surface meets its target as asked. Nothing "
             "was changed", severity=INFO))
@@ -402,18 +415,20 @@ class MeetEdge(GSFeature):
         moved = found.moved
         where = "near the edge" if moved.deep < 0.2 else "near the opposite " \
             "edge" if moved.deep > 0.8 else "inside"
-        lines = [f"Surface moved by at most {length_text(moved.most)}, "
-                 f"{where}."]
+        lines = [Words(
+            "Surface moved by at most {}, {}.",
+            length_text(moved.most), where)]
         sides = moved.sides if moved.sides > _SPLIT else 0.0
         if not found.meetings[0].target.closed:
-            lines.append("Side edges moved aside by up to "
-                         f"{length_text(sides)}.")
+            lines.append(Words(
+                "Side edges moved aside by up to {}.",
+                length_text(sides)))
         if len(found.meetings) == 1:
             lines.append("Opposite edge: unchanged.")
         if any(m.cut_short for m in found.todo):
             lines.append("The change ends at a joint inside the surface.")
         lines.append(self._pole_text(found))
-        self.finding = "\n".join(lines)
+        self.finding = joined("\n", lines)
         for m in found.meetings:
             self._tell_ends(obj, m, scale)
             self._tell_missed(obj, m, scale)
@@ -425,29 +440,34 @@ class MeetEdge(GSFeature):
                     severity=INFO))
         if moved.most > _FAR * size:
             self.report(obj, GenSurfError(
-                "meet-far", "the surface moved by "
-                f"{length_text(moved.most)}, more than a tenth of its size. "
-                "Was this the right edge?", ["Edge"],
+                "meet-far", Words(
+                    "the surface moved by {}, more than a tenth of its size. "
+                    "Was this the right edge?",
+                    length_text(moved.most)), ["Edge"],
                 severity=WARNING))
         if sides * scale > GAP and self._has_neighbours(found, others):
             self.report(obj, GenSurfError(
-                "meet-sides", f"side edges moved by {length_text(sides)}. "
-                "Surfaces joined to them no longer fit", ["Edge"],
+                "meet-sides", Words(
+                    "side edges moved by {}. Surfaces joined to them no "
+                    "longer fit",
+                    length_text(sides)), ["Edge"],
                 severity=WARNING))
 
     @staticmethod
     def _pole_text(found):
         before, after = found.before, found.surface
         count = [f"{s.NbUPoles} × {s.NbVPoles}" for s in (after, before)]
-        return f"Control points {count[0]}, before {count[1]}."
+        return Words("Control points {}, before {}.", count[0], count[1])
 
     def _tell_ends(self, obj, meeting, scale):
         """Ends that had to go along the edge to get to the target."""
         moved = max(meeting.past)
         if meeting in self._found.todo and moved > 10 * GAP:
             self.report(obj, GenSurfError(
-                "meet-short", "the target is shorter: the ends moved along "
-                f"it by up to {length_text(moved / scale)}",
+                "meet-short", Words(
+                    "the target is shorter: the ends moved along it by up to "
+                    "{}",
+                    length_text(moved / scale)),
                 [meeting.side.target], severity=WARNING))
 
     def _tell_missed(self, obj, meeting, scale):
@@ -462,9 +482,10 @@ class MeetEdge(GSFeature):
             worst = int(values.argmax())
             if values[worst] > limit:
                 self.report(obj, GenSurfError(
-                    "meet-missed", f"{what} is missed by "
-                    f"{text(float(values[worst]))} "
-                    f"{_spot(float(found.shares[worst]))}",
+                    "meet-missed", Words(
+                        "{} is missed by {} {}",
+                        what, text(float(values[worst])),
+                        _spot(float(found.shares[worst]))),
                     [meeting.side.target], severity=WARNING))
 
     def _has_neighbours(self, found, others):

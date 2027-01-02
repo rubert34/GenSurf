@@ -12,6 +12,7 @@ import math
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import (GSFeatureError, GenSurfError, WARNING, resolve_linksub,
                    curve_wires, KERNEL_ERRORS)
 
@@ -23,7 +24,9 @@ def rail_wire(link, what):
     shape = resolve_linksub(link)
     wires = curve_wires(shape)
     if len(wires) != 1:
-        raise GSFeatureError(f"{what} must be a single connected curve")
+        raise GSFeatureError(Words(
+            "{} must be a single connected curve",
+            what))
     return wires[0]
 
 
@@ -32,7 +35,7 @@ def stations(wire, n=STATIONS):
     try:
         pts = wire.discretize(n)
     except KERNEL_ERRORS as err:
-        raise GSFeatureError(f"degenerate rail curve ({err})")
+        raise GSFeatureError(Words("degenerate rail curve ({})", err))
     return [App.Vector(p) for p in pts]
 
 
@@ -48,8 +51,10 @@ def paired_stations(feature, obj, p_pts, name, what):
         return q_pts
     feature.report(obj, GenSurfError(
         "rail-runs-backwards",
-        f"{what} runs against rail 1, so the sweep crosses itself; "
-        "right-click the feature and choose Upgrade to current algorithm",
+        Words(
+            "{} runs against rail 1, so the sweep crosses itself; "
+            "right-click the feature and choose Upgrade to current algorithm",
+            what),
         [name], severity=WARNING))
     return q_pts
 
@@ -75,7 +80,7 @@ def support_face(link, what):
     shape = resolve_linksub(link)
     faces = [shape] if shape.ShapeType == "Face" else shape.Faces
     if not faces:
-        raise GSFeatureError(f"{what} carries no surface")
+        raise GSFeatureError(Words("{} carries no surface", what))
     return faces[0]
 
 
@@ -83,7 +88,7 @@ def support_faces(link, what):
     """All the faces of a support."""
     faces = resolve_linksub(link).Faces
     if not faces:
-        raise GSFeatureError(f"{what} carries no surface")
+        raise GSFeatureError(Words("{} carries no surface", what))
     return faces
 
 
@@ -117,7 +122,7 @@ def rail_curve(pts):
     try:
         bs.interpolate(pts)
     except KERNEL_ERRORS as err:
-        raise GSFeatureError(f"could not fit the swept rail ({err})")
+        raise GSFeatureError(Words("could not fit the swept rail ({})", err))
     return bs.toShape()
 
 
@@ -136,7 +141,7 @@ def loft_sections(wires):
     try:
         result = Part.makeLoft(wires, False, True)
     except KERNEL_ERRORS as err:
-        raise GSFeatureError(f"sweep loft failed ({err})")
+        raise GSFeatureError(Words("sweep loft failed ({})", err))
     if result.isNull() or not result.Faces:
         raise GSFeatureError("sweep produced no surface")
     return result

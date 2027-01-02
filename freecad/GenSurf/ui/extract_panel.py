@@ -19,6 +19,7 @@ from freecad.GenSurf.ui.numbers import number_field
 from freecad.GenSurf.ui.picking import from_observer, label_of
 from freecad.GenSurf.ui.task_panels import (
     Panel, build_params_box, issues_text)
+from freecad.GenSurf.words import tr
 
 
 class ExtractTaskPanel(Panel):
@@ -28,20 +29,21 @@ class ExtractTaskPanel(Panel):
         self.adding = False
 
         self.form, layout = look.panel_form(obj)
-        box = QtWidgets.QGroupBox("Elements to extract")
+        box = QtWidgets.QGroupBox(tr("Elements to extract"))
         v = look.narrow(QtWidgets.QVBoxLayout(box))
-        self.table = look.table(("Element", "Propagation", "Up to angle"),
-                                (0,))
-        look.as_wide_as(self.table, 1, max(PROPAGATION, key=len))
+        self.table = look.table(
+            (tr("Element"), tr("Propagation"), tr("Up to angle")), (0,))
+        look.as_wide_as(self.table, 1, max(map(tr, PROPAGATION), key=len))
         look.as_wide_as(self.table, 2, "90.00°")
         v.addWidget(self.table)
 
         row = QtWidgets.QHBoxLayout()
         for label, cb, hover in (
-                ("Add", self._arm, "Then click faces or edges"),
-                ("Box select", self._box_select, "Then drag a box around "
-                 "faces or edges to take all of them at once"),
-                ("Remove", self._remove, "Take out the chosen row")):
+                (tr("Add"), self._arm, tr("Then click faces or edges")),
+                (tr("Box select"), self._box_select, tr(
+                    "Then drag a box around faces or edges to take all of "
+                    "them at once")),
+                (tr("Remove"), self._remove, tr("Take out the chosen row"))):
             row.addWidget(look.button(label, hover, cb), 1)
         v.addLayout(row)
         layout.addWidget(box)
@@ -69,8 +71,8 @@ class ExtractTaskPanel(Panel):
     def _arm(self):
         self.adding = True
         self.hint.setText(
-            "Click faces or edges. Box select takes many at once: drag a "
-            "box around them.")
+            tr("Click faces or edges. Box select takes many at once: drag a "
+               "box around them."))
 
     def _box_select(self):
         self._arm()
@@ -78,7 +80,7 @@ class ExtractTaskPanel(Panel):
             Gui.runCommand("Std_BoxElementSelection")
         except Exception:
             self.hint.setText(
-                "Choose Edit > Box element selection in the menu instead.")
+                tr("Choose Edit > Box element selection in the menu instead."))
 
     def _remove(self):
         r = self.table.currentRow()
@@ -132,11 +134,11 @@ class ExtractTaskPanel(Panel):
         for r, (linked, sub) in enumerate(rows):
             self.table.setItem(r, 0, look.cell(label_of(linked, sub)))
             combo = QtWidgets.QComboBox()
-            combo.addItems(list(PROPAGATION))
+            combo.addItems([tr(each) for each in PROPAGATION])
             combo.setCurrentIndex(props[r] if r < len(props) else 0)
             combo.setToolTip(look.tip(
-                "What is taken besides: nothing, all that is connected to "
-                "it, or what continues it smoothly"))
+                tr("What is taken besides: nothing, all that is connected "
+                   "to it, or what continues it smoothly")))
             combo.currentIndexChanged.connect(
                 lambda v, row=r: self._set_propagation(row, int(v)))
             self.table.setCellWidget(r, 1, combo)
@@ -150,8 +152,9 @@ class ExtractTaskPanel(Panel):
                     App.Units.Angle),
                 lambda v, row=r: self._set_row_float(row, v),
                 lowest=0.01, highest=90.0, step=0.5)
-            spin.setToolTip(look.tip("Faces or edges that meet at up to "
-                                     "this angle continue each other"))
+            spin.setToolTip(look.tip(tr(
+                "Faces or edges that meet at up to this angle continue each "
+                "other")))
             self.table.setCellWidget(r, 2, spin)
         look.fit(self.table, least=2)
 
@@ -181,7 +184,7 @@ class ExtractTaskPanel(Panel):
         except Exception:
             return
         if shape.ShapeType not in ("Face", "Edge"):
-            self.hint.setText("That is not a face or an edge.")
+            self.hint.setText(tr("That is not a face or an edge."))
             return
         rows = self._rows()
         if any(o is picked and s == sub for o, s in rows):

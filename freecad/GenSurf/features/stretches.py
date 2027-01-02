@@ -11,6 +11,7 @@ import copy
 
 import Part
 
+from ..words import Words, joined
 from .base import (GenSurfError, WARNING, is_datum_plane, plane_from_link,
                    resolve_linksub)
 from .partly import Partly
@@ -89,8 +90,8 @@ class Stretches:
                     abs(x - y) * chain.length > 1e-5 for y in at)]
             if whole and len(at) % 2:
                 raise GenSurfError(
-                    "limits-closed-edge", "the edge is closed: it takes two "
-                    "limits to say where the fillet starts and where it "
+                    "limits-closed-edge", "the edge is closed: say with a limit "
+                    "where the fillet starts, and with another where it "
                     "ends", ("Limits",))
             # one at the very end of an edge says nothing
             self.at.append(sorted(at) if chain.closed else sorted(
@@ -115,8 +116,10 @@ class Stretches:
         if len(out) < len(spans):
             shortest = min(b - a for a, b in spans) * chain.length
             raise GenSurfError(
-                "fillet-too-short", "nothing is left of the fillet: the "
-                f"edge is {shortest:.4g} mm long",
+                "fillet-too-short", Words(
+                    "nothing is left of the fillet: the edge is {:.4g} mm "
+                    "long",
+                    shortest),
                 ("ShortAtStart", "ShortAtEnd"))
         return out
 
@@ -253,20 +256,26 @@ def options(group):
     what = group.lower()
     return (
         ("App::PropertyLinkSubList", "Limits", group,
-         f"Where the {what} ends: points on the edge, or planes and "
-         "surfaces that cross it. One limit: it goes up to there. Two: it "
-         "is between them", None),
+         Words(
+             "Where the {} ends: points on the edge, or planes and surfaces "
+             "that cross it. One limit: it goes up to there. Two: it is "
+             "between them",
+             what), None),
         ("App::PropertyBool", "OtherStretch", group,
-         f"Have the {what} on the other side of the limits", False),
+         Words("Have the {} on the other side of the limits", what), False),
         ("App::PropertyDistance", "ShortAtStart", group,
          "A length that stays sharp where the edge starts", "0 mm"),
         ("App::PropertyDistance", "ShortAtEnd", group,
          "A length that stays sharp where the edge ends", "0 mm"),
         ("App::PropertyBool", "CloseSteps", group,
-         f"Where the {what} ends before its edge does, close the step with "
-         "a face. In a solid it always is", True),
+         Words(
+             "Where the {} ends before its edge does, close the step with a "
+             "face. In a solid it always is",
+             what), True),
         ("App::PropertyEnumeration", "Result", group,
-         f"Combined: the shape with the {what}. Separate: the {what} alone",
+         Words(
+             "Combined: the shape with the {}. Separate: the {} alone",
+             what, what),
          None),
     )
 
@@ -325,8 +334,9 @@ class OnStretches:
             self.report(obj, GenSurfError(
                 "limits-miss", "a limit does not cross the edge, and "
                 "changes nothing" if len(stretches.unused) == 1 else
-                f"{len(stretches.unused)} limits do not cross the edge, "
-                "and change nothing", ("Limits",), severity=WARNING))
+                Words(
+                    "{} limits do not cross the edge, and change nothing",
+                    len(stretches.unused)), ("Limits",), severity=WARNING))
         return stretches, ends
 
     @staticmethod
@@ -362,7 +372,7 @@ class OnStretches:
                 continue
             shape = self._left(obj, shape, whole, mine, size)
         self.marks = tuple(marks)
-        self.finding = "\n".join(findings)
+        self.finding = joined("\n", findings)
         return sew([f for part in alone for f in part.Faces]) if alone \
             else shape
 
@@ -395,8 +405,10 @@ class OnStretches:
             (c.near(point), i, c) for i, c in enumerate(chains))
         if far > 0.01 * chain.length:
             raise GenSurfError(
-                "limits-off-edge", f"a point is {far:.4g} mm away from the "
-                "edge: pick one that is on it", ("Limits",))
+                "limits-off-edge", Words(
+                    "a point is {:.4g} mm away from the edge: pick one that "
+                    "is on it",
+                    far), ("Limits",))
         return Limit(chain=chain, share=share)
 
 

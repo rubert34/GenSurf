@@ -18,6 +18,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words, joined
 from . import picks
 from .base import (GSFeature, GenSurfError, WARNING, curve_wires,
                    direction_from_link, make_feature, resolve_linksub)
@@ -132,11 +133,14 @@ class TwoViewCurve(GSFeature):
         gap = max(c - b, a - d)
         up = tried[0].space.up
         return GenSurfError(
-            "views-apart", "the two views have no place in common. Along "
-            f"({', '.join(f'{x:.3g}' for x in up + 0.0)}), which both of them "
-            f"show, the first curve goes from {a:.6g} to {b:.6g} mm and the "
-            f"second from {c:.6g} to {d:.6g} mm" + (
-                f": there are {gap:.4g} mm between them" if gap > 1e-6 else
+            "views-apart", Words(
+                "the two views have no place in common. Along ({}), which "
+                "both of them show, the first curve goes from {:.6g} to "
+                "{:.6g} mm and the second from {:.6g} to {:.6g} mm",
+                ', '.join(f'{x:.3g}' for x in up + 0.0), a, b, c, d) + (
+                Words(
+                    ": there are {:.4g} mm between them",
+                    gap) if gap > 1e-6 else
                 ": they only touch" if gap > -1e-6 else ""), names)
 
     def _tell(self, obj, found):
@@ -146,22 +150,26 @@ class TwoViewCurve(GSFeature):
         for k, name in enumerate(("first", "second")):
             shown = [one.shares[k] for one in found if one.shares]
             if len(found) == 1 and shown and shown[0] < 0.9995:
-                notes.append(f"It shows {100 * shown[0]:.3g} % of the {name} "
-                             "curve")
+                notes.append(Words(
+                    "It shows {:.3g} % of the {} curve",
+                    100 * shown[0], name))
             beyond = max(one.beyond[k] for one in found)
             if beyond > 1e-3:
                 self.report(obj, GenSurfError(
-                    "view-doubles-back", f"the {name} curve runs out by "
-                    f"{beyond:.4g} mm and straight back: this part is not in "
-                    "the result", (f"Curve{k + 1}",), severity=WARNING))
+                    "view-doubles-back", Words(
+                        "the {} curve runs out by {:.4g} mm and straight "
+                        "back: this part is not in the result",
+                        name, beyond), (f"Curve{k + 1}",), severity=WARNING))
         off = max(one.off for one in found)
         notes.append("Exact" if off == 0.0 else
-                     f"At most {off:.1e} mm off the two views")
-        self.finding = "\n".join(notes)
+                     Words("At most {:.1e} mm off the two views", off))
+        self.finding = joined("\n", notes)
         if off > 1e-4:
             self.report(obj, GenSurfError(
-                "views-rough", f"the result is up to {off:.3g} mm off the two "
-                "views, because it bends very tightly somewhere",
+                "views-rough", Words(
+                    "the result is up to {:.3g} mm off the two views, "
+                    "because it bends very tightly somewhere",
+                    off),
                 ("Curve1", "Curve2"), severity=WARNING))
 
 
@@ -197,7 +205,7 @@ def _square_to(wires, which, names):
     if plane is not None and not straight:
         return plane.Axis
     raise GenSurfError(
-        "direction-needed", f"the {which} curve is "
+        "direction-needed", Words("the {} curve is ", which)
         + ("straight, and so lies in many planes" if straight else "not flat")
         + ": pick the direction in which it is seen", names)
 

@@ -31,6 +31,7 @@ repair and profile positioning.
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import (GSFeature, GSFeatureError, GenSurfError, ERROR, WARNING,
                    direction_from_link, make_feature,
                    KERNEL_ERRORS)
@@ -177,8 +178,10 @@ class SweepExplicit(Changeable, GSFeature):
         gap = rail.distToShape(Part.Vertex(end))[0]
         if gap > 1e-3:
             self.report(obj, GenSurfError(
-                "profile-off-rail", f"the profile ends {gap:.3g} mm away from "
-                "rail curve 2, so it is made larger or smaller to reach it",
+                "profile-off-rail", Words(
+                    "the profile ends {:.3g} mm away from rail curve 2, so "
+                    "it is made larger or smaller to reach it",
+                    gap),
                 ("Profile", "Rail2"), severity=WARNING))
 
     def _between_rails(self, obj, profile, wires):
@@ -205,8 +208,9 @@ class SweepExplicit(Changeable, GSFeature):
             if size < 1e-7:
                 if 1e-6 < f < 1.0 - 1e-6:
                     raise GSFeatureError(
-                        f"the rails touch at {f * 100:.0f} % of their "
-                        "length")
+                        Words(
+                            "the rails touch at {:.0f} % of their length",
+                            f * 100))
                 moved = [p] * len(poles)
             else:
                 rot = rotation_between(base, target)
@@ -254,8 +258,10 @@ class SweepExplicit(Changeable, GSFeature):
                 ("normal of the reference surface", "ReferenceSurface")
             raise GenSurfError(
                 "rail-along-direction",
-                f"the rail runs along the {what} at {f * 100:.0f} % of its "
-                "length, so the profile has no position there",
+                Words(
+                    "the rail runs along the {} at {:.0f} % of its length, "
+                    "so the profile has no position there",
+                    what, f * 100),
                 ("Rail1", prop))
 
         def frames(leg, fs):
@@ -339,7 +345,7 @@ class SweepExplicit(Changeable, GSFeature):
             try:
                 bs.interpolate(pts)
             except KERNEL_ERRORS as err:
-                raise GSFeatureError(f"section morph failed ({err})")
+                raise GSFeatureError(Words("section morph failed ({})", err))
             sections.append(Part.Wire([bs.toShape()]))
         return loft_sections(sections)
 
@@ -347,8 +353,10 @@ class SweepExplicit(Changeable, GSFeature):
         old = self.algo_version(obj) < 2
         err = GenSurfError(
             "spine-off-surface",
-            "the spine curve must lie on the reference surface all along "
-            f"(it leaves it by up to {away:.3f} mm)",
+            Words(
+                "the spine curve must lie on the reference surface all along "
+                "(it leaves it by up to {:.3f} mm)",
+                away),
             ["Spine" if obj.Spine else "Rail1", "ReferenceSurface"],
             severity=WARNING if old else ERROR)
         if not old:
@@ -450,7 +458,7 @@ class SweepExplicit(Changeable, GSFeature):
             ps.build()
             result = ps.shape()
         except KERNEL_ERRORS as err:
-            raise GSFeatureError(f"sweep failed ({err})")
+            raise GSFeatureError(Words("sweep failed ({})", err))
         if result.isNull() or not result.Faces:
             raise GSFeatureError("sweep produced no surface")
         return result

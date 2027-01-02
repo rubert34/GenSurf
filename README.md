@@ -20,7 +20,8 @@ groups that bring related operators together:
   right-click menu of every set): new curves, sketches and surfaces land
   in the active set, marked with a check in the tree; with no active set
   they go to the top level of the document.
-- **Curves** — New Sketch (FreeCAD's own), Point GS (eight definitions, by
+- **Curves** — Sketch GS (FreeCAD's sketches: click a plane or a flat face and
+  draw), Point GS (eight definitions, by
   a click or by numbers, several points at once), Line GS (between points,
   touching curves, along a direction, axis, midway; a rule for each end) and
   Plane GS (twelve definitions, several planes at once), plus four groups:
@@ -162,7 +163,7 @@ on 1.1).
 ## Status & quality
 
 Active development. The geometry work is validated by a suite of
-**more than 500 headless regression tests** that run against FreeCAD's
+**more than 1,700 headless regression tests** that run against FreeCAD's
 own core on every change — each operator's mathematics (continuity
 conditions, extrapolation, conic exactness, propagation semantics) is
 verified numerically, not just visually.
@@ -220,5 +221,13 @@ user wants to achieve, drawing on the mathematics of surface modelling,
 implemented as a self-contained parametric feature, covered by numeric
 regression tests, and validated in an interactive FreeCAD session
 before release.
+
+Work in progress is on the `develop` branch; `main` holds finished
+versions, and every one of them is a
+[release](https://github.com/rubert34/GenSurf/releases). Pull requests
+go to `develop`.
+
+The texts in the tools and panels can be translated: see
+[the translations folder](freecad/GenSurf/resources/translations).
 
 License: LGPL-2.1-or-later (see LICENSE).

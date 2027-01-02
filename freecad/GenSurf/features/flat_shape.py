@@ -23,6 +23,7 @@ import FreeCAD as App
 import Part
 import numpy as np
 
+from ..words import Words
 from .base import GSFeature, GenSurfError, WARNING, make_feature
 from .developable_engine import WAITS_1, WAITS_2
 from .picks import whole_of
@@ -328,7 +329,7 @@ class FlatShape(GSFeature):
 def make_flat_shape(doc, source, name="FlatShape"):
     obj = make_feature(doc, FlatShape, name)
     obj.Source = source
-    obj.Label = f"{source.Label} flat"
+    obj.Label = Words("{} flat", source.Label)
     return obj
 
 

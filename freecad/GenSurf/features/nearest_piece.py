@@ -9,6 +9,7 @@ when the pieces change their number or their order.
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    is_datum_plane, make_feature, plane_from_link,
                    resolve_linksub)
@@ -78,21 +79,24 @@ class NearestPiece(GSFeature):
         order = sorted(range(len(found)), key=lambda i: (
             round(far[i], 6) * (1 if obj.Keep == "Nearest" else -1), i))
         if not 1 <= obj.Rank <= len(found):
-            raise GSFeatureError(f"there are {len(found)} pieces: the rank "
-                                 f"goes from 1 to {len(found)}")
+            raise GSFeatureError(Words(
+                "there are {} pieces: the rank goes from 1 to {}",
+                len(found), len(found)))
         k = order[obj.Rank - 1]
         if len(found) == 1:
             self.finding = "The element is in one piece"
         else:
-            self.finding = (f"{len(found)} pieces; this one is "
-                            f"{far[k]:.3f} mm away")
+            self.finding = (Words(
+                "{} pieces; this one is {:.3f} mm away",
+                len(found), far[k]))
             ties = [i for i in order if i != k and abs(far[i] - far[k])
                     < 1e-6]
             if ties:
                 self.report(obj, GenSurfError(
-                    "piece-tie", f"{len(ties) + 1} pieces are equally far "
-                    "from the reference; pick another one to be sure which "
-                    "is kept", ("Reference",), severity=WARNING))
+                    "piece-tie", Words(
+                        "{} pieces are equally far from the reference; pick "
+                        "another one to be sure which is kept",
+                        len(ties) + 1), ("Reference",), severity=WARNING))
         return found[k].copy()
 
 

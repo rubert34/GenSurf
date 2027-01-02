@@ -165,6 +165,23 @@ def shape_of(source, sub=""):
         raise gone(source, sub) from None
 
 
+def meant(proxy, prop, source, sub):
+    """What a click stands for in an input: the whole object where the tool
+    says so (WHOLE). Where it takes borders (BORDERS), an edge of a surface
+    or a solid, or the end of a curve, is picked by itself; a click on a
+    face, or on one of the edges that make up a curve, is for all of it."""
+    path, element = split_path(sub)
+    if prop in getattr(proxy, "WHOLE", ()):
+        return path
+    if prop not in getattr(proxy, "BORDERS", ()) or not element:
+        return sub
+    if getattr(source, "GSType", "") == "GenSurf::DatumPlane":
+        return path     # it has no border
+    shape, kind = whole_of(source, sub), element.rstrip("0123456789")
+    alone = kind == "Edge" and shape.Faces or kind == "Vertex" and shape.Edges
+    return sub if alone else path
+
+
 def place_of(source):
     """The Placement of a datum."""
     place, system = source.Placement, _system(source)

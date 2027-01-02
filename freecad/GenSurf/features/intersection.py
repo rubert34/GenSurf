@@ -19,6 +19,7 @@ Not implemented: extrapolating the result along the first element.
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
                    is_datum_plane, make_feature, resolve_linksub,
                    shape_beside)
@@ -149,7 +150,7 @@ def _in_common(edges, points, how):
 def _vertices_result(points, what):
     uniq = _apart(points)
     if not uniq:
-        raise GSFeatureError(f"no intersection found ({what})")
+        raise GSFeatureError(Words("no intersection found ({})", what))
     verts = [Part.Vertex(p) for p in uniq]
     return verts[0] if len(verts) == 1 else Part.makeCompound(verts)
 

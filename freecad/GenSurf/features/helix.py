@@ -16,6 +16,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import GSFeature, GSFeatureError, axis_from_link, make_feature
 from .registry import register
 from .point import _vertex_point
@@ -113,8 +114,10 @@ class Helix(GSFeature):
         end_radius = radius + height * math.tan(math.radians(taper))
         if end_radius < 1e-6:
             raise GSFeatureError(
-                f"taper angle {abs(taper)}° shrinks the radius to zero "
-                f"before the helix ends (height {height} mm)")
+                Words(
+                    "taper angle {}° shrinks the radius to zero before the "
+                    "helix ends (height {} mm)",
+                    abs(taper), height))
 
         # the frame: from the axis to the starting point, and on around it
         axis = App.Vector(d)

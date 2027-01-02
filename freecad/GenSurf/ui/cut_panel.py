@@ -15,6 +15,7 @@ from freecad.GenSurf.ui import look
 from freecad.GenSurf.ui.overlay import BLUE, GREY, Overlay, Recomputed
 from freecad.GenSurf.ui.picking import from_observer, place_of
 from freecad.GenSurf.ui.task_panels import FeatureTaskPanel
+from freecad.GenSurf.words import tr
 
 
 def _spot(shape):
@@ -28,14 +29,14 @@ class CutTaskPanel(FeatureTaskPanel):
     # -- the row ------------------------------------------------------------
 
     def _add_rows(self, layout):
-        box = QtWidgets.QGroupBox("Part to keep")
+        box = QtWidgets.QGroupBox(tr("Part to keep"))
         row = look.narrow(QtWidgets.QHBoxLayout(box))
         self.count = QtWidgets.QLabel("")
         row.addWidget(self.count, 1)
         self.steps = []
-        for text, step in (("Previous", -1), ("Next", 1)):
+        for text, step in ((tr("Previous"), -1), (tr("Next"), 1)):
             button = look.button(
-                text, "You can also click the part in the 3D view",
+                text, tr("You can also click the part in the 3D view"),
                 lambda s=step: self._step(s))
             row.addWidget(button)
             self.steps.append(button)
@@ -49,16 +50,18 @@ class CutTaskPanel(FeatureTaskPanel):
     def _arm(self, prop):
         super()._arm(prop)
         if self._is_multi(prop) and len(self.obj.Proxy.portions) > 1:
-            self.hint.setText("Click the part to keep in the 3D view, or "
-                              "another element to cut with.")
+            self.hint.setText(tr(
+                "Click the part to keep in the 3D view, or another element "
+                "to cut with."))
 
     def refresh(self):
         """Say which part is kept, here and in the 3D view."""
         found, now = self.obj.Proxy.choices(self.obj)
         several = len(found) > 1
         self.count.setText(
-            "" if not found else f"{now + 1} of {len(found)}" if now >= 0
-            else f"none of {len(found)}")
+            "" if not found else tr("{} of {}", now + 1, len(found))
+            if now >= 0
+            else tr("none of {}", len(found)))
         for button in self.steps:
             button.setEnabled(several or (now < 0 and bool(found)))
         self.overlay.clear()

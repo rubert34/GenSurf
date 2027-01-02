@@ -18,6 +18,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
                    make_feature, plane_from_link, resolve_linksub)
 from .registry import register
@@ -32,7 +33,7 @@ def _single_edge(shape, other, what):
     to the other element."""
     edges = shape.Edges
     if not edges:
-        raise GSFeatureError(f"{what} contains no curve")
+        raise GSFeatureError(Words("{} contains no curve", what))
     if len(edges) == 1:
         return edges[0]
     return min(edges, key=lambda e: e.distToShape(other)[0])
@@ -201,9 +202,10 @@ class CurveFillet(GSFeature):
                 .dot(plane.Axis)) for f in (0.0, 0.3, 0.7, 1.0))
             if far > _TOUCH and self.algo_version(obj) >= 2:
                 raise GenSurfError(
-                    "curve-off-plane", f"the {name} curve leaves the plane "
-                    f"of the fillet, by up to {far:.4g} mm: an arc cannot "
-                    "touch it there", ("Element1" if name == "first" else
+                    "curve-off-plane", Words(
+                        "the {} curve leaves the plane of the fillet, by up "
+                        "to {:.4g} mm: an arc cannot touch it there",
+                        name, far), ("Element1" if name == "first" else
                                        "Element2", "Support"))
         solve, rest = self._solutions, _rest
         if self.algo_version(obj) < 2:
@@ -211,8 +213,9 @@ class CurveFillet(GSFeature):
         solutions = solve(e1, e2, plane, radius)
         if not solutions:
             raise GenSurfError(
-                "fillet-no-room", f"no fillet of radius {radius:g} mm "
-                "touches both curves", ("Radius",))
+                "fillet-no-room", Words(
+                    "no fillet of radius {:g} mm touches both curves",
+                    radius), ("Radius",))
         arc, trim1, trim2 = solutions[obj.Solution % len(solutions)]
 
         parts = [arc]

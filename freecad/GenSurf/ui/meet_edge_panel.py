@@ -15,12 +15,13 @@ from freecad.GenSurf.ui import look
 from freecad.GenSurf.ui.overlay import BLUE, GREY, RED, Overlay, Recomputed
 from freecad.GenSurf.ui.picking import place_of
 from freecad.GenSurf.ui.task_panels import FeatureTaskPanel
+from freecad.GenSurf.words import mark, tr
 
 GREEN = (0.16, 0.55, 0.27)
 _FAINT = 75     # % see-through
-_TIP = look.tip(
-    "The largest difference along the edge. Curvature: in the direction "
-    "where it differs most, as a part of the target's largest curvature")
+_TIP = mark(
+        "The largest difference along the edge. Curvature: in the direction "
+        "where it differs most, as a part of the target's largest curvature")
 
 
 class MeetEdgeTaskPanel(FeatureTaskPanel):
@@ -34,7 +35,7 @@ class MeetEdgeTaskPanel(FeatureTaskPanel):
         self.grid.setHorizontalSpacing(16)
         self.grid.setVerticalSpacing(2)
         self.grid.setColumnStretch(0, 1)
-        self.measured.setToolTip(_TIP)
+        self.measured.setToolTip(look.tip(_TIP))
         layout.addWidget(self.measured)
 
     def start(self):
@@ -69,8 +70,8 @@ class MeetEdgeTaskPanel(FeatureTaskPanel):
         self.measured.setVisible(bool(table))
         line = 0
         for name, rows in table:
-            for column, text in enumerate((name.capitalize(), "Before",
-                                           "After")):
+            for column, text in enumerate((name.capitalize(), tr("Before"),
+                                           tr("After"))):
                 self._cell(line, column, text, True)
             for what, before, after in rows:
                 line += 1
@@ -79,7 +80,7 @@ class MeetEdgeTaskPanel(FeatureTaskPanel):
             line += 1
 
     def _cell(self, line, column, text, head=False):
-        label = QtWidgets.QLabel(text)
+        label = QtWidgets.QLabel(tr(text))
         if head:
             label.setStyleSheet("font-weight: bold;")
         if column:

@@ -18,6 +18,7 @@ sections, supports that do not meet, and supports that stay as they are.
 
 import Part
 
+from ..words import Words
 from .base import (WARNING, GSFeature, GSFeatureError, GenSurfError,
                    make_feature, resolve_linksub)
 from .cutting import Cut, NotCutThrough
@@ -136,9 +137,11 @@ class SurfaceFillet(Rounding, GSFeature):
             if len(support.Faces) > 1:
                 self.report(obj, GenSurfError(
                     "first-face-only",
-                    f"only the first of the {len(support.Faces)} faces is "
-                    "filleted; right-click the Surface Fillet and choose "
-                    "Upgrade to current algorithm to fillet them all",
+                    Words(
+                        "only the first of the {} faces is filleted; "
+                        "right-click the Surface Fillet and choose Upgrade "
+                        "to current algorithm to fillet them all",
+                        len(support.Faces)),
                     (name,), severity=WARNING))
 
         k1 = _kept_piece(f1, f2, obj.ReverseSide1)
@@ -201,10 +204,13 @@ class SurfaceFillet(Rounding, GSFeature):
         for index, name in enumerate(("first", "second")):
             if _inside(sides[index], seam):
                 other = ("second", "first")[index]
-                text = f"the {other} support ends inside the {name} one"
+                text = Words(
+                    "the {} support ends inside the {} one",
+                    other, name)
                 if short[index]:
-                    text += (f" ({NotCutThrough.describe_gap(short[index])}"
-                             f"): extend the {other} support")
+                    text += (Words(
+                        " ({}): extend the {} support",
+                        NotCutThrough.describe_gap(short[index]), other))
                 else:
                     text += ", so there is no border to fillet along"
                 raise GenSurfError("not-cut-through", text,

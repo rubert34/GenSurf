@@ -10,6 +10,7 @@ around it. While somebody is still picking, a point that has no partner
 yet waits.
 """
 
+from ..words import Words, joined
 from .base import GenSurfError, WARNING
 from .loft_sections import Section
 from .moves import length_text
@@ -32,21 +33,24 @@ class MatchingPoints:
             if gaps[k] > _ON:
                 raise GenSurfError(
                     "matching-point-off",
-                    f"the matching point {name} is {length_text(gaps[k])} "
-                    f"away from section {k + 1}, the nearest one; it has to "
-                    "lie on a section", ["MatchingPoints"])
+                    Words(
+                        "the matching point {} is {} away from section {}, "
+                        "the nearest one; it has to lie on a section",
+                        name, length_text(gaps[k]), k + 1), ["MatchingPoints"])
             points = self.of.setdefault(k, [])
             if all((point - p).Length > _SAME for p in points):
                 points.append(point)
         counts = {k: len(points) for k, points in sorted(self.of.items())}
         self.count = min(counts.values()) if len(counts) > 1 else 0
         if len(set(counts.values())) > 1 or len(counts) == 1:
-            rows = ", ".join(f"section {k + 1} has {n}"
-                             for k, n in counts.items())
+            rows = joined(", ", (Words("section {} has {}", k + 1, n)
+                             for k, n in counts.items()))
             self.issues.append(GenSurfError(
                 "matching-points-wait",
-                f"matching points: {rows}. Those without a partner on "
-                "another section have no effect yet", ["MatchingPoints"],
+                Words(
+                    "matching points: {}. Those without a partner on another "
+                    "section have no effect yet",
+                    rows), ["MatchingPoints"],
                 severity=WARNING))
         self.of = {k: points[:self.count] for k, points in self.of.items()
                    if self.count}

@@ -14,6 +14,7 @@ ones, still without any loss.
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import (GSFeature, GenSurfError, axis_from_link, plane_from_link,
                    resolve_linksub)
 from .picks import datum, place_of
@@ -30,14 +31,18 @@ def copies_property(group):
 
 def spacing_property(group, what):
     return ("App::PropertyEnumeration", "Spacing", group,
-            f"Between copies: the {what} is from each one to the next. To "
-            f"the last copy: the {what} is shared out evenly", None)
+            Words(
+                "Between copies: the {} is from each one to the next. To the "
+                "last copy: the {} is shared out evenly",
+                what, what), None)
 
 
 def result_property(group, done):
     return ("App::PropertyEnumeration", "Result", group,
-            f"The {done} elements alone, or both: the original ones are in "
-            "the result too", None)
+            Words(
+                "The {} elements alone, or both: the original ones are in "
+                "the result too",
+                done), None)
 
 
 SPACINGS = ("Between copies", "To the last copy")
@@ -47,8 +52,9 @@ class Moved(GSFeature):
     """A tool that gives its elements somewhere else."""
 
     REQUIRED_LINKS = ("Elements",)
-    #: slots that take the whole object that was clicked
-    WHOLE = ("Elements",)
+    #: slots that take an edge or a corner that is clicked, as a curve or a
+    #: point of its own, and else the whole object
+    BORDERS = ("Elements",)
     #: what the last build found out, for the panel
     finding = ""
 
@@ -141,7 +147,7 @@ def point_of(obj, prop):
             and not shape.Edges:
         shape = shape.Vertexes[0]
     if shape.ShapeType != "Vertex":
-        raise wrong(prop, f"{linked.Label} is not a point")
+        raise wrong(prop, Words("{} is not a point", linked.Label))
     return App.Vector(shape.Point)
 
 
@@ -158,8 +164,9 @@ def axes_of(obj, prop):
         surface = resolve_linksub(link).Faces[0].Surface
         place = App.Placement(surface.Position, surface.Rotation)
         return place
-    raise wrong(prop, f"{linked.Label} has no axes: pick a coordinate system "
-                "or a datum plane")
+    raise wrong(prop, Words(
+        "{} has no axes: pick a coordinate system or a datum plane",
+        linked.Label))
 
 
 def reference(obj, prop):
@@ -178,8 +185,9 @@ def reference(obj, prop):
                                                  Part.Line):
         base, direction = axis_from_link(link)
         return "Line", App.Vector(base), unit(direction)
-    raise wrong(prop, f"{linked.Label} is neither a point, nor a straight "
-                "line, nor a flat face or plane")
+    raise wrong(prop, Words(
+        "{} is neither a point, nor a straight line, nor a flat face or plane",
+        linked.Label))
 
 
 def unit(vector):

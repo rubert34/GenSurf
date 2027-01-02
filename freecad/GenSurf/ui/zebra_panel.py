@@ -5,15 +5,19 @@ import FreeCADGui as Gui
 from PySide import QtCore, QtWidgets
 
 from freecad.GenSurf.ui import look, zebra
+from freecad.GenSurf.words import mark, tr
 
-_HOW = ("Where two surfaces meet, stripes that are offset mean an angle "
-        "between them; stripes that meet but have a kink mean tangent; "
-        "stripes that flow on smoothly mean curvature continuous.")
+_HOW = mark(
+    "Where two surfaces meet, stripes that are offset mean an angle between "
+    "them; stripes that meet but have a kink mean tangent; stripes that flow "
+    "on smoothly mean curvature continuous.")
 _TIPS = {
-    "Reflection": "Like a mirror between long lights: the stripes run "
-                  "over the surface as you turn the model",
-    "Fixed": "The stripes stay where they are on the model: each is where "
-             "the surface leans by the same angle to the direction",
+    "Reflection": mark(
+        "Like a mirror between long lights: the stripes run over the surface "
+        "as you turn the model"),
+    "Fixed": mark(
+        "The stripes stay where they are on the model: each is where the "
+        "surface leans by the same angle to the direction"),
 }
 
 
@@ -21,34 +25,35 @@ class ZebraPanel:
     def __init__(self, view):
         self.view, self.settings = view, view.settings
         self.form = QtWidgets.QWidget()
-        self.form.setWindowTitle("Zebra")
+        self.form.setWindowTitle(tr("Zebra"))
         layout = QtWidgets.QVBoxLayout(self.form)
         box = QtWidgets.QGroupBox(self._scope())
         self.rows = look.narrow(QtWidgets.QFormLayout(box))
         self.rows.setFieldGrowthPolicy(
             QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
-        self.rows.addRow("Stripes", self._choice(
+        self.rows.addRow(tr("Stripes"), self._choice(
             zebra.KINDS, self.settings.kind, self._set_kind, _TIPS))
         self.ways = {
             kind: self._choice(ways, self.settings.ways[kind],
                                lambda way, k=kind: self._set_way(k, way))
             for kind, ways in zebra.WAYS.items()}
         for row in self.ways.values():
-            self.rows.addRow("Direction", row)
-        self.rows.addRow("Number", self._slider(
-            4, 100, "stripes", "How many stripes: few show the large "
-            "shape, many show small faults"))
-        self.rows.addRow("Black", self._slider(
-            10, 90, "dark", "How much of it is black"))
+            self.rows.addRow(tr("Direction"), row)
+        self.rows.addRow(tr("Number"), self._slider(
+            4, 100, "stripes", tr(
+                "How many stripes: few show the large shape, many show small "
+                "faults")))
+        self.rows.addRow(tr("Black"), self._slider(
+            10, 90, "dark", tr("How much of it is black")))
         edges = QtWidgets.QCheckBox()
         edges.setChecked(self.settings.edges)
         edges.setToolTip(look.tip(
-            "Without them it is easier to see whether the stripes flow on "
-            "from one surface to the next"))
+            tr("Without them it is easier to see whether the stripes flow "
+               "on from one surface to the next")))
         edges.toggled.connect(self._set_edges)
-        self.rows.addRow("Show edges", edges)
+        self.rows.addRow(tr("Show edges"), edges)
         layout.addWidget(box)
-        how = QtWidgets.QLabel(_HOW)
+        how = QtWidgets.QLabel(tr(_HOW))
         how.setWordWrap(True)
         layout.addWidget(how)
         layout.addStretch()
@@ -57,8 +62,8 @@ class ZebraPanel:
     def _scope(self):
         count = len(self.view.chosen)
         if not count:
-            return "On everything visible"
-        return f"On {count} selected"
+            return tr("On everything visible")
+        return tr("On {} selected", count)
 
     @staticmethod
     def _choice(values, now, chosen, tips=None):

@@ -11,6 +11,7 @@ import math
 
 import Part
 
+from ..words import Words
 from .base import GenSurfError, KERNEL_ERRORS
 from .continuation import bend, grown_curve, parameter_after
 
@@ -90,9 +91,10 @@ class End:
             period = self.curve.period()
             if abs(new - self.other) >= period - 1e-9:
                 raise GenSurfError(
-                    "closes", "the curve closes on itself before it gets "
-                    "that far: it can be extended by less than "
-                    f"{self._room(period):.6g} mm", ("Length",))
+                    "closes", Words(
+                        "the curve closes on itself before it gets that far: "
+                        "it can be extended by less than {:.6g} mm",
+                        self._room(period)), ("Length",))
         reach.judge(self.derivatives, self.parameter, new)
         lo, hi = sorted((self.other, new))
         curve = grown_curve(self.curve, lo, hi)
@@ -109,9 +111,10 @@ class End:
             return Part.makeLine(self.point, tip)
         if self.bend * length >= 2.0 * math.pi - 1e-6:
             raise GenSurfError(
-                "closes", "the arc closes on itself before it gets that "
-                "far: it can be extended by less than "
-                f"{2.0 * math.pi / self.bend:.6g} mm", ("Length",))
+                "closes", Words(
+                    "the arc closes on itself before it gets that far: it "
+                    "can be extended by less than {:.6g} mm",
+                    2.0 * math.pi / self.bend), ("Length",))
         return Part.Arc(self.point, self.beyond(mode, length / 2.0),
                         tip).toShape()
 

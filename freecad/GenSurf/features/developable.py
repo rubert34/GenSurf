@@ -26,6 +26,7 @@ change of the rails that would make them developable.
 
 import math
 
+from ..words import Words, joined
 from .base import GSFeature, GenSurfError, INFO, WARNING, make_feature
 from .developable_engine import FAN, SPREAD, STOP, panel
 from .flat_shape import Unrolled
@@ -104,21 +105,25 @@ class Developable(GSFeature):
     def build(self, obj):
         found = self.solve(obj)
         twist = math.degrees(found.twist)
-        obj.Twist = f"{twist:.6f} deg"
+        obj.Twist = Words("{:.6f} deg", twist)
         obj.Stretch = 100.0 * self._flat.stretch if twist > EXACT else 0.0
         if twist > WARN:
             p = found.twist_at
             self.report(obj, GenSurfError(
                 "not-developable",
-                f"no exact panel fits these rails: this one twists by up to "
-                f"{twist:.1f}° near ({p.x:.4g}, {p.y:.4g}, {p.z:.4g}), so "
-                f"the sheet would stretch by {_percent(obj.Stretch)}",
+                Words(
+                    "no exact panel fits these rails: this one twists by up "
+                    "to {:.1f}° near ({:.4g}, {:.4g}, {:.4g}), so the sheet "
+                    "would stretch by {}",
+                    twist, p.x, p.y, p.z, _percent(obj.Stretch)),
                 ["Rail1", "Rail2"], severity=WARNING))
         if found.folds:
             self.report(obj, GenSurfError(
                 "panel-folds",
-                f"the panel folds along {len(found.folds)} line(s), by up "
-                f"to {math.degrees(max(f[0] for f in found.folds)):.0f}°",
+                Words(
+                    "the panel folds along {} line(s), by up to {:.0f}°",
+                    len(found.folds),
+                    math.degrees(max(f[0] for f in found.folds))),
                 severity=INFO))
         return found.shape(found.tolerance)
 
@@ -134,26 +139,28 @@ class Developable(GSFeature):
             head = "Flattens almost exactly"
         else:
             head = "Does not flatten exactly"
-        lines = [f"Twist {twist:.2f}°" if twist > EXACT else "Twist 0°"]
-        if twist > EXACT:
-            lines[0] += f", stretch {_percent(obj.Stretch)}"
+        lines = [Words("Twist {:.2f}°, stretch {}", twist,
+                       _percent(obj.Stretch))
+                 if twist > EXACT else "Twist 0°"]
         if found.folds:
             count = len(found.folds)
-            lines.append(f"{count} fold{'s' if count > 1 else ''}")
-        lines.append("Flat size {:.0f} × {:.0f} mm".format(*flat.size())
+            lines.append("1 fold" if count == 1 else
+                         Words("{} folds", count))
+        lines.append(Words("Flat size {:.0f} × {:.0f} mm", *flat.size())
                      if max(flat.size()) >= 100.0 else
-                     "Flat size {:.1f} × {:.1f} mm".format(*flat.size()))
+                     Words("Flat size {:.1f} × {:.1f} mm", *flat.size()))
         for name, length, beyond in zip(("Rail 1", "Rail 2"),
                                         found.unused(), found.beyond):
             if length > 1e-3:
-                lines.append(f"{name}: {length:.4g} mm not used" + (
+                lines.append(Words("{}: {:.4g} mm not used", name, length) + (
                     ", past the point where the rails meet"
                     if beyond > 0.5 * length else ""))
-        return head, "\n".join(lines)
+        return head, joined("\n", lines)
 
 
 def _percent(stretch):
-    return f"about {stretch:.2g} %" if stretch >= 0.01 else "under 0.01 %"
+    return Words("about {:.2g} %", stretch) if stretch >= 0.01 \
+        else "under 0.01 %"
 
 
 def make_developable(doc, name="DevelopableSurface"):

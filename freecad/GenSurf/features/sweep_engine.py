@@ -33,6 +33,7 @@ import math
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from . import skinning
 from .base import GSFeatureError, GenSurfError, WARNING
 from .loft_sections import AT_TANGENT, Section, split_at_breaks
@@ -314,8 +315,10 @@ def crossing(leg, k, f, point, normal):
         # the next slope is that from here back to the last place
         b, a, step = a, new, -step
     raise GSFeatureError(
-        f"rail {k + 1} does not go through the plane of the section at "
-        f"{f * 100:.0f} % of the rails")
+        Words(
+            "rail {} does not go through the plane of the section at {:.0f} "
+            "% of the rails",
+            k + 1, f * 100))
 
 
 def _turned(ref, t1, t2):
@@ -593,8 +596,10 @@ def sweep(feature, obj, rails, curves_at, probes_at=None, cuts=(),
     if worst[0] > _WARN:
         feature.report(obj, GenSurfError(
             "sweep-deviation",
-            f"the sweep is up to {worst[0]:.3f} mm away from its exact "
-            f"section at {worst[1] * 100:.0f} % of the rail's length",
+            Words(
+                "the sweep is up to {:.3f} mm away from its exact section at "
+                "{:.0f} % of the rail's length",
+                worst[0], worst[1] * 100),
             ["Rail1"], severity=WARNING))
     if corners:
         faces = sweep_corners.join(rails, runs, corners, probes_at, tube,
@@ -602,7 +607,9 @@ def sweep(feature, obj, rails, curves_at, probes_at=None, cuts=(),
         left = [c for c in corners if c.open]
         if left:
             p = left[0].point
-            more = f" and {len(left) - 1} more" if len(left) > 1 else ""
+            more = Words(
+                " and {} more",
+                len(left) - 1) if len(left) > 1 else ""
             why = ("the corner is too sharp, or the rail too short or too "
                    "curved next to it. Round it with Curve Fillet"
                    if rails.steady else
@@ -611,9 +618,11 @@ def sweep(feature, obj, rails, curves_at, probes_at=None, cuts=(),
                    "both sides of it")
             feature.report(obj, GenSurfError(
                 "rail-corner",
-                "the two sides of the sweep could not be joined at the "
-                f"rail's corner near ({p.x:.6g}, {p.y:.6g}, {p.z:.6g})"
-                f"{more}, and are left open there; {why}", ["Rail1"],
+                Words(
+                    "the two sides of the sweep could not be joined at the "
+                    "rail's corner near ({:.6g}, {:.6g}, {:.6g}){}, and are "
+                    "left open there; {}",
+                    p.x, p.y, p.z, more, why), ["Rail1"],
                 severity=WARNING))
     else:
         faces = [face for run in runs for face in run.faces(cuts)]

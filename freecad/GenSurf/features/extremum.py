@@ -17,6 +17,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import (WARNING, GenSurfError, GSFeature, axis_from_link,
                    direction_from_link, make_feature, resolve_linksub)
 from .moves import angle_text, length_text, point_of, reference, unit, wrong
@@ -190,10 +191,11 @@ class Extremum(GSFeature):
         kinds = [s.ShapeType for s in found]
         if len(found) > 1:
             self.report(obj, GenSurfError(
-                "extremum-tie", f"{len(found)} places tie; set 'Where level' "
-                "to choose one", ("Tie1",), severity=WARNING))
+                "extremum-tie", Words(
+                    "{} places tie; set 'Where level' to choose one",
+                    len(found)), ("Tie1",), severity=WARNING))
         elif kinds != ["Vertex"]:
-            self.finding += f" along a whole {kinds[0].lower()}"
+            self.finding += Words(" along a whole {}", kinds[0].lower())
         return found[0].copy() if len(found) == 1 else \
             Part.makeCompound([s.copy() for s in found])
 

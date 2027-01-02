@@ -9,6 +9,7 @@ the face next to the picked edge is in the result.
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import GSFeatureError, KERNEL_ERRORS, resolve_linksub
 from .picks import shape_of, whole_of
 
@@ -438,7 +439,9 @@ def build(obj):
                 "extend across instead of the corner point")
         return extend_curve(element, picked.Point, target, obj.Mode)
     if picked.ShapeType != "Edge":
-        raise GSFeatureError(f"cannot extend from a {picked.ShapeType}")
+        raise GSFeatureError(Words(
+            "cannot extend from a {}",
+            picked.ShapeType))
     owner = None
     if element.ShapeType == "Face":
         owner = element  # explicit face pick disambiguates shells

@@ -5,6 +5,27 @@ All notable changes to GenSurf. Versions follow the addon version in
 Entries before 0.29 are back-filled from the git history and use the
 current names of the operators.
 
+## [Unreleased]
+
+### Added
+- Sketch GS, in place of FreeCAD's New Sketch in the Curves toolbar. It takes
+  the plane or flat face that is selected, or the plane in the panel that is
+  open; otherwise it asks, and the next click on a plane or flat face opens
+  the sketch. A selected sketch opens again. A plane can be clicked on its
+  border, and one of several planes by itself.
+- Translate, Rotate, Scale, Symmetry and Reposition take an edge of a surface
+  or a solid, or a corner, by itself: the result is a curve or a point, and
+  the surface stays visible. A click on a face is still for the whole object.
+- Every text in the panels, and every message in them, can be translated. The
+  texts are in `freecad/GenSurf/resources/translations`, with how to add a
+  language. There is none yet.
+
+### Changed
+- Planes are drawn like those of an origin: as large at every zoom, and seen
+  through. FreeCAD's size for datum planes counts for them. Fit All looks at
+  where a plane is, not at how large it is drawn. The size of the face that
+  FreeCAD's own tools work with is still in the property editor.
+
 ## [0.35.0] — 2027-01-02
 
 ### Added

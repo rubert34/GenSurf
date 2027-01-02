@@ -13,6 +13,7 @@ cut_extension.py), unless ``ExtendCuts`` is off.
 
 import Part
 
+from ..words import Words, joined
 from .base import (INFO, KERNEL_ERRORS, WARNING, GSFeature, GSFeatureError,
                    GenSurfError, make_feature, resolve_linksub, shape_beside)
 from .cut_extension import cut_through
@@ -110,8 +111,10 @@ class Trim(SideChoice, GSFeature):
             if shape.Solids:
                 self.report(obj, GenSurfError(
                     "solid-trimmed",
-                    f"{name_of(link)} is a solid, and Trim gives surfaces: "
-                    "use Cut GS to cut it and keep a solid",
+                    Words(
+                        "{} is a solid, and Trim gives surfaces: use Cut GS "
+                        "to cut it and keep a solid",
+                        name_of(link)),
                     ("Elements",), severity=WARNING))
         if self.algo_version(obj) < 2 and len(links) == 2 and \
                 all(s.ShapeType in _SINGLE for s in shapes):
@@ -175,19 +178,23 @@ class Trim(SideChoice, GSFeature):
         gap = max((g for g in uncut.values() if g), default=None)
         gap = f" ({NotCutThrough.describe_gap(gap)})" if gap else ""
         names = [name_of(link) for link in links]
-        whole = " and ".join(names[i] for i in uncut)
+        whole = joined(" and ", (names[i] for i in uncut))
         if len(links) > 2:
-            text = (f"none of the others goes all the way through {whole}"
-                    f"{gap}: extend one of them, or leave {whole} out")
+            text = (Words(
+                "none of the others goes all the way through {}{}: extend "
+                "one of them, or leave {} out",
+                whole, gap, whole))
         elif len(uncut) == 2:
-            text = ("neither element goes all the way through the other"
-                    f"{gap}, so there is nothing to trim: extend one of "
-                    "them")
+            text = (Words(
+                "neither element goes all the way through the other{}, so "
+                "there is nothing to trim: extend one of them",
+                gap))
         else:
             short = next(n for i, n in enumerate(names) if i not in uncut)
-            text = (f"{short} does not go all the way through {whole}{gap}, "
-                    f"and Trim cuts both. Use Cut GS to cut only {short}, or "
-                    f"extend {short}")
+            text = (Words(
+                "{} does not go all the way through {}{}, and Trim cuts "
+                "both. Use Cut GS to cut only {}, or extend {}",
+                short, whole, gap, short, short))
         return GenSurfError("not-cut-through", text, ("Elements",))
 
 

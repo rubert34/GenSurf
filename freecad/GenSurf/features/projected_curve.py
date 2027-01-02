@@ -9,6 +9,7 @@ kernel does it (``shape.project``). In a direction it is
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import (GSFeature, GSFeatureError, GenSurfError, curve_wires,
                    is_datum_plane, make_feature, resolve_linksub,
                    shape_beside)
@@ -95,9 +96,11 @@ class ProjectedCurve(GSFeature):
         found = [Part.Wire(chain) for chain in Part.sortEdges(
             edges, 1e-5 * feet.size)]
         if len(found) > len(wires):
-            self.finding = f"{len(found)} pieces: between them nothing of " \
-                "the surface lies squarely under the curve, or it bends so " \
-                "much that the nearest place jumps."
+            self.finding = Words(
+                "{} pieces: between them nothing of the surface lies "
+                "squarely under the curve, or it bends so much that the "
+                "nearest place jumps.",
+                len(found))
         return found[0] if len(found) == 1 else Part.makeCompound(found)
 
 

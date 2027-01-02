@@ -10,6 +10,7 @@ Blend surface and include it in the selection.
 
 import Part
 
+from ..words import Words
 from .base import (GSFeature, GSFeatureError, GenSurfError, KERNEL_ERRORS,
                    WARNING, make_feature, resolve_linksublist)
 from .known import once
@@ -66,15 +67,17 @@ class MakeSolid(GSFeature):
         left = count - sum(len(s.Faces) for s in shells)
         if left:
             self.report(obj, GenSurfError(
-                "surfaces-left-out", "left out, being no part of a closed "
-                f"volume: {left} of the surfaces", ("Elements",),
+                "surfaces-left-out", Words(
+                    "left out, being no part of a closed volume: {} of the "
+                    "surfaces",
+                    left), ("Elements",),
                 severity=WARNING))
         try:
             solids = solids_of(shells)
         except KERNEL_ERRORS as err:
-            raise GSFeatureError(f"solidification failed ({err})")
+            raise GSFeatureError(Words("solidification failed ({})", err))
         if len(solids) > 1:
-            self.finding = f"{len(solids)} separate solids."
+            self.finding = Words("{} separate solids.", len(solids))
         return solids[0] if len(solids) == 1 else Part.makeCompound(solids)
 
 
@@ -105,7 +108,9 @@ def _caps(free):
         try:
             caps += Part.makeFace(loops, "Part::FaceMakerBullseye").Faces
         except KERNEL_ERRORS as err:
-            raise GSFeatureError(f"an opening could not be capped ({err})")
+            raise GSFeatureError(Words(
+                "an opening could not be capped ({})",
+                err))
     return caps
 
 

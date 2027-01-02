@@ -15,6 +15,7 @@ and nothing has to be searched, which counts on dense surfaces.
 
 import Part
 
+from ..words import Words
 from .base import (GSFeatureError, GenSurfError, KERNEL_ERRORS)
 from .boundary_curves import free_boundary_edges
 from .known import Known
@@ -313,7 +314,7 @@ class NotCutThrough(GenSurfError):
             return "a cut that stops inside a surface cannot divide it"
         if short == 0.0:
             return "they do not cross"
-        return f"the cut stops {short:.3g} mm before the border"
+        return Words("the cut stops {:.3g} mm before the border", short)
 
 
 def _shortfall(mine, element, cuts):

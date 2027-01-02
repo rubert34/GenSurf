@@ -13,6 +13,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import GenSurfError, KERNEL_ERRORS
 from .fillet_options import CONIC, RADIUS, RADIUS_OF, _range
 from .fillet_radii import Course, STRAIGHT, meeting
@@ -130,11 +131,15 @@ class RolledEdges:
         else:
             touches = "" if obj.Section != CONIC else \
                 ", of the ball that touches along the same lines"
-            feature.finding = f"Radius {_range(least, most)}{touches}."
+            feature.finding = Words(
+                "Radius {}{}.",
+                _range(least, most), touches)
         if rests:
             feature.finding += "\nEnds on " + (
                 "one untouched edge" if rests == 1 else
-                f"{rests} untouched edges") + "; tangent to the other side."
+                Words(
+                    "{} untouched edges",
+                    rests)) + "; tangent to the other side."
         elif obj.Untouched:
             feature.finding += "\nThe fillet does not get as far as the " \
                 "untouched edges."
@@ -396,25 +401,30 @@ class RolledEdge:
             "radius" else ("Width", "EndWidth", "StopSizes")
         if len(set(self.course.size)) > 1:
             if most:
-                fits = f" About {_down(100.0 * most)} % of these sizes " \
-                    "would fit."
+                fits = Words(
+                    " About {} % of these sizes would fit.",
+                    _down(100.0 * most))
         else:
             names = names[:1]
             if most:
-                fits = f" A {self.name} of up to about " \
-                    f"{_down(most * self.course.size[0])} mm fits."
+                fits = Words(
+                    " A {} of up to about {} mm fits.",
+                    self.name, _down(most * self.course.size[0]))
         if met.edge is not None:
             name = self.beside.number_of(met.edge)
             at = ", ".join(f"{x:.4g}" for x in met.place)
             if met.kept:
-                text = f"an untouched edge ends at ({at}), and the fillet " \
-                    f"would run on over {name}. It cannot go round a " \
-                    f"corner there; if there is none, add {name} to the " \
-                    "untouched edges."
+                text = Words(
+                    "an untouched edge ends at ({}), and the fillet would "
+                    "run on over {}. It cannot go round a corner there; if "
+                    "there is none, add {} to the untouched edges.",
+                    at, name, name)
             else:
-                text = "the fillet is wider than the face beside it: it " \
-                    f"would run over {name} near ({at}). Add that edge to " \
-                    "the untouched edges, and the fillet stops there."
+                text = Words(
+                    "the fillet is wider than the face beside it: it would "
+                    "run over {} near ({}). Add that edge to the untouched "
+                    "edges, and the fillet stops there.",
+                    name, at)
             return GenSurfError("fillet-over-edge", text + fits,
                                 ("Untouched", *names))
         spine = ("Spine",) if self.guide else ()
@@ -429,8 +439,9 @@ class RolledEdge:
                 "before the edge ends." + fits, names)
         what = "no circle square to the spine" if spine else "no ball"
         return GenSurfError(
-            "fillet-no-contact", f"{what} of this size touches both sides "
-            "all along the edge." + fits, (*names, *spine))
+            "fillet-no-contact", Words(
+                "{} of this size touches both sides all along the edge.",
+                what) + fits, (*names, *spine))
 
 
 def _down(value):

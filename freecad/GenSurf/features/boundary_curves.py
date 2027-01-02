@@ -17,6 +17,7 @@ one containing the picked edge.
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import (GSFeature, GSFeatureError, make_feature, KERNEL_ERRORS)
 from .picks import shape_of, whole_of
 from .registry import register
@@ -294,7 +295,9 @@ class BoundaryCurves(GSFeature):
             raise GSFeatureError("pick an EDGE of the surface")
         picked = shape_of(linked, subs[0])
         if picked.ShapeType != "Edge":
-            raise GSFeatureError(f"pick an edge, not a {picked.ShapeType}")
+            raise GSFeatureError(Words(
+                "pick an edge, not a {}",
+                picked.ShapeType))
 
         mode = obj.Propagation
         if mode == "None":

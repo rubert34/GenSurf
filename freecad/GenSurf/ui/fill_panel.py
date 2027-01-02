@@ -18,6 +18,7 @@ from freecad.GenSurf.ui.overlay import RED, Overlay, Recomputed
 from freecad.GenSurf.ui.picking import (from_observer, kind_of, label_of,
                                         place_of)
 from freecad.GenSurf.ui.task_panels import FeatureTaskPanel
+from freecad.GenSurf.words import tr
 
 GREEN = (0.16, 0.55, 0.27)
 _LABELS = 12        # with more edges only those that miss are named
@@ -52,14 +53,15 @@ class FillTaskPanel(FeatureTaskPanel):
 
     def _add_rows(self, layout):
         """One list for the three kinds of edge."""
-        self.ring = QtWidgets.QGroupBox("Edges of the ring")
+        self.ring = QtWidgets.QGroupBox(tr("Edges of the ring"))
         column = look.narrow(QtWidgets.QVBoxLayout(self.ring))
         row = QtWidgets.QHBoxLayout()
         row.setSpacing(2)
-        row.addWidget(QtWidgets.QLabel("Click as"))
+        row.addWidget(QtWidgets.QLabel(tr("Click as")))
         for slot, word, hover in zip(SLOTS, WORDS, look.ORDER_TIPS):
-            button = look.button(word, f"For the edges clicked next. {hover}",
-                                 lambda s=slot: self._arm(s), choice=True)
+            button = look.button(
+                word, tr("For the edges clicked next. {}", hover),
+                lambda s=slot: self._arm(s), choice=True)
             row.addWidget(button, 1)
             field = self._widgets[slot][0]
             self._widgets[slot] = field, button
@@ -78,7 +80,7 @@ class FillTaskPanel(FeatureTaskPanel):
         area.setWidget(self.holder)
         column.addWidget(area)
         self.clear = look.button(
-            "Clear", "Take all edges out of the ring",
+            tr("Clear"), tr("Take all edges out of the ring"),
             lambda: self._set({s: [] for s in SLOTS}))
         column.addWidget(self.clear)
         layout.insertWidget(0, self.ring)
@@ -133,8 +135,8 @@ class FillTaskPanel(FeatureTaskPanel):
             return
         if sub and kind_of(picked, sub) not in ("Edge", "Wire") or \
                 not sub and not getattr(picked, "Shape", None):
-            self.hint.setText("Click on an edge, or a curve in the model "
-                              "tree")
+            self.hint.setText(tr(
+                "Click on an edge, or a curve in the model tree"))
             return
         order = SLOTS.index(self.armed)
         if order and not self._has_neighbour(picked, sub):
@@ -159,14 +161,15 @@ class FillTaskPanel(FeatureTaskPanel):
         super()._arm(prop)
         if prop in SLOTS:
             self.hint.setText(
-                "Click the edges, in any order. Edges of holes too. A second "
-                "click takes an edge out again.")
+                tr("Click the edges, in any order. Edges of holes too. A "
+                   "second click takes an edge out again."))
 
     def _arm_first_empty(self):
         if self._picks():
             super()._arm_first_empty()
-            self.hint.setText("Press OK to finish, or click one of the "
-                              "buttons above to pick more.")
+            self.hint.setText(tr(
+                "Press OK to finish, or click one of the buttons above to "
+                "pick more."))
         else:
             self._arm(SLOTS[1])
 
@@ -225,15 +228,15 @@ class FillTaskPanel(FeatureTaskPanel):
         self.lines.addWidget(holder, number, 1)
         result = QtWidgets.QLabel("")
         result.setToolTip(look.tip(
-            "Measured on the finished surface: the gap, the angle to the "
-            "neighbour, the difference in curvature; the worst place along "
-            "the edge"))
+            tr("Measured on the finished surface: the gap, the angle to the "
+               "neighbour, the difference in curvature; the worst place "
+               "along the edge")))
         self.lines.addWidget(result, number, 2)
         out = QtWidgets.QToolButton()
         out.setText("×")
         out.setAutoRaise(True)
         out.setStyleSheet("QToolButton { border: none; }")
-        out.setToolTip("Take this edge out")
+        out.setToolTip(tr("Take this edge out"))
         out.clicked.connect(
             lambda _=False: self._put(picked, sub, None))
         self.lines.addWidget(out, number, 3)

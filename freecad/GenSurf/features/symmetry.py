@@ -15,6 +15,7 @@ import math
 import FreeCAD as App
 import Part
 
+from ..words import Words
 from .base import (KERNEL_ERRORS, WARNING, GenSurfError, make_feature)
 from .continuity import breaks
 from .moves import (ORIGINAL, Moved, along, length_text, reference,
@@ -40,7 +41,9 @@ class Symmetry(Moved):
     SEGMENTED = ("Result",)
     PROPERTIES = (
         ("App::PropertyLinkSubList", "Elements", "Symmetry",
-         "Elements to mirror; they stay as they are", None),
+         "Elements to mirror; they stay as they are. An edge of a surface "
+         "or a corner can be clicked by itself; a face stands for the whole "
+         "object", None),
         ("App::PropertyLinkSub", "Reference", "Symmetry",
          "Flat face or plane, straight edge or axis, or point", None),
         result_property("Symmetry", "mirrored")[:3] + (
@@ -72,8 +75,9 @@ class Symmetry(Moved):
         gap = halves[0].distToShape(halves[1])[0]
         if gap > _CLOSE:
             self.report(obj, GenSurfError(
-                "halves-apart", "the halves do not touch: "
-                f"{length_text(gap)} are missing between them",
+                "halves-apart", Words(
+                    "the halves do not touch: {} are missing between them",
+                    length_text(gap)),
                 ("Elements", "Reference"), severity=WARNING))
             return Part.makeCompound(shapes + moved)
         if all(s.Solids for s in shapes):
@@ -101,14 +105,18 @@ class Symmetry(Moved):
         """Say so when there are more pieces than one half has."""
         if len(whole) > len(half):
             self.report(obj, GenSurfError(
-                "halves-apart", "the halves do not meet border to border "
-                f"everywhere, so the result is in {len(whole)} pieces",
+                "halves-apart", Words(
+                    "the halves do not meet border to border everywhere, so "
+                    "the result is in {} pieces",
+                    len(whole)),
                 ("Elements", "Reference"), severity=WARNING))
 
     def _tell(self, angle):
         if angle is not None:
             smooth = "smooth, " if angle < _SMOOTH else ""
-            self.finding = f"The halves meet: {smooth}angle {angle:.3f}°"
+            self.finding = Words(
+                "The halves meet: {}angle {:.3f}°",
+                smooth, angle)
 
     def _heights(self, shape):
         """Of points of the shape above the plane."""

@@ -10,6 +10,11 @@ def standard_buttons():
     return (box.Ok | box.Apply | box.Cancel).value
 
 
+def cancel_button():
+    """Cancel alone."""
+    return QtWidgets.QDialogButtonBox.Cancel.value
+
+
 def is_apply(button):
     """True when the task dialog's clicked() reports the Apply button; it
     may come as a plain integer."""

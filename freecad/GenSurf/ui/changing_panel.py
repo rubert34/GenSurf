@@ -13,6 +13,7 @@ from freecad.GenSurf.ui import look
 from freecad.GenSurf.ui.fillet_panel import MarkedTaskPanel
 from freecad.GenSurf.ui.numbers import number_field
 from freecad.GenSurf.ui.picking import from_observer, kind_of, place_of
+from freecad.GenSurf.words import tr
 
 _ON = 1e-5   # of its size: an edge this close is part of the rail
 
@@ -21,18 +22,19 @@ class Places(QtWidgets.QGroupBox):
     """The places between start and end where one value is given."""
 
     def __init__(self, panel, name, title):
-        super().__init__(f"{title} in between")
+        super().__init__(tr("{} in between", tr(title)))
         self.panel, self.obj = panel, panel.obj
         self.name, self.title, self.parts = name, title, parts(name)
         self.unit = getattr(getattr(self.obj, name), "Unit", None)
         column = look.narrow(QtWidgets.QVBoxLayout(self))
-        self.table = look.table(("Place (%)", title), numbered=False)
+        self.table = look.table((tr("Place (%)"), tr(title)), numbered=False)
         column.addWidget(self.table)
         row = QtWidgets.QHBoxLayout()
         for text, action, tip in (
-                ("Add", self.add, "Add a place in the widest gap. Or click "
-                 "on the rail, or on the sweep, where it goes"),
-                ("Remove", self.remove, "Remove the chosen place")):
+                (tr("Add"), self.add, tr(
+                    "Add a place in the widest gap. Or click on the rail, or "
+                    "on the sweep, where it goes")),
+                (tr("Remove"), self.remove, tr("Remove the chosen place"))):
             row.addWidget(look.button(text, tip, action), 1)
         column.addLayout(row)
         self.list()
@@ -150,11 +152,9 @@ class ChangingTaskPanel(MarkedTaskPanel):
             places.setVisible(name in listed)
         if self._params is None:
             return
-        for label in self._params.findChildren(QtWidgets.QLabel):
-            for name, title in labels.items():
-                if label.text().removesuffix(" at the start") == title:
-                    label.setText(f"{title} at the start"
-                                  if name in listed else title)
+        for name, title in labels.items():
+            self._params.rename(name, tr("{} at the start", title)
+                                if name in listed else tr(title))
 
     def _changed(self, name):
         super()._changed(name)

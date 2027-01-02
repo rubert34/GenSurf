@@ -23,6 +23,7 @@ import numpy as np
 import FreeCAD as App
 import Part
 
+from ..words import Words, joined
 from . import line_before
 from .base import (GSFeature, GenSurfError, WARNING, axis_from_link,
                    direction_from_link, make_feature, plane_from_link,
@@ -219,7 +220,7 @@ class Line(Choosing, GSFeature):
         if obj.Reverse and obj.LineType != TO:
             start, way = start + way * (length or 0.0), way.negative()
         a, b = self._ends(obj, start, way, length)
-        self.finding = "\n".join(self._told)
+        self.finding = joined("\n", self._told)
         if abs(b - a) < _NO_LENGTH:
             raise GenSurfError("length-zero", "both ends are at the same "
                                "place", ("Length", "Start", "End"))
@@ -252,8 +253,10 @@ class Line(Choosing, GSFeature):
                 a = -a                          # line goes there instead
         if b < a and obj.EndAt != UP_TO:
             raise GenSurfError(
-                "ends-crossed", f"the line would end {length_text(a - b)} "
-                "before it starts: change the distances",
+                "ends-crossed", Words(
+                    "the line would end {} before it starts: change the "
+                    "distances",
+                    length_text(a - b)),
                 ("Length", "Start", "End"))
         return a, b
 
@@ -322,8 +325,9 @@ class Line(Choosing, GSFeature):
             lean = math.degrees(math.atan2(abs(way.dot(normal)),
                                            flat.Length))
             if lean > 1e-4:
-                self._told.append(f"Laid in from {angle_text(lean)} above "
-                                  "or below")
+                self._told.append(Words(
+                    "Laid in from {} above or below",
+                    angle_text(lean)))
             way = unit(flat)
         if not obj.Angle.Value:
             return start, way, None
@@ -361,8 +365,9 @@ class Line(Choosing, GSFeature):
         edges = [e for e in shape.Edges if not e.Degenerated]
         far, _place, way = nearest_on(edges, start, "DirectionRef")
         self._told.append("The direction is that of the curve " + (
-            "at the point" if far < ON else "where it is nearest to the "
-            f"point, {length_text(far)} away"))
+            "at the point" if far < ON else Words(
+                "where it is nearest to the point, {} away",
+                length_text(far))))
         flat = Part.makeCompound(edges).findPlane(
             1e-5 * max(shape.BoundBox.DiagonalLength, 1e-3))
         return way, None if flat is None else upwards(unit(flat.Axis))
@@ -371,8 +376,10 @@ class Line(Choosing, GSFeature):
         foot, normal = foot_on(shape, start, "DirectionRef")
         far = (foot - start).Length
         if far > ON and not isinstance(shape.Faces[0].Surface, Part.Plane):
-            self._told.append("Square to the surface where it is nearest to "
-                              f"the point, {length_text(far)} away")
+            self._told.append(Words(
+                "Square to the surface where it is nearest to the point, {} "
+                "away",
+                length_text(far)))
         return normal
 
     def _standing(self, obj, start):
@@ -383,9 +390,10 @@ class Line(Choosing, GSFeature):
         foot, normal = foot_on(resolve_linksub(obj.Support), start, "Support")
         far = (foot - start).Length
         if far > ON:
-            self._told.append("Laid parallel to the surface where it is "
-                              f"nearest to the point, {length_text(far)} "
-                              "away")
+            self._told.append(Words(
+                "Laid parallel to the surface where it is nearest to the "
+                "point, {} away",
+                length_text(far)))
         return normal
 
     def _touching_along(self, obj, pick):
@@ -418,7 +426,7 @@ class Line(Choosing, GSFeature):
 
     def _planes(self, obj):
         *line, angle = where_planes_meet(obj, ("Plane1", "Plane2"))
-        self._told.append(f"The planes meet at {angle_text(angle)}")
+        self._told.append(Words("The planes meet at {}", angle_text(angle)))
         return line
 
     def _midway(self, obj):
@@ -428,13 +436,16 @@ class Line(Choosing, GSFeature):
         start = pair.start
         if pair.parallel:
             way = pair.lines[0][1]
-            self._told.append("The lines are parallel, "
-                              f"{length_text(pair.apart)} apart")
+            self._told.append(Words(
+                "The lines are parallel, {} apart",
+                length_text(pair.apart)))
         else:
             if pair.apart > ON:
                 self.report(obj, GenSurfError(
-                    "lines-apart", "the lines pass each other at a distance "
-                    f"of {length_text(pair.apart)}: this one is halfway",
+                    "lines-apart", Words(
+                        "the lines pass each other at a distance of {}: this "
+                        "one is halfway",
+                        length_text(pair.apart)),
                     names, severity=WARNING))
             sides = self.remembered(obj, names)
             if sides is None:
@@ -443,7 +454,9 @@ class Line(Choosing, GSFeature):
                 self.remember(obj, names, sides)
             self.fitting, self.taken = 2, obj.Solution % 2
             way, angle = pair.halved(sides)
-            self._told.append(f"It halves an angle of {angle_text(angle)}")
+            self._told.append(Words(
+                "It halves an angle of {}",
+                angle_text(angle)))
         if obj.From:
             start = start + way * (point_of(obj, "From") - start).dot(way)
         return start, way, None

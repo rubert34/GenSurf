@@ -15,6 +15,7 @@ furthest points of what is left.
 
 import Part
 
+from ..words import Words, joined
 from .base import (WARNING, GenSurfError, GSFeature, curve_wires,
                    make_feature)
 from .extend_surface import joined
@@ -104,10 +105,12 @@ class Untrim(GSFeature):
                 results.append(self._edges(obj, edges))
         if unchanged:
             self.report(obj, GenSurfError(
-                "nothing-to-restore", f"{unchanged[0]} stays as it is: it is "
-                "not trimmed, or nothing in it tells what was cut off",
+                "nothing-to-restore", Words(
+                    "{} stays as it is: it is not trimmed, or nothing in it "
+                    "tells what was cut off",
+                    unchanged[0]),
                 ("Elements",), severity=WARNING))
-        self.finding = "\n".join(dict.fromkeys(notes))
+        self.finding = joined("\n", dict.fromkeys(notes))
         return results[0] if len(results) == 1 else \
             Part.makeCompound(results)
 
@@ -122,7 +125,7 @@ class Untrim(GSFeature):
         kept = holes if obj.Remove == OUTLINE else []
         old = None if obj.FullTurn else _before(source, face, sheet.inside)
         if old is not None:
-            notes.append(f"Limits from {old[0]}")
+            notes.append(Words("Limits from {}", old[0]))
             return within(old[1], kept, sheet.inside) if kept else old[1]
         if None in sheet.own:
             notes.append("No limits of its own: up to the furthest points "
@@ -137,7 +140,7 @@ class Untrim(GSFeature):
         old = None if obj.FullTurn else _before(source, wire, edge.valueAt(
             (edge.FirstParameter + edge.LastParameter) / 2))
         if old is not None:
-            notes.append(f"Limits from {old[0]}")
+            notes.append(Words("Limits from {}", old[0]))
             return old[1]
         return whole_curve(wire, obj.FullTurn)
 
