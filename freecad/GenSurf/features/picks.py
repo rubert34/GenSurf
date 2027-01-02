@@ -30,8 +30,9 @@ import FreeCAD as App
 import Part
 
 PLACES_PROPERTY = "GenSurfPlaces"
-#: 1: containers are not looked at; 2: they are followed
-PLACES = 2
+#: 1: containers are not looked at; 2: they are followed; 3: and a flat face
+#: that gives a direction points out of its solid
+PLACES = 3
 
 _readers = []  # [(feature being built, {(source, path): moved shape})]
 
@@ -44,6 +45,12 @@ def reading(obj):
         yield
     finally:
         _readers.pop()
+
+
+def outward():
+    """Does a flat face point out of its solid, as FreeCAD shows it? For a
+    feature of an older file it points where its plane does, as it did."""
+    return not _readers or getattr(_readers[-1][0], PLACES_PROPERTY, 1) >= 3
 
 
 # -- containers ---------------------------------------------------------------

@@ -21,7 +21,8 @@ import Part
 from .base import GenSurfError
 from .loft_sections import Section
 
-TOUCH_TOL = 1e-4     # largest gap between a rail and a section
+TOUCH_TOL = 1e-4     # a rail nearer to a section meets it there
+CLOSED = 1e-3        # the largest gap that is closed, as Join does
 _COARSE = 200        # samples of the fallback contact search
 _FAULTY = ["Rails", "Sections"]
 
@@ -77,7 +78,7 @@ class CurveRail:
         fracs = []
         for i, wire in enumerate(section_wires):
             gap, f = self.contact(wire)
-            if gap > TOUCH_TOL:
+            if gap > CLOSED:
                 raise GenSurfError(
                     "rail-gap",
                     f"rail {row} does not touch section {i + 1} "

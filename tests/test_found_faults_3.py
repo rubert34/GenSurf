@@ -328,3 +328,93 @@ def test_a_profile_that_touches_its_axis_is_turned(doc):
         5 * math.pi * (math.hypot(5, 3) + math.hypot(5, 5)))
     assert _keys(_revolved(doc, _line((0, 0, 0), (0, 0, 3)))) == [
         "profile-on-axis"]
+
+
+def test_extrude_tells_which_direction_it_took(doc):
+    def extruded(profile, **settings):
+        return _make(doc, "extruded_surface",
+                     Profile=(_put(doc, profile), []), **settings)
+    flat = extruded(_path((0, 0, 0), (5, 0, 0), (5, 5, 0)))
+    assert not flat.Proxy.finding
+    straight = extruded(_line((0, 0, 0), (10, 0, 0)))
+    assert "(0, 0, 1)" in straight.Proxy.finding
+    assert straight.Shape.Area == pytest.approx(100)
+    upright = extruded(_line((0, 0, 0), (0, 0, 10)))
+    assert _keys(upright) == ["profile-along-direction"]
+    upright.Direction = X
+    doc.recompute()
+    assert not _keys(upright) and upright.Shape.Area == pytest.approx(100)
+
+
+# -- the direction that a flat face gives ------------------------------------
+
+def _face_at(box, axis, far):
+    """The name of the side of a box of 10 mm, and the way out of it."""
+    for i, face in enumerate(box.Shape.Faces, 1):
+        if abs(face.CenterOfMass.dot(axis) - far) < 1e-6:
+            return f"Face{i}", axis if far else axis.negative()
+
+
+@pytest.mark.parametrize("axis", (X, Y, UP))
+@pytest.mark.parametrize("far", (0, 10))
+def test_a_flat_side_of_a_solid_points_out_of_it(doc, axis, far):
+    box = _put(doc, Part.makeBox(10, 10, 10))
+    side, out = _face_at(box, axis, far)
+    spot = _put(doc, Part.Vertex(V(5, 5, 5)))
+    moved = _make(doc, "translate", Mode="Direction", Distance="3 mm",
+                  Elements=[(spot, "")], DirectionRef=(box, side))
+    assert (moved.Shape.Vertexes[0].Point - V(5, 5, 5)
+            ).getAngle(out) < 1e-9
+    # one that was made before stays where it is, also when it is upgraded
+    moved.GenSurfPlaces = 2
+    moved.touch()
+    doc.recompute()
+    before = V(moved.Shape.Vertexes[0].Point)
+    assert before.dot(axis) == pytest.approx(8)
+    moved.Proxy.upgrade_algorithm(moved)
+    doc.recompute()
+    assert moved.Shape.Vertexes[0].Point.isEqual(before, 1e-9)
+
+
+# -- what is picked twice, or not quite where it should be -------------------
+
+def test_a_face_that_is_picked_twice_counts_once(doc):
+    plate, box = _put(doc, _plate(0)), _put(doc, Part.makeBox(1, 1, 1))
+    healed = _make(doc, "heal", Elements=[(plate, ["Face1", "Face1"]),
+                                          (plate, "")])
+    assert len(healed.Shape.Faces) == 1
+    solid = _make(doc, "make_solid", Elements=[
+        (box, [f"Face{i}" for i in range(1, 7)]), (box, ["Face1"])])
+    assert solid.Shape.ShapeType == "Solid" and not _keys(solid)
+    assert solid.Shape.Volume == pytest.approx(1)
+
+
+@pytest.mark.parametrize("gap", (5e-4, 9e-4, 2e-3))
+def test_a_rail_may_be_as_far_off_as_join_closes(doc, gap):
+    loft = _make(doc, "loft", Sections=[
+        (_put(doc, _line((0, 0, z), (10, 0, z))), "") for z in (0, 10)],
+        Rails=[(_put(doc, _line((0, gap, 0), (0, gap, 10))), "")])
+    if gap > 1e-3:
+        assert _keys(loft) == ["rail-gap"]
+    else:
+        assert not _keys(loft) and loft.Shape.Area == pytest.approx(100)
+        for x in (0, 10):
+            for z in (0, 10):
+                assert loft.Shape.distToShape(
+                    Part.Vertex(V(x, 0, z)))[0] < 1.1 * gap
+
+
+def test_a_solid_offset_does_not_cross_itself(doc):
+    bend = Part.BSplineCurve()
+    bend.interpolate([V(*p) for p in (
+        (30, 0, 2), (20, 0, 2), (8, 0, 3), (0, 0, 8), (-8, 0, 8),
+        (-12, 0, 0), (-8, 0, -8), (0, 0, -8), (8, 0, -3), (20, 0, -2),
+        (30, 0, -2))])
+    sheet = _put(doc, bend.toShape().extrude(V(0, 10, 0)).Faces[0])
+
+    def offset(distance):
+        return _make(doc, "offset_surface", Source=(sheet, ["Face1"]),
+                     Offset=distance, Reverse=True, MakeSolid=True)
+    assert _keys(offset("2.5 mm")) == ["offset-too-far"]
+    fine = offset("1.5 mm")
+    assert not _keys(fine) and len(fine.Shape.Solids) == 1

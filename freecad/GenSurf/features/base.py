@@ -186,7 +186,10 @@ class GSFeature:
         if not self.can_upgrade(obj):
             return False
         setattr(obj, ALGO_PROPERTY, self.ALGO_VERSION)
-        setattr(obj, PLACES_PROPERTY, PLACES)
+        # 2, not PLACES: what was made with a direction that points into the
+        # solid, and maybe turned round for that, goes on that way
+        setattr(obj, PLACES_PROPERTY,
+                max(getattr(obj, PLACES_PROPERTY, 1), 2))
         obj.touch()
         return True
 
@@ -486,12 +489,14 @@ def direction_from_link(link):
 
 def direction_from_ref(shape):
     """Direction from a picked reference: a straight edge gives its
-    direction, a planar face gives its normal."""
+    direction, a planar face gives its normal, out of a solid."""
     import Part
     if shape.ShapeType == "Edge" and isinstance(shape.Curve, Part.Line):
         return shape.Curve.Direction
     if shape.ShapeType == "Face" and isinstance(shape.Surface, Part.Plane):
-        return shape.Surface.Axis
+        axis = App.Vector(shape.Surface.Axis)
+        return axis.negative() if shape.Orientation == "Reversed" and \
+            picks.outward() else axis
     raise GSFeatureError(
         "direction reference must be a straight edge or a planar face "
         f"(got a {shape.ShapeType})")

@@ -5,8 +5,9 @@ edge/wire profile, yielding a face/shell (never a solid: profiles are open
 curves or unfilled wires by design).
 
 Direction modes:
-  * Auto      — normal of the profile's plane; falls back to Direction if
-                the profile is not planar (e.g. a straight line).
+  * Auto      — normal of the profile's plane; where the profile has none
+                (a straight line, a curve that is not flat), Direction,
+                and the panel says so.
   * Reference — direction taken from DirectionRef: any straight edge gives
                 its direction, any planar face gives its normal.
   * Vector    — the explicit Direction vector.
@@ -14,9 +15,11 @@ Direction modes:
 
 import FreeCAD as App
 
-from .base import (GSFeature, GSFeatureError, resolve_linksub, make_feature,
-                   curve_wires, direction_from_link, profile_plane_normal)
+from .base import (GSFeature, GSFeatureError, GenSurfError, resolve_linksub,
+                   make_feature, curve_wires, direction_from_link, profile_plane_normal)
 from .registry import register
+
+_FLAT = 1e-7    # of length times width: less is no surface
 
 
 class ExtrudedSurface(GSFeature):
@@ -66,7 +69,9 @@ class ExtrudedSurface(GSFeature):
             normal = profile_plane_normal(wires)
             if normal is not None:
                 return App.Vector(normal)
-            # non-planar or straight-line profile: fall back to the vector
+            self.finding = "The profile is straight or not flat, so it has " \
+                "no normal: Direction ({:g}, {:g}, {:g}) is used".format(
+                    *obj.Direction)
         return App.Vector(obj.Direction)
 
     def build(self, obj):
@@ -91,6 +96,12 @@ class ExtrudedSurface(GSFeature):
             # shift for any non-zero LengthRev (negative = start above zero)
             base = wire.translated(d * (-rev)) if abs(rev) > 1e-12 else wire
             results.append(base.extrude(d * total))
+        if sum(r.Area for r in results) <= _FLAT * total * sum(
+                w.Length for w in wires):
+            raise GenSurfError(
+                "profile-along-direction", "the profile runs along the "
+                "direction, so there is no surface: choose another direction",
+                ("Profile", "DirectionMode", "Direction"))
         return results[0] if len(results) == 1 else Part.makeCompound(results)
 
 
