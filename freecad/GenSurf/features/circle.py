@@ -232,8 +232,11 @@ class Circle(Choosing, GSFeature):
         where there is none."""
         ta, tb = circle.parameter(first), circle.parameter(second)
         span = (tb - ta) % _TWO_PI
-        if span < 1e-9:
-            span = _TWO_PI
+        if min(span, _TWO_PI - span) < 1e-9:
+            raise GenSurfError(
+                "arc-without-length", "both picks are reached at the same "
+                "point, so there is no arc between them: choose Whole or "
+                "Angles", ("Extent",))
         turned = span > math.pi if middle is None else \
             (circle.parameter(middle) - ta) % _TWO_PI > span + 1e-9
         start = ta

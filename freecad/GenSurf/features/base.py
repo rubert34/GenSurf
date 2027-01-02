@@ -491,7 +491,8 @@ def direction_from_ref(shape):
     """Direction from a picked reference: a straight edge gives its
     direction, a planar face gives its normal, out of a solid."""
     import Part
-    if shape.ShapeType == "Edge" and isinstance(shape.Curve, Part.Line):
+    if shape.ShapeType == "Edge" and not shape.Degenerated and \
+            isinstance(shape.Curve, Part.Line):
         return shape.Curve.Direction
     if shape.ShapeType == "Face" and isinstance(shape.Surface, Part.Plane):
         axis = App.Vector(shape.Surface.Axis)
@@ -524,11 +525,14 @@ def curve_wires(shape):
     into as many wires as needed.
     """
     import Part
+    edges = [edge for edge in shape.Edges if not edge.Degenerated]
+    if not edges and shape.Edges:   # the pole of a sphere, the tip of a cone
+        raise GenSurfError("no-curve", "what is picked is a single point of a "
+                           "surface, not a curve: pick another edge")
     if shape.ShapeType == "Wire":
         return [shape]
     if shape.ShapeType == "Edge":
         return [Part.Wire([shape])]
-    edges = shape.Edges
     if not edges:
         raise GSFeatureError(
             f"input of type {shape.ShapeType} contains no curves")
@@ -596,14 +600,14 @@ def resolve_linksub(link, expect=None):
         shape = picks.shape_of(obj, subs[0])
     else:
         shape = Part.makeCompound([picks.shape_of(obj, s) for s in subs])
-    _not_empty(obj, shape)
+    not_empty(obj, shape)
     if expect and shape.ShapeType != expect:
         raise GSFeatureError(
             f"expected a {expect}, got {shape.ShapeType} from {obj.Name}")
     return shape
 
 
-def _not_empty(obj, shape):
+def not_empty(obj, shape):
     if shape.isNull():
         raise GenSurfError("input-empty", f"{obj.Label} has no geometry at "
                            "the moment")
@@ -627,7 +631,7 @@ def resolve_linksublist(links, expect=None):
         subs = subs if subs else ("",)
         for sub in subs:
             shape = picks.shape_of(obj, sub)
-            _not_empty(obj, shape)
+            not_empty(obj, shape)
             if expect and shape.ShapeType not in expect:
                 raise GSFeatureError(
                     f"expected {' or '.join(expect)}, got "
