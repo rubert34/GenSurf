@@ -23,7 +23,8 @@ import Part
 
 from .base import (GSFeature, GSFeatureError, GenSurfError, WARNING,
                    KERNEL_ERRORS, curve_wires, direction_from_link,
-                   make_feature, plane_from_link, resolve_linksub)
+                   make_feature, not_empty, plane_from_link,
+                   resolve_linksub)
 from .moves import axes_of, length_text, point_of, unit, wrong
 from .picks import datum, frame, place_of, shape_of
 from .registry import register
@@ -58,6 +59,7 @@ def _vertex_point(link, what):
     if datum(linked) == "Point":
         return place_of(linked).Base
     shape = shape_of(linked, *subs[:1])
+    not_empty(linked, shape)
     if shape.ShapeType != "Vertex":
         if len(shape.Vertexes) == 1:
             shape = shape.Vertexes[0]

@@ -234,3 +234,53 @@ def test_the_length_is_not_measured_at_each_place(monkeypatch):
     off, _where = apart(*runs, 200)
     assert 0.009 < off < 0.02
     assert len(measured) < 10
+
+
+# -- picks that are no more than a point ---------------------------------------
+
+@pytest.mark.parametrize("shape", (
+    Part.makeCone(10, 0, 20), Part.makeSphere(10)))
+def test_the_tip_of_a_cone_is_not_a_curve(doc, shape):
+    """An edge without length stopped the geometry kernel."""
+    source = _put(doc, shape)
+    poles = [n for n, edge in enumerate(shape.Edges, 1) if edge.Degenerated]
+    assert poles
+    out = features.make_two_view_curve(doc)
+    out.Curve2 = (_put(doc, Part.makeLine(V(-20, 0, 3), V(20, 0, 3))), [])
+    for prop in ("Direction1", "Direction2"):
+        out.__setattr__(prop, (_put(doc, Part.makeLine(
+            V(), V(0, 0, 1) if prop[-1] == "1" else V(0, 1, 0))), ["Edge1"]))
+    out.Curve1 = (source, [f"Edge{poles[0]}"])
+    doc.recompute()
+    assert _keys(out) == ["no-curve"]
+    out.Curve1 = (source, [])       # all of it: its poles do not count
+    doc.recompute()
+    assert "internal" not in _keys(out)
+    out.Curve1 = (_put(doc, Part.makeCircle(10)), [])
+    out.Direction1 = (source, [f"Edge{poles[0]}"])
+    doc.recompute()
+    assert _keys(out) and "internal" not in _keys(out)
+
+
+def test_a_polyline_through_an_empty_object(doc):
+    out = features.make_polyline(doc)
+    out.Points = [(doc.addObject("Part::Feature", "Empty"), ("",)),
+                  (_put(doc, Part.Vertex(V(1, 2, 3))), ("Vertex1",))]
+    doc.recompute()
+    assert _keys(out) == ["input-empty"]
+
+
+def test_an_arc_between_twice_the_same_point(doc):
+    """Both picks are reached at one point: no arc, but a whole circle."""
+    source = _put(doc, Part.makeCircle(10))
+    out = features.make_circle(doc)
+    out.CircleType, out.Radius = "Through or touching", 4
+    out.First, out.Second = (source, ["Vertex1"]), (source, ["Edge1"])
+    for extent in ("Arc", "Other arc"):
+        out.Extent = extent
+        doc.recompute()
+        assert _keys(out) == ["arc-without-length"], extent
+    out.Extent = "Whole"
+    doc.recompute()
+    assert not _keys(out)
+    assert out.Shape.Edges[0].Curve.Radius == pytest.approx(4)
