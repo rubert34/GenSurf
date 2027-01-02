@@ -64,15 +64,19 @@ class BlendSurface(GSFeature):
     REQUIRED_LINKS = ("Curve1", "Curve2")
     INPUT_SLOTS = (
         ("Curve1", "First curve", ("Edge", "Wire"), False),
-        ("Support1", "First support (G1 / G2)", ("Face",), True),
+        ("Support1", "First surface to continue (optional)", ("Face",), True),
         ("Curve2", "Second curve", ("Edge", "Wire"), False),
-        ("Support2", "Second support (G1 / G2)", ("Face",), True),
+        ("Support2", "Second surface to continue (optional)", ("Face",), True),
     )
     ENUMS = {
         "Continuity1": CONTINUITY,
         "Continuity2": CONTINUITY,
         "Matching": ("By length", "By parameter"),
     }
+    ADVANCED = ("Matching", "AutoOrient", "Samples")
+    LABELS = {"ReverseTangent1": "Other side 1",
+              "ReverseTangent2": "Other side 2",
+              "AutoOrient": "Match directions", "Samples": "Sections"}
     PROPERTIES = (
         ("App::PropertyLinkSub", "Curve1", "Blend",
          "First boundary curve", None),
@@ -83,9 +87,10 @@ class BlendSurface(GSFeature):
         ("App::PropertyLinkSub", "Support2", "Blend",
          "Support surface of the second curve", None),
         ("App::PropertyEnumeration", "Continuity1", "Blend",
-         "Continuity with the first support; Position without one", None),
+         "How it meets the first surface. Without one it only meets the curve", None),
         ("App::PropertyEnumeration", "Continuity2", "Blend",
-         "Continuity with the second support; Position without one", None),
+         "How it meets the second surface. Without one it only meets the "
+         "curve", None),
         ("App::PropertyBool", "AlignStart1", "Blend",
          "At the start of curve 1, the side edge continues the border of "
          "its support", True),
@@ -99,20 +104,25 @@ class BlendSurface(GSFeature):
          "At curve 2, on the side where curve 1 ends, the side edge "
          "continues the border of its support", True),
         ("App::PropertyFloat", "Tension1", "Blend",
-         "Tension on the first side (0.1 - 5)", 1.0),
+         "How long the surface keeps the direction it starts in on this "
+         "side: 1 is natural, more holds it longer (0.1 to 5)", 1.0),
         ("App::PropertyFloat", "Tension2", "Blend",
-         "Tension on the second side (0.1 - 5)", 1.0),
+         "How long the surface keeps the direction it starts in on this "
+         "side: 1 is natural, more holds it longer (0.1 to 5)", 1.0),
         ("App::PropertyBool", "ReverseTangent1", "Blend",
-         "Flip the departure side on the first support", False),
+         "Leaves the first surface to its other side", False),
         ("App::PropertyBool", "ReverseTangent2", "Blend",
-         "Flip the departure side on the second support", False),
+         "Leaves the second surface to its other side", False),
         ("App::PropertyEnumeration", "Matching", "Blend",
-         "How points on the two curves pair up: by length or by "
-         "parameter", None),
+         "Which points of the two curves are joined: those at equal shares "
+         "of the length, or at equal shares of the curves' own parameter",
+         None),
         ("App::PropertyBool", "AutoOrient", "Blend",
-         "Automatically align the direction of the second curve", True),
+         "Have the second curve run the same way as the first. Off: as it "
+         "was drawn", True),
         ("App::PropertyInteger", "Samples", "Blend",
-         "Number of blend sections (quality vs speed)", 24),
+         "How many sections the surface is fitted to. More follow detailed "
+         "curves more closely, and take longer", 24),
     )
     CUSTOM_PANEL = "blend"
     #: on/off options shown as buttons in one row: (label, tooltip, options)

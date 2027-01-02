@@ -26,18 +26,19 @@ class RevolvedSurface(GSFeature):
     REQUIRED_LINKS = ("Profile", "AxisRef")
     INPUT_SLOTS = (
         ("Profile", "Profile curve or sketch", ("Edge", "Wire"), False),
-        ("AxisRef", "Revolution axis: straight edge or axis", ("Edge",),
+        ("AxisRef", "Axis: straight edge or datum axis", ("Edge",),
          False),
     )
+    LABELS = {"AngleFwd": "Angle", "AngleRev": "Angle, other way"}
     PROPERTIES = (
         ("App::PropertyLinkSub", "Profile", "Revolve",
          "Edge or wire profile to revolve", None),
         ("App::PropertyLinkSub", "AxisRef", "Revolve",
          "Straight edge or datum axis to revolve around", None),
         ("App::PropertyAngle", "AngleFwd", "Revolve",
-         "Angle around the axis", "360 deg"),
+         "How far it turns around the axis; 360° is all the way", "360 deg"),
         ("App::PropertyAngle", "AngleRev", "Revolve",
-         "Angle around the axis, the other way", "0 deg"),
+         "How far it turns the opposite way from the profile", "0 deg"),
     )
 
     def build(self, obj):
@@ -45,7 +46,7 @@ class RevolvedSurface(GSFeature):
         wires = curve_wires(profile)
         base, direction = axis_from_link(obj.AxisRef)
         if direction.Length < 1e-12:
-            raise GSFeatureError("axis direction is null")
+            raise GSFeatureError("the axis has no length")
         direction.normalize()
 
         fwd = obj.AngleFwd.getValueAs("deg").Value

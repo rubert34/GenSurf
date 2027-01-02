@@ -97,17 +97,17 @@ class SweepCircle(Changeable, GSFeature):
     ALGO_VERSION = 2  # 2: smooth, exact sections (see sweep_engine)
     REQUIRED_LINKS = ("Rail1",)
     INPUT_SLOTS = (
-        ("Rail1", "Rail curve 1 / center curve", ("Edge", "Wire"),
+        ("Rail1", "Rail 1", ("Edge", "Wire"),
          False),
-        ("Rail2", "Rail curve 2 / reference curve", ("Edge", "Wire"),
+        ("Rail2", "Rail 2", ("Edge", "Wire"),
          True),
-        ("Rail3", "Rail curve 3 (three rails)", ("Edge", "Wire"),
+        ("Rail3", "Rail 3", ("Edge", "Wire"),
          True),
         ("TangentSurface", "Surface to touch", ("Face",), True),
     ) + CHANGE.slots
     CHANGE = CHANGE
     FIRST = ("Mode",)
-    LABELS = {"Join": "Join with surface", "Angle1": "Angle 1",
+    LABELS = {"Mode": "Type", "Join": "Join with surface", "Angle1": "Angle 1",
               "Angle2": "Angle 2", **CHANGE.labels}
     ENUMS = {
         "Mode": MODES,
@@ -149,6 +149,13 @@ class SweepCircle(Changeable, GSFeature):
                  RADIUS_TOUCH: ("TangentSurface",),
                  ON: ("TangentSurface",)}
         return ("Rail1",) + names.get(obj.Mode, ()) + self.drawn(obj)
+
+    def called(self, obj, prop):
+        """What an input is called in this mode."""
+        return {(TUBE, "Rail1"): "Center rail", (AROUND, "Rail1"):
+                "Center rail", (AROUND, "Rail2"):
+                "Curve that the angles are measured from"}.get(
+                    (obj.Mode, prop))
 
     def unused(self, obj):
         used = {
