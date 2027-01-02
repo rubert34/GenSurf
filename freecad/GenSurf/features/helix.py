@@ -91,14 +91,17 @@ class Helix(GSFeature):
         revs = obj.Revolutions
         if kind == "Pitch and Revolution":
             if pitch < 1e-9 or revs < 1e-9:
-                raise GSFeatureError("pitch and turns have to be larger than 0")
+                raise GSFeatureError(
+                    "pitch and turns have to be larger than 0")
             height = pitch * revs
         elif kind == "Height and Pitch":
             if pitch < 1e-9 or height < 1e-9:
-                raise GSFeatureError("height and pitch have to be larger than 0")
+                raise GSFeatureError(
+                    "height and pitch have to be larger than 0")
         else:  # Height and Revolution
             if height < 1e-9 or revs < 1e-9:
-                raise GSFeatureError("height and turns have to be larger than 0")
+                raise GSFeatureError(
+                    "height and turns have to be larger than 0")
             pitch = height / revs
 
         taper = obj.TaperAngle.getValueAs("deg").Value

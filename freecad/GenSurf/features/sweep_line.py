@@ -225,10 +225,12 @@ class SweepLine(Changeable, GSFeature):
         if not self.changes(obj, *_LENGTHS) and all(
                 getattr(obj, name).getValueAs("mm").Value < 1e-9
                 for name in _LENGTHS):
-            raise GSFeatureError("both lengths are zero: enter Length 1, Length 2 or both")
+            raise GSFeatureError("both lengths are zero: enter Length 1, "
+                                 "Length 2 or both")
         if mode == CURVE:
             if not obj.Rail2:
-                raise GSFeatureError("pick the curve that the angle is measured from")
+                raise GSFeatureError("pick the curve that the angle is "
+                                     "measured from")
             wires.append(rail_wire(obj.Rail2, "reference curve"))
         rails = Rails(wires)
         at = self.along(obj, rails)
@@ -364,7 +366,8 @@ class SweepLine(Changeable, GSFeature):
 
         # angle-driven modes need a length
         if l1 < 1e-9 and l2 < 1e-9:
-            raise GSFeatureError("both lengths are zero: enter Length 1, Length 2 or both")
+            raise GSFeatureError("both lengths are zero: enter Length 1, "
+                                 "Length 2 or both")
         ang = math.radians(obj.Angle.getValueAs("deg").Value)
         tg = tangents(p_pts)
 
@@ -395,7 +398,7 @@ class SweepLine(Changeable, GSFeature):
             if d_p.Length < 1e-9:
                 raise GSFeatureError(
                     "the rail runs along the direction somewhere, so no "
-                        "angle can be measured there")
+                    "angle can be measured there")
             d_p.normalize()
             e = t.cross(d_p)
             d = d_p * math.cos(ang) + e * math.sin(ang)

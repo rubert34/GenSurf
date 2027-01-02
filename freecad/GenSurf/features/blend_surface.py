@@ -87,7 +87,8 @@ class BlendSurface(GSFeature):
         ("App::PropertyLinkSub", "Support2", "Blend",
          "Support surface of the second curve", None),
         ("App::PropertyEnumeration", "Continuity1", "Blend",
-         "How it meets the first surface. Without one it only meets the curve", None),
+         "How it meets the first surface. Without one it only meets the "
+         "curve", None),
         ("App::PropertyEnumeration", "Continuity2", "Blend",
          "How it meets the second surface. Without one it only meets the "
          "curve", None),
