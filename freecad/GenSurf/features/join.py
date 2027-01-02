@@ -106,10 +106,11 @@ class Join(GSFeature):
             try:
                 surfaces = shape_of(linked, subs[0] if subs else "").Faces
             except Exception:  # noqa: BLE001 - gone: the next one tells
-                continue
-            return names if surfaces else {
-                "CheckManifold", "CheckTangency", "AngularThreshold",
-                "Simplify"}
+                surfaces = None
+            if surfaces is not None:
+                return names if surfaces else {
+                    "CheckManifold", "CheckTangency", "AngularThreshold",
+                    "Simplify"}
         return names
 
     @staticmethod

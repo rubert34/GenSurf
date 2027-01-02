@@ -1,5 +1,7 @@
 """pytest plugin: after each test, recompute everything once more: shapes, names and issues must stay"""
-import os, pytest, collections, time
+import time
+
+import pytest
 found=[]; n=[0,0]
 def state(o):
     s=o.Shape

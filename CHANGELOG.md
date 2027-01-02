@@ -5,7 +5,7 @@ All notable changes to GenSurf. Versions follow the addon version in
 Entries before 0.29 are back-filled from the git history and use the
 current names of the operators.
 
-## [Unreleased]
+## [0.35.0] — 2027-01-02
 
 ### Added
 - New Sketch, FreeCAD's own, is in the Curves toolbar. The sketch goes on the

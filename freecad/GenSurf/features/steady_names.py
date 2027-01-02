@@ -63,8 +63,7 @@ def without(shape, helpers):
         full = passed.sub(";:H", full)
         if not _NUMBER.search(full) and not _RANDOM.search(full):
             found.setdefault(full, []).append(names[name])
-    return {f"GS{elements[0][0]}"
-            f"{hashlib.sha1(full.encode()).hexdigest()[:16]}": elements[0]
+    return {f"GS{elements[0][0]}{_short(full)[:16]}": elements[0]
             for full, elements in found.items() if len(elements) == 1}
 
 
@@ -124,7 +123,12 @@ def _inputs(obj):
     if not found:
         return ""
     text = "|".join(sorted(found))
-    return "-" + hashlib.sha1(text.encode()).hexdigest()[:10]
+    return "-" + _short(text)[:10]
+
+
+def _short(text):
+    """A long text as a short one that is the same each time."""
+    return hashlib.sha1(text.encode(), usedforsecurity=False).hexdigest()
 
 
 def _pieces(shape):
