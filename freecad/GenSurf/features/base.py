@@ -108,6 +108,9 @@ class GSFeature:
     #: the first value is the default.
     ENUMS = {}
 
+    #: what the last build found out, for the panel
+    finding = ""
+
     def __init__(self, obj):
         obj.Proxy = self
         self.Type = self.TYPE_ID
@@ -330,7 +333,7 @@ class GSFeature:
             self._arrangement != picks.arrangement(obj)
 
     def execute(self, obj):
-        self._issues = []
+        self._issues, self.finding = [], ""
         self._arrangement = picks.arrangement(obj)
         self._left_behind = False
         missing = [n for n in self.required(obj) if not getattr(obj, n, None)]
@@ -380,7 +383,7 @@ class GSFeature:
             return  # feature idles (incomplete inputs signalled by build)
         if not shape.isValid():
             shape.fix(1e-7, 1e-7, 1e-7)
-            if not shape.isValid():
+            if shape.isNull() or not shape.isValid():
                 err = GenSurfError("invalid-shape",
                                    f"{obj.Name}: invalid shape produced")
                 self._issues.append(err)

@@ -1,0 +1,330 @@
+"""More cases that once gave a wrong result without a word, or were refused
+for no reason, in the older tools."""
+
+import math
+
+import FreeCAD as App
+import Part
+import pytest
+
+from freecad.GenSurf import features
+
+V = App.Vector
+X, Y, UP = V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)
+
+
+def _put(doc, shape):
+    obj = doc.addObject("Part::Feature", "In")
+    obj.Shape = shape
+    return obj
+
+
+def _line(*ends):
+    return Part.makeLine(*(V(*p) for p in ends))
+
+
+def _path(*points):
+    return Part.makePolygon([V(*p) for p in points])
+
+
+def _plane(doc, position, normal):
+    """A plane without end."""
+    plane = doc.addObject("App::Plane", "Plane")
+    plane.Placement = App.Placement(V(*position),
+                                    App.Rotation(UP, V(*normal)))
+    return plane, [""]
+
+
+def _make(doc, kind, **settings):
+    """A tool with its settings, built."""
+    obj = getattr(features, f"make_{kind}")(doc)
+    for name, value in settings.items():
+        setattr(obj, name, value)
+    doc.recompute()
+    return obj
+
+
+def _keys(obj):
+    return [issue.key for issue in obj.Proxy.issues()]
+
+
+def _points(shape):
+    return sorted(tuple(round(x, 6) + 0.0 for x in v.Point)
+                  for v in shape.Vertexes)
+
+
+# -- where two elements meet -------------------------------------------------
+
+@pytest.mark.parametrize("position, normal, at", (
+    ((500, 0, 0), (1, 0, 0), 500), ((0, 0, 0), (1, 0, 0), 0),
+    ((-3e4, 0, 0), (1, 0, 0), -3e4),
+    ((0, 0, 1e4), (0.01, 0, 1), 1e6)))
+def test_two_planes_without_end_meet_wherever_they_are(
+        doc, position, normal, at):
+    out = _make(doc, "intersection", Element1=_plane(doc, position, normal),
+                Element2=_plane(doc, (0, 0, 0), (0, 0, 1)))
+    assert not _keys(out) and out.Shape.Length > 100
+    for end in out.Shape.Vertexes:
+        assert end.Z == pytest.approx(0, abs=1e-6)
+        assert end.X == pytest.approx(at, abs=1e-6)
+
+
+def test_planes_that_lie_alike_do_not_meet(doc):
+    out = _make(doc, "intersection",
+                Element1=_plane(doc, (0, 0, 7), (0, 0, 1)),
+                Element2=_plane(doc, (0, 0, 0), (0, 0, 1)))
+    assert _keys(out) == ["no-intersection"]
+
+
+@pytest.mark.parametrize("skew", (False, True))
+@pytest.mark.parametrize("height", (0, 2))
+def test_lines_that_are_extended_meet_where_they_come_closest(
+        doc, skew, height):
+    out = _make(doc, "intersection",
+                Element1=(_put(doc, _line((0, 0, 0), (10, 0, 0))), "Edge1"),
+                Element2=(_put(doc, _line((0, 10, height), (10, 9, height))),
+                          "Edge1"),
+                ExtendLinear1=True, ExtendLinear2=True,
+                NonCoplanarSegments=skew)
+    if height and not skew:
+        assert _keys(out) == ["no-intersection"]
+    else:
+        assert _points(out.Shape) == [(100, 0, height / 2)]
+
+
+@pytest.mark.parametrize("whole, other, at", (
+    (Part.Wire([_line((0, 0, 0), (10, 0, 0))]),
+     _line((20, -5, 0), (20, 5, 0)), (20, 0, 0)),
+    (Part.Shell([Part.makePlane(10, 10)]),
+     _line((20, 5, -5), (20, 5, 5)), (20, 5, 0))))
+def test_what_consists_of_one_straight_piece_is_extended(
+        doc, whole, other, at):
+    out = _make(doc, "intersection", Element1=(_put(doc, whole), []),
+                Element2=(_put(doc, other), []), ExtendLinear1=True)
+    assert _points(out.Shape) == [at]
+
+
+@pytest.mark.parametrize("how, points", (
+    ("Curve", [(0, 0, 0), (5, 0, 0), (8, 0, 0)]),
+    ("Points", [(0, 0, 0), (5, 0, 0), (8, 0, 0)])))
+def test_a_curve_that_lies_in_a_surface_and_crosses_it_too(doc, how, points):
+    curve = _path((0, 0, 0), (5, 0, 0), (5, 0, 5), (8, 0, 5), (8, 0, -5))
+    out = _make(doc, "intersection", Element1=(_put(doc, curve), []),
+                Element2=(_put(doc, Part.makePlane(40, 40, V(-20, -20, 0))),
+                          "Face1"), CurveResult=how)
+    assert _points(out.Shape) == points
+    assert out.Shape.Length == pytest.approx(5 if how == "Curve" else 0)
+
+
+# -- borders that do not quite touch -----------------------------------------
+
+def _plate(x, y=0.0, z=0.0):
+    return Part.makePlane(10, 10, V(x, y, z))
+
+
+def _mirrored(doc, *shapes):
+    """Joined with the image on the other side of x = 0."""
+    return _make(doc, "symmetry", Reference=_plane(doc, (0, 0, 0), (1, 0, 0)),
+                 Elements=[(_put(doc, shape), "") for shape in shapes],
+                 Result="Joined")
+
+
+def test_halves_join_over_a_small_gap(doc):
+    out = _mirrored(doc, _plate(4e-4))
+    assert len(out.Shape.Shells) == 1 and len(out.Shape.Faces) == 2
+    assert not _keys(out)
+    out = _mirrored(doc, Part.makeBox(10, 10, 10, V(4e-4, 0, 0)))
+    assert len(out.Shape.Solids) == 1 and not _keys(out)
+    out = _mirrored(doc, _line((4e-4, 0, 0), (5, 5, 0)))
+    assert len(out.Shape.Wires) == 1 and len(out.Shape.Edges) == 2
+
+
+def test_halves_that_only_touch_are_told(doc):
+    leaning = Part.Face(_path((0, 0, 0), (10, 0, 0), (10, 10, 0),
+                              (0.5, 10, 0), (0, 0, 0)))
+    assert _keys(_mirrored(doc, leaning)) == ["halves-apart"]
+    assert _keys(_mirrored(doc, _plate(0), _plate(1, 20))) == ["halves-apart"]
+    # each half in two pieces, and both of them joined
+    assert not _keys(_mirrored(doc, _plate(0), _plate(0, 20)))
+
+
+@pytest.mark.parametrize("gap", (0.0, 5e-4, 5e-3))
+def test_the_border_goes_on_where_a_gap_was_joined(doc, gap):
+    joined = _make(doc, "join", MergingDistance="0.01 mm",
+                   Elements=[(_put(doc, _plate(x)), "") for x in (
+                       0, 10 + gap)])
+    free = [i for i, e in enumerate(joined.Shape.Edges, 1)
+            if len(joined.Shape.ancestorsOfType(e, Part.Face)) == 1]
+    assert len(free) == 6
+    for i in free:
+        for how in ("Connected", "Whole boundary"):
+            out = _make(doc, "boundary_curves", Edge=(joined, [f"Edge{i}"]),
+                        Propagation=how).Shape
+            assert out.ShapeType == "Wire" and out.isClosed()
+            assert out.Length == pytest.approx(60, abs=0.02)
+    # and it is cut at the joint or beyond it
+    ends = [f"Vertex{i}" for i, v in enumerate(joined.Shape.Vertexes, 1)
+            if abs(v.Y) < 1e-6 and abs(v.X - 10) > 1]
+    bottom = next(i for i in free
+                  if joined.Shape.Edges[i - 1].BoundBox.YMax < 1e-6)
+    out = _make(doc, "boundary_curves", Edge=(joined, [f"Edge{bottom}"]),
+                Limit1=(joined, [ends[0]]), Limit2=(joined, [ends[1]])).Shape
+    assert out.ShapeType == "Wire" and len(out.Edges) == 2
+    assert out.Length == pytest.approx(20, abs=0.02)
+
+
+# -- what the panel is told --------------------------------------------------
+
+def test_join_tells_which_input_it_left_out(doc):
+    plate = _put(doc, _plate(0))
+    out = _make(doc, "join", Elements=[(plate, ["Face1", "Face99"])],
+                IgnoreErroneous=True)
+    assert len(out.Shape.Faces) == 1
+    assert _keys(out) == ["input-skipped"]
+    assert "Face99" in out.Proxy.issues()[0].message
+
+
+def test_a_pick_of_several_curves_is_told(doc):
+    def two(z):
+        return _put(doc, Part.makeCompound([
+            _line((0, y, z), (10, y, z)) for y in (0, 20)]))
+    one = _put(doc, _line((0, 0, 10), (10, 0, 10)))
+    blend = _make(doc, "blend_surface", Curve1=(two(0), []), Curve2=(one, []))
+    assert "several-curves" in _keys(blend) and blend.Shape.Faces
+    loft = _make(doc, "loft", Sections=[(two(0), ""), (one, "")])
+    assert "several-curves" in _keys(loft) and loft.Shape.Faces
+
+
+def test_loft_tells_that_a_support_in_between_does_nothing(doc):
+    plate = _put(doc, _plate(0, z=10))
+    loft = _make(doc, "loft", Sections=[
+        (_put(doc, _line((0, 0, 0), (10, 0, 0))), ""), (plate, "Edge2"),
+        (_put(doc, _line((0, 0, 20), (10, 0, 20))), "")],
+        SectionSupports=[(plate, "Face1")], SectionSupportRows=[1],
+        SectionContinuities=[0, 1, 0])
+    assert "support-in-between" in _keys(loft)
+
+
+def test_what_was_found_is_forgotten_at_the_next_build(doc):
+    one, two = (_put(doc, Part.makeBox(1, 1, 1, V(x, 0, 0))) for x in (0, 5))
+    solid = _make(doc, "make_solid", Elements=[(one, ""), (two, "")])
+    assert solid.Proxy.finding == "2 separate solids."
+    solid.Elements = [(one, "")]
+    doc.recompute()
+    assert solid.Proxy.finding == ""
+
+
+# -- what was selected before the tool was started ---------------------------
+
+def _shared_out(doc, tool, *picks):
+    from freecad.GenSurf.features.slots import share_out
+    slots = _make(doc, tool).Proxy.INPUT_SLOTS
+    return {name: [sub for _obj, sub in taken] for name, taken in share_out(
+        [(s[0], s[2], s[3], len(s) > 4 and s[4]) for s in slots],
+        picks).items()}
+
+
+def test_each_input_takes_the_first_selected_thing_that_fits(doc):
+    box = _put(doc, Part.makeBox(10, 10, 10))
+    assert _shared_out(doc, "blend_surface", (box, "Edge1"),
+                       (box, "Edge5")) == {
+        "Curve1": ["Edge1"], "Curve2": ["Edge5"]}
+    assert _shared_out(doc, "bridge_curve", (box, "Vertex1"),
+                       (box, "Vertex5")) == {
+        "Point1": ["Vertex1"], "Point2": ["Vertex5"]}
+    assert _shared_out(doc, "projected_curve", (box, "Face1"),
+                       (box, "Edge9")) == {
+        "Base": ["Edge9"], "Support": ["Face1"]}
+    assert _shared_out(doc, "isoparametric_curve", (box, "Vertex1"),
+                       (box, "Face2"), (box, "Face1")) == {
+        "Surfaces": ["Face2", "Face1"], "Points": ["Vertex1"]}
+
+
+def test_whole_objects_go_where_they_fit(doc):
+    from freecad.GenSurf.features.slots import share_out
+    plate = _put(doc, _plate(0)), ""
+    curve = _put(doc, _line((0, 0, 1), (10, 0, 1))), ""
+    datum = _plane(doc, (0, 0, 0), (0, 0, 1))[0], ""
+    slots = (("Base", ("Edge", "Wire"), False, False),
+             ("Support", ("Face", "Shell"), False, False))
+    assert share_out(slots, [plate, curve]) == {
+        "Base": [curve], "Support": [plate]}
+    assert share_out(slots, [datum, curve]) == {
+        "Base": [curve], "Support": [datum]}
+    # what fits nowhere goes to the input that is needed, which tells why
+    assert share_out(slots[:1], [plate]) == {"Base": [plate]}
+
+
+# -- options without effect --------------------------------------------------
+
+def test_options_that_do_nothing_are_hidden(doc):
+    curves = _make(doc, "join", Elements=[
+        (_put(doc, _line((0, 0, 0), (1, 0, 0))), "")])
+    assert curves.Proxy.unused(curves) == {
+        "CheckManifold", "CheckTangency", "AngularThreshold", "Simplify"}
+    plates = _make(doc, "join", Elements=[(_put(doc, _plate(0)), "")])
+    assert plates.Proxy.unused(plates) == {"AngularThreshold"}
+    plates.CheckTangency = True
+    assert not plates.Proxy.unused(plates)
+    border = _make(doc, "boundary_curves", Propagation="Whole boundary")
+    assert border.Proxy.unused(border) == {"Limit1", "Limit2", "CornerAngle"}
+    border.Propagation = "Tangent"
+    assert not border.Proxy.unused(border)
+
+
+# -- a surface's own lines ---------------------------------------------------
+
+@pytest.mark.parametrize("point, along, ends", (
+    ((15, 5, 0), "V", [(10, 0, 0), (10, 10, 0)]),
+    ((15, 5, 0), "U", [(0, 5, 0), (10, 5, 0)]),
+    ((-3, 20, 1), "U", [(0, 10, 0), (10, 10, 0)]),
+    ((4, 5, 3), "V", [(4, 0, 0), (4, 10, 0)])))
+def test_a_line_through_a_point_beside_the_face_is_on_it(
+        doc, point, along, ends):
+    out = _make(doc, "isoparametric_curve", Where="Points", Lines=along,
+                Surfaces=[(_put(doc, _plate(0)), "Face1")],
+                Points=[(_put(doc, Part.Vertex(V(*point))), "Vertex1")])
+    assert _points(out.Shape) == ends
+
+
+# -- loft --------------------------------------------------------------------
+
+@pytest.mark.parametrize("ruled", (False, True))
+@pytest.mark.parametrize("longer, faces", ((0, 4), (1e-3, 4), (0.5, 6)))
+def test_a_loft_has_no_faces_too_narrow_to_see(doc, ruled, longer, faces):
+    low, high = (_put(doc, _path(
+        (0, 0, z), (10, 0, z), (10, y, z), (0, y, z), (0, 0, z)))
+        for z, y in ((0, 20), (10, 20 + longer)))
+    out = _make(doc, "loft", Sections=[(low, ""), (high, "")],
+                Matching="By length", Ruled=ruled)
+    assert len(out.Shape.Faces) == faces
+    assert len(out.Shape.Shells) == 1
+    for section in (low, high):
+        for spot in section.Shape.discretize(50):
+            assert out.Shape.distToShape(Part.Vertex(spot))[0] < 1e-6
+
+
+# -- revolve and extrude -----------------------------------------------------
+
+def _revolved(doc, profile, angle="360 deg"):
+    return _make(doc, "revolved_surface", Profile=(_put(doc, profile), []),
+                 AxisRef=(_put(doc, _line((0, 0, -5), (0, 0, 5))), "Edge1"),
+                 AngleFwd=angle)
+
+
+@pytest.mark.parametrize("profile", (
+    _line((-3, 0, 0), (5, 0, 8)), _line((-3, 0, 0), (5, 0, 0)),
+    _path((-3, 0, 0), (0, 0, 3), (5, 0, 8)), Part.makeCircle(5, V(2, 0, 0), Y)))
+def test_a_profile_that_crosses_its_axis_is_told(doc, profile):
+    for angle in ("360 deg", "90 deg"):
+        out = _revolved(doc, profile, angle)
+        assert _keys(out) == ["profile-crosses-axis"] and out.Shape.isNull()
+
+
+def test_a_profile_that_touches_its_axis_is_turned(doc):
+    out = _revolved(doc, _path((5, 0, 0), (0, 0, 3), (5, 0, 8)))
+    assert not _keys(out) and len(out.Shape.Faces) == 2
+    assert out.Shape.Area == pytest.approx(
+        5 * math.pi * (math.hypot(5, 3) + math.hypot(5, 5)))
+    assert _keys(_revolved(doc, _line((0, 0, 0), (0, 0, 3)))) == [
+        "profile-on-axis"]

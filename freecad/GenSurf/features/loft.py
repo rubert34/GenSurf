@@ -170,15 +170,15 @@ class Loft(GSFeature):
                 out.append((linked, sub))
         return out
 
-    @staticmethod
-    def _as_wires(shapes, what):
+    def _as_wires(self, obj, shapes, prop):
         wires = []
         for shape in shapes:
             ws = curve_wires(shape)
             if len(ws) > 1:
-                App.Console.PrintWarning(
-                    f"[GenSurf] {what}: multiple curves in one pick, "
-                    "using the first\n")
+                self.report(obj, GenSurfError(
+                    "several-curves", f"pick {len(wires) + 1} consists of "
+                    f"{len(ws)} separate curves: the first one is used",
+                    [prop], severity=WARNING))
             wires.append(ws[0])
         return wires
 
@@ -584,7 +584,7 @@ class Loft(GSFeature):
         sections = resolve_linksublist(obj.Sections)
         if len(sections) < 2:
             raise GSFeatureError("pick at least two section curves")
-        wires = self._as_wires(sections, "sections")
+        wires = self._as_wires(obj, sections, "Sections")
 
         rails_raw = resolve_linksublist(obj.Rails) if obj.Rails else []
         current = self.algo_version(obj) >= 6
@@ -598,7 +598,7 @@ class Loft(GSFeature):
         if len(rails_raw) > 2 and not current:
             raise GSFeatureError(
                 "up to two rails are supported for now")
-        rail_wires = self._as_wires(rails_raw, "rails") \
+        rail_wires = self._as_wires(obj, rails_raw, "Rails") \
             if rails_raw else []
 
         # end-continuity constraints apply to the first and last sections
@@ -606,10 +606,10 @@ class Loft(GSFeature):
         n_rows = len(self._entries_flat(obj.Sections))
         for mid in range(1, max(n_rows - 1, 1)):
             if mid < len(sec_conts) and sec_conts[mid] > 0:
-                App.Console.PrintWarning(
-                    "[GenSurf] Loft: continuity on a MIDDLE "
-                    f"section (row {mid + 1}) has no effect — only the "
-                    "first and last sections take supports\n")
+                self.report(obj, GenSurfError(
+                    "support-in-between", f"the support of section {mid + 1} "
+                    "has no effect: only the first and the last section can "
+                    "have one", ["SectionSupports"], severity=WARNING))
         sup_first, c_first = self._row_support(
             obj.SectionSupports, obj.SectionSupportRows, sec_conts,
             0, "section")
@@ -803,7 +803,8 @@ class Loft(GSFeature):
                     for k in range(len(rails))}
         spine = None
         if obj.Spine:
-            wire, = self._as_wires(resolve_linksublist([obj.Spine]), "spine")
+            wire, = self._as_wires(
+                obj, resolve_linksublist([obj.Spine]), "Spine")
             spine = loft_sections.Section.from_wire(wire)
         try:
             loft = loft_engine.Loft(

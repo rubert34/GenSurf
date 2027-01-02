@@ -486,6 +486,92 @@ def zebra_stripes():
         App.closeDocument(doc.Name)
 
 
+def zebra_on_what_is_deleted():
+    """Zebra: a deleted object takes its stripes along and brings back one
+    set; without the only chosen one it is off."""
+    from freecad.GenSurf.ui import zebra
+    doc = App.newDocument("SmokeZebraDeleted")
+    doc.UndoMode = 1
+    wait = QtCore.QEventLoop()
+
+    def pause():
+        QtCore.QTimer.singleShot(400, wait.quit)
+        wait.exec()
+
+    def stripes():
+        return {o.Name: len(zebra._parts(o.ViewObject.RootNode, zebra._MARK))
+                for o in doc.Objects}
+    try:
+        for name in ("One", "Two"):
+            doc.addObject("Part::Feature", name).Shape = Part.makeSphere(5)
+        doc.recompute()
+        zebra.switch_on(doc)
+        usual = stripes()
+        doc.openTransaction("delete")
+        doc.removeObject("One")
+        doc.commitTransaction()
+        pause()
+        doc.undo()
+        pause()
+        if stripes() != usual or not usual["One"]:
+            raise RuntimeError(f"{usual}, after undo {stripes()}")
+        zebra.switch_on(doc, [doc.One])
+        doc.removeObject("One")
+        pause()
+        if zebra.running(doc) or stripes() != {"Two": 0}:
+            raise RuntimeError(f"still on: {stripes()}")
+        return "off with the last one"
+    finally:
+        zebra.switch_off(doc)
+        App.closeDocument(doc.Name)
+
+
+def selected_before_the_tool():
+    """What is selected goes where it fits; a second click adds nothing;
+    the Extract panel says what is wrong."""
+    from freecad.GenSurf.ui import commands
+    doc = App.ActiveDocument
+    box = doc.addObject("Part::Feature", "SmokeBefore")
+    box.Shape = Part.makeBox(10, 10, 10)
+    doc.recompute()
+    told = []
+    for command, picks, filled in (
+            ("GenSurf_Blend", ("Edge1", "Edge5"), ("Curve1", "Curve2")),
+            ("GenSurf_BridgeCurve", ("Vertex1", "Vertex5"),
+             ("Point1", "Point2")),
+            ("GenSurf_Projection", ("Face6", "Edge9"), ("Support", "Base"))):
+        Gui.Selection.clearSelection()
+        for sub in picks:
+            Gui.Selection.addSelection(doc.Name, box.Name, sub)
+        commands._COMMANDS[command].Activated()
+        panel = _active_panel()
+        now = [getattr(panel.obj, name) for name in filled]
+        panel.reject()
+        if now != [(box, [sub]) for sub in picks]:
+            told.append(f"{command}: {now}")
+    Gui.Selection.clearSelection()
+    commands._COMMANDS["GenSurf_Heal"].Activated()
+    panel = _active_panel()
+    for _n in range(2):
+        panel.addSelection(doc.Name, box.Name, "Face1", (0, 0, 0))
+    if panel.obj.Elements != [(box, ("Face1",))]:
+        told.append(f"picked twice: {panel.obj.Elements}")
+    panel.reject()
+    commands._COMMANDS["GenSurf_Extract"].Activated()
+    panel = _active_panel()
+    panel.addSelection(doc.Name, box.Name, "Edge1", (0, 0, 0))
+    fine = panel.notes.text()
+    panel.obj.Elements = [(box, ["Edge99"])]
+    panel._recompute()
+    if fine or "Edge99" not in panel.notes.text():
+        told.append(f"Extract says {fine!r}, {panel.notes.text()!r}")
+    panel.reject()
+    doc.removeObject(box.Name)
+    if told:
+        raise RuntimeError("; ".join(told))
+    return "two edges, two corners, a face and an edge"
+
+
 def cut_by_clicking():
     """Cut: two cutters, and a click on the part to keep."""
     from freecad.GenSurf.ui import commands
@@ -1497,6 +1583,8 @@ def run():
         check("extend several edges", extend_several_edges)
         check("cut by clicking", cut_by_clicking)
         check("zebra stripes", zebra_stripes)
+        check("zebra on what is deleted", zebra_on_what_is_deleted)
+        check("selected before the tool", selected_before_the_tool)
         check("nothing left half done", nothing_left_half_done)
         check("developable surface", developable_panel)
         check("blend corners", blend_corners)
