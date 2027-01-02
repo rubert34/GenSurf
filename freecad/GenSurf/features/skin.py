@@ -115,7 +115,12 @@ class Skin:
 
     def inside(self, u, v, near=1e-3):
         """Are parameters on the face, within its borders or near them?"""
-        return self.face.isPartOfDomain(*self.in_range((u, v))) or \
+        at = np.asarray(self.in_range((u, v)))
+        # the kernel lets pass what is 1e-7 outside, in parameters: where
+        # these run from 0 to 1 that is 0.1 mm for each km of the surface
+        within = (at >= self.range[:, 0]).all() and \
+            (at <= self.range[:, 1]).all()
+        return within and self.face.isPartOfDomain(*at) or \
             self.face.distToShape(
                 Part.Vertex(self.surface.value(u, v)))[0] < near
 
