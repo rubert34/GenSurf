@@ -154,24 +154,15 @@ def whole_of(source, sub=""):
     return known[key]
 
 
-class Gone(LookupError):
-    """A picked sub-element is not in its object any more."""
-
-    def __init__(self, source, sub):
-        super().__init__(f"{sub} of {source.Label}")
-        self.source, self.sub = source, sub
-
-
 def shape_of(source, sub=""):
     """The picked sub-element, or the whole shape."""
     element = split_path(sub)[1]
-    shape = whole_of(source, sub)
-    if not element:
-        return shape
     try:
-        return shape.getElement(element)
-    except Exception as err:    # which kind depends on what is missing
-        raise Gone(source, sub) from err
+        shape = whole_of(source, sub)
+        return shape.getElement(element) if element else shape
+    except Exception:   # FreeCAD says it in several ways
+        from .base import gone      # which needs this module itself
+        raise gone(source, sub) from None
 
 
 def place_of(source):

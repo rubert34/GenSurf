@@ -380,10 +380,6 @@ class OnStretches:
         plane = is_datum_plane(place)
         if datum(link[0]) != "Plane":
             shape = resolve_linksub(place)
-            if shape.isNull():
-                raise GenSurfError(
-                    "limits-kind", f"{link[0].Label}, a limit, has no "
-                    "geometry", ("Limits",))
         if plane:
             return Limit(_endless(
                 Part.Plane(*plane_from_link(place)), chains))

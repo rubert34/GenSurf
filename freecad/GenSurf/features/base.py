@@ -361,13 +361,11 @@ class GSFeature:
                 shape = self.build(obj)
             if shape is not None and not shape.isNull():
                 shape = self._settled(obj, shape)
-        except (GenSurfError, picks.Gone) as err:
-            if isinstance(err, picks.Gone):
-                err = _gone(err.source, [err.sub])
+        except GenSurfError as err:
             err.severity = ERROR  # raised = no geometry
             self._issues.append(err)
             self._print(obj, err)
-            raise err
+            raise
         except Exception as err:    # said in the panel, not only in the log
             self._issues.append(GenSurfError(
                 "internal", "this did not work, for a reason GenSurf does "
@@ -592,26 +590,32 @@ def resolve_linksub(link, expect=None):
     obj, subs = link
     if getattr(obj, "Shape", None) is None:
         raise GSFeatureError(f"{obj.Name} carries no geometry")
-    try:
-        if not subs:
-            shape = picks.shape_of(obj)
-        elif len(subs) == 1:
-            shape = picks.shape_of(obj, subs[0])
-        else:
-            shape = Part.makeCompound([picks.shape_of(obj, s) for s in subs])
-    except Exception:
-        raise _gone(obj, subs)
+    if not subs:
+        shape = picks.shape_of(obj)
+    elif len(subs) == 1:
+        shape = picks.shape_of(obj, subs[0])
+    else:
+        shape = Part.makeCompound([picks.shape_of(obj, s) for s in subs])
+    _not_empty(obj, shape)
     if expect and shape.ShapeType != expect:
         raise GSFeatureError(
             f"expected a {expect}, got {shape.ShapeType} from {obj.Name}")
     return shape
 
 
-def _gone(obj, subs):
-    names = " and ".join(sub.rsplit(".", 1)[-1] for sub in subs if sub)
+def _not_empty(obj, shape):
+    if shape.isNull():
+        raise GenSurfError("input-empty", f"{obj.Label} has no geometry at "
+                           "the moment")
+
+
+def gone(obj, sub):
+    """The error for a pick that obj does not have any more. FreeCAD puts a
+    question mark before the name of one that it has missed."""
+    name = sub.rsplit(".", 1)[-1].lstrip("?") or "the shape"
     return GenSurfError(
-        "input-gone", f"{names or 'the shape'} of {obj.Label} is no longer "
-        "there, because the object has changed: pick it again")
+        "input-gone", f"{name} of {obj.Label} is no longer there, because "
+        "the object has changed: pick it again")
 
 
 def resolve_linksublist(links, expect=None):
@@ -622,10 +626,8 @@ def resolve_linksublist(links, expect=None):
         obj, subs = entry
         subs = subs if subs else ("",)
         for sub in subs:
-            try:
-                shape = picks.shape_of(obj, sub)
-            except Exception:
-                raise _gone(obj, [sub])
+            shape = picks.shape_of(obj, sub)
+            _not_empty(obj, shape)
             if expect and shape.ShapeType not in expect:
                 raise GSFeatureError(
                     f"expected {' or '.join(expect)}, got "

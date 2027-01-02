@@ -162,3 +162,35 @@ def test_a_chamfer_around_an_inner_corner(doc, lengths, order):
         box = angle.BoundBox
         box.enlarge(1e-3)
         assert all(box.isInside(p) for p in out.Shape.tessellate(0.1)[0])
+
+
+# -- models that change --------------------------------------------------------
+
+@pytest.mark.parametrize("tool, pick", (
+    ("edge_fillet", "Edges"), ("chamfer", "Edges"), ("extend", "Boundary"),
+    ("untrim", "Elements"), ("point", "Element")))
+def test_a_lost_pick_is_named_by_every_tool(doc, tool, pick):
+    source = _put(doc, Part.makeBox(10, 10, 10))
+    out = getattr(features, f"make_{tool}")(doc)
+    if tool == "point":
+        out.PointType = "Center"
+    several = pick.endswith("s")
+    out.__setattr__(pick, [(source, ("Edge9",))] if several else
+                    (source, ["Edge9"]))
+    source.Shape = Part.makePlane(10, 10)
+    doc.recompute()
+    (issue,) = out.Proxy.issues()
+    assert issue.key == "input-gone" and "Edge9 of" in issue.message
+
+
+@pytest.mark.parametrize("tool", ("offset_curve_on_surface",
+                                  "offset_curve_3d"))
+def test_an_empty_input_is_named(doc, tool):
+    source = _put(doc, Part.makeLine(V(), V(10, 0, 0)))
+    out = getattr(features, f"make_{tool}")(doc)
+    out.Curve = (source, [])
+    doc.recompute()
+    assert not _keys(out)
+    source.Shape = Part.Shape()
+    doc.recompute()
+    assert _keys(out) == ["input-empty"]
