@@ -130,3 +130,17 @@ def test_a_face_that_has_no_offset_is_named(doc, solid):
                 MakeSolid=solid)
     assert _keys(out) == ["face-kinked"]
     assert "Face2 of In" in out.Proxy.issues()[0].message
+
+
+@pytest.mark.parametrize("distance", (-4, 4))
+def test_the_wall_of_a_dome(doc, distance):
+    bow = Part.Arc(V(100, 0, 0), V(100 * math.cos(0.8), 0,
+                                   100 * math.sin(0.8)), V(0, 0, 100))
+    dome = bow.toShape().revolve(V(), V(0, 0, 1), 360)
+    wall = _make(doc, "offset_surface", Source=(_put(doc, dome), []),
+                 Offset=distance, MakeSolid=True)
+    assert not _keys(wall)
+    assert wall.Shape.ShapeType == "Solid" and wall.Shape.isValid()
+    other = 100 + distance
+    assert wall.Shape.Volume == pytest.approx(
+        2 / 3 * math.pi * abs(other ** 3 - 100 ** 3), rel=1e-4)

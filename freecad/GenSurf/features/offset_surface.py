@@ -193,10 +193,14 @@ class OffsetSurface(GSFeature):
                     offset, 1e-6, False, False, 0, join, True)
             except KERNEL_ERRORS:
                 continue
-            if result.isNull() or len(result.Solids) != 1 \
-                    or not result.isValid():
+            if result.isNull() or not result.isValid():
                 continue
-            return facing_out(result.Solids[0])
+            solids = result.Solids
+            if not solids and len(result.Shells) == 1 and not border(result):
+                # of a dome or a tube it gives the closed skin alone
+                solids = [Part.makeSolid(result.Shells[0])]
+            if len(solids) == 1:
+                return facing_out(solids[0])
         raise cls._not_filled()
 
     @staticmethod
