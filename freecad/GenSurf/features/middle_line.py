@@ -542,7 +542,7 @@ class MiddleLine:
         ring = self.closed and len(stretches) == 1
         if self.closed and not ring:
             # the start is no corner: the last stretch goes on over it
-            (a, b), (c, d) = stretches.pop(0), stretches[-1]
+            (_, b), (c, _) = stretches.pop(0), stretches[-1]
             self._go_on(b)
             stretches[-1] = c, b + self.size
             if b in self.tips:

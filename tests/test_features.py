@@ -355,8 +355,6 @@ def test_offset_rejects_curve_input(doc):
 def _blend_setup(doc):
     """Two parallel horizontal edges at different heights, each the
     boundary of a planar support extending away from the gap."""
-    from freecad.GenSurf.features import make_extruded_surface
-
     e1 = _line_edge(doc, (0, 0, 0), (10, 0, 0), name="E1")
     supA = doc.addObject("Part::Feature", "SupA")
     supA.Shape = Part.makeLine(

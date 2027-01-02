@@ -314,7 +314,6 @@ class Calm:
 def load_of(grid, energy):
     """An even push, as a number for each bump: (v, u)."""
     out = np.zeros(grid.count[::-1])
-    local = np.arange(_LOCAL)
     ncv, ncu = energy.area.shape[:2]
     for v in range(ncv):
         for u in range(ncu):

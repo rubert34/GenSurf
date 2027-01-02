@@ -272,7 +272,6 @@ class Lane:
             new_xs, new_spots, good, more = [xs[0]], [spots[0]], [], False
             for i in range(len(xs) - 1):
                 x = (xs[i] + xs[i + 1]) / 2
-                size = np.linalg.norm(rows[i + 1] - rows[i])
                 good.append(True)
                 if not sure[i] and len(xs) < _MOST and \
                         xs[i + 1] - xs[i] > 1e-7:
