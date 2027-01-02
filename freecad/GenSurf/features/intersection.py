@@ -1,15 +1,16 @@
 """Intersection — the common geometry of two elements of any dimension:
   * curve x curve      — points; when the curves overlap, CurveResult
     returns the shared curve or its end points;
-  * curve x surface    — points (or the curve itself when it lies on the
-    surface);
+  * curve x surface    — points; a part that lies on the surface is
+    treated like one that two curves share;
   * surface x surface  — intersection curve(s);
   * surface x solid    — SurfaceResult returns the section curves
     (Contour) or the part of the surface inside the solid (Surface).
 
 Options:
   * ExtendLinear1/2 — straight edges and planar faces are treated as
-    unbounded, so they intersect even when their drawn extent is short;
+    unbounded, so they intersect even when their drawn extent is short.
+    Two datum planes are, with or without it;
   * NonCoplanarSegments — two skew lines give the midpoint of their
     common perpendicular.
 Not implemented: extrapolating the result along the first element.
@@ -25,30 +26,74 @@ from .registry import register
 
 
 _ENDLESS = 1e5   # mm: half the length that stands for an endless line
+_PARALLEL = 1e-9    # the sine of the angle between two that never meet
 
 
-def _extend_linear(shape, other, far):
-    """Extend straight edges / planar faces beyond the combined extents, or
-    as far as it makes sense."""
+def _linear(shape):
+    """(the one straight edge or flat face a shape is, its middle, its
+    direction or normal), or None."""
+    if len(shape.Faces) == 1 and not shape.Solids:
+        face = shape.Faces[0]
+        if isinstance(face.Surface, Part.Plane):
+            return face, face.CenterOfMass, face.Surface.Axis
+    elif len(shape.Edges) == 1 and not shape.Faces:
+        edge = shape.Edges[0]
+        if isinstance(edge.Curve, Part.Line) and edge.Vertexes:
+            return edge, (edge.Vertexes[0].Point + edge.Vertexes[-1].Point) \
+                * 0.5, App.Vector(edge.Curve.Direction)
+    return None
+
+
+def _reach(a, b):
+    """How far from their middles two lines or planes without end meet, or
+    pass each other; 0 where they are parallel or something else."""
+    a, b = _linear(a), _linear(b)
+    if a is None or b is None:
+        return 0.0
+    (a, at, way), (b, to, other) = a, b
+    gap = to - at
+    if a.ShapeType != b.ShapeType:      # a line and a plane
+        if a.ShapeType == "Face":
+            way, other, gap = other, way, gap.negative()
+        lean = way.dot(other)
+        if abs(lean) < _PARALLEL:
+            return 0.0
+        ahead = gap.dot(other) / lean
+        return max(abs(ahead), (way * ahead - gap).Length)
+    across = way.cross(other)
+    lean = across.Length
+    if lean < _PARALLEL:
+        return 0.0
+    if a.ShapeType == "Face":
+        return gap.Length + max(abs(gap.dot(way)),
+                                abs(gap.dot(other))) / lean
+    return max(abs(gap.cross(w).dot(across)) for w in (way, other)) / lean ** 2
+
+
+def _extend_linear(shape, other, least):
+    """Extend straight edges / planar faces beyond the combined extents, and
+    at least so far each way."""
+    linear = _linear(shape)
+    if linear is None:
+        return shape  # only *linear* supports are extended
+    span = least or _span(shape, other)
+    shape, middle, way = linear
+    if shape.ShapeType == "Edge":
+        return Part.makeLine(middle - way * span, middle + way * span)
+    u = way.cross(App.Vector(0, 0, 1))
+    if u.Length < 1e-9:
+        u = way.cross(App.Vector(0, 1, 0))
+    u.normalize()
+    v = way.cross(u)
+    corner = middle - u * span - v * span
+    return Part.makePlane(2 * span, 2 * span, corner, way, u)
+
+
+def _span(shape, other):
+    """Half the length with which an endless one passes both."""
     bb = shape.BoundBox
     bb.add(other.BoundBox)
-    span = _ENDLESS if far else max(bb.DiagonalLength, 1.0) * 2.0
-
-    if shape.ShapeType == "Edge" and isinstance(shape.Curve, Part.Line):
-        d = App.Vector(shape.Curve.Direction)
-        c = (shape.Vertexes[0].Point + shape.Vertexes[-1].Point) * 0.5
-        return Part.makeLine(c - d * span, c + d * span)
-    if shape.ShapeType == "Face" and isinstance(shape.Surface, Part.Plane):
-        pos = shape.CenterOfMass
-        n = shape.Surface.Axis
-        u = n.cross(App.Vector(0, 0, 1))
-        if u.Length < 1e-9:
-            u = n.cross(App.Vector(0, 1, 0))
-        u.normalize()
-        v = n.cross(u)
-        corner = pos - u * span - v * span
-        return Part.makePlane(2 * span, 2 * span, corner, n, u)
-    return shape  # only *linear* supports are extended
+    return max(bb.DiagonalLength, 1.0) * 2.0
 
 
 def _wires_or_compound(edges):
@@ -72,6 +117,21 @@ def _ends(wire):
     vertexes = wire.OrderedVertexes
     return vertexes[:1] if wire.isClosed() else \
         [vertexes[0], vertexes[-1]]
+
+
+def _in_common(edges, points, how):
+    """What two elements share: the curve along which they are together, or
+    its ends, and the other places where they meet."""
+    shared = _wires_or_compound(edges)
+    known = [v.Point for e in edges for v in e.Vertexes]
+    crossed = [p for p in points
+               if all((p - q).Length > 1e-6 for q in known)
+               and shared.distToShape(Part.Vertex(p))[0] > 1e-6]
+    if how == "Curve":
+        return Part.makeCompound([shared, *(
+            Part.Vertex(p) for p in _apart(crossed))]) if crossed else shared
+    ends = [v.Point for wire in shared.Wires for v in _ends(wire)]
+    return _vertices_result(ends + crossed, "common-area end points")
 
 
 def _vertices_result(points, what):
@@ -108,7 +168,8 @@ class Intersection(GSFeature):
          "Extend the second element's linear supports for intersection",
          False),
         ("App::PropertyEnumeration", "CurveResult", "Intersection",
-         "Curves intersection with common area: resulting element", None),
+         "Where the two run along each other: the shared curve, or the "
+         "points where it ends", None),
         ("App::PropertyEnumeration", "SurfaceResult", "Intersection",
          "Surface-part intersection: resulting element", None),
         ("App::PropertyBool", "NonCoplanarSegments", "Intersection",
@@ -117,31 +178,36 @@ class Intersection(GSFeature):
     )
 
     def build(self, obj):
-        both = obj.ExtendLinear1 and obj.ExtendLinear2
-        try:
-            return self._between(obj, *self._elements(obj))
-        except GenSurfError as err:
-            if not both or err.key != "no-intersection":
-                raise
-        # two that are extended can meet far away from both
-        return self._between(obj, *self._elements(obj, far=True))
-
-    @staticmethod
-    def _elements(obj, far=False):
         links = obj.Element1, obj.Element2
         # a plane without end reaches past the other one; two of them, past
         # the place where each is
+        datums = [is_datum_plane(link) for link in links]
         somewhere = Part.Vertex(App.Vector())
-        a = None if is_datum_plane(links[0]) else resolve_linksub(links[0])
+        a = None if datums[0] else resolve_linksub(links[0])
         b = shape_beside(links[1], a or somewhere)
         a = a or shape_beside(links[0], b)
-        if obj.ExtendLinear1:
-            a = _extend_linear(a, b, far)
-        if obj.ExtendLinear2:
-            b = _extend_linear(b, a, far)
-        return a, b
+        extend = [on or all(datums)
+                  for on in (obj.ExtendLinear1, obj.ExtendLinear2)]
 
-    def _between(self, obj, a, b):
+        def extended(least=None):
+            one = _extend_linear(a, b, least) if extend[0] or least else a
+            return one, _extend_linear(b, one, least) \
+                if extend[1] or least else b
+        endless = all(on or datum for on, datum in zip(extend, datums))
+        reach = _reach(a, b) if endless else 0.0
+        try:
+            return self._between(obj, *extended(),
+                                 beyond=reach > _span(a, b))
+        except GenSurfError as err:
+            if not endless or err.key != "no-intersection":
+                raise
+        # two without end can meet far away from both
+        return self._between(obj, *extended(max(_ENDLESS, 2.0 * reach)))
+
+    @staticmethod
+    def _between(obj, a, b, beyond=False):
+        """What the two share. beyond: where they come nearest to each other
+        is past their ends."""
         a_curve = bool(a.Edges) and not a.Faces and not a.Solids
         b_curve = bool(b.Edges) and not b.Faces and not b.Solids
 
@@ -154,23 +220,15 @@ class Intersection(GSFeature):
                 pass
             sec = a.section(b)
             if overlap is not None and overlap.Edges:
-                crossed = [v.Point for v in sec.Vertexes
-                           if overlap.distToShape(v)[0] > 1e-6]
-                if obj.CurveResult == "Curve":
-                    shared = _wires_or_compound(overlap.Edges)
-                    return Part.makeCompound([shared, *(
-                        Part.Vertex(p) for p in _apart(crossed))]) \
-                        if crossed else shared
-                pts = [v.Point for wire in _wires_or_compound(
-                    overlap.Edges).Wires for v in _ends(wire)]
-                return _vertices_result(pts + crossed,
-                                        "common-area end points")
+                return _in_common(
+                    overlap.Edges, [v.Point for v in sec.Vertexes],
+                    obj.CurveResult)
 
             if sec.Vertexes:
                 return _vertices_result(
                     [v.Point for v in sec.Vertexes], "curve intersection")
 
-            if obj.NonCoplanarSegments:
+            if obj.NonCoplanarSegments and not beyond:
                 dist, pts, _info = a.distToShape(b)
                 p1, p2 = pts[0]
                 return Part.Vertex((p1 + p2) * 0.5)
@@ -184,7 +242,9 @@ class Intersection(GSFeature):
             curve, surf = (a, b) if a_curve else (b, a)
             sec = curve.section(surf)
             if sec.Edges:  # curve lying on the surface
-                return _wires_or_compound(sec.Edges)
+                return _in_common(
+                    sec.Edges, [v.Point for v in sec.Vertexes],
+                    obj.CurveResult)
             if not sec.Vertexes:
                 raise GenSurfError("no-intersection",
                                    "the curve does not intersect the surface")
