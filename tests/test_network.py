@@ -329,6 +329,45 @@ def test_shallow_and_uneven_crossings_are_reported(doc):
     assert keys(network(doc, flat)) == ["network-uneven"]
 
 
+def test_a_surface_that_folds_is_refused(doc):
+    """One border swings far out, its neighbour far in."""
+    flat = [along(lambda t: (100 * t, -90 * math.sin(math.pi * t), 0)),
+            line((0, 100, 0), (100, 100, 0)),
+            along(lambda t: (90 * math.sin(math.pi * t), 100 * t, 0)),
+            line((100, 0, 0), (100, 100, 0))]
+    key, text = error(network(doc, flat, good=False))
+    assert key == "network-folds" and "near Along" in text
+
+
+def test_what_the_panel_draws(doc):
+    curves = [line((-9, y, 0), (60, y, 0)) for y in (0, 20, 50)]
+    curves += [line((x, 0, 0), (x, 50, 0)) for x in (0, 60)]
+    obj = network(doc, curves)
+    marks = obj.Proxy.marks()
+    assert sorted(text for _p, text in marks.names) == [
+        "Across 1", "Across 2", "Along 1", "Along 2", "Along 3"]
+    assert len(marks.crossings) == 6 and len(marks.unused) == 3
+    assert not marks.misses
+    obj.Curves = obj.Curves[:-1] + [(add(doc, line(
+        (60, 0, 1), (60, 50, 1))), "")]
+    doc.recompute()
+    misses = obj.Proxy.marks().misses
+    assert [text for _p, text in misses] == ["1.00 mm"] * 3
+    assert misses[0][0] == pytest.approx((60, 0, 0.5), abs=1e-6)
+
+
+def test_a_support_at_a_point_is_refused(doc):
+    lines = [line((0, 0, 0), (60, 0, 0)), line((0, 0, 0), (60, 40, 0)),
+             Part.Vertex(0, 0, 0), line((60, 0, 0), (60, 40, 0))]
+    flat = patch(lambda x, y: (x, y, 0), (-20, 0), (0, 40))
+    obj = network(doc, lines)
+    assert obj.Shape.Area == pytest.approx(1200)
+    obj.FirstAcrossSupport = add(doc, flat), ["Face1"]
+    obj.FirstAcrossContinuity = TANGENT
+    doc.recompute()
+    assert error(obj)[0] == "network-point-support"
+
+
 # -- borders with a support -------------------------------------------------
 
 BORDERS = ("FirstAlong", "LastAlong", "FirstAcross", "LastAcross")

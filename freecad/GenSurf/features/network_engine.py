@@ -32,6 +32,9 @@ from .smooth import Cyclic, Rising, Through
 
 HALFWAY, ON_ALONG, ON_ACROSS = MEETING = (
     "Halfway", "Stay on along", "Stay on across")
+_RUNS = dict(zip(MEETING, ("runs half-way between them",
+                           "stays on the curves along",
+                           "stays on the curves across")))
 SMALL_GAP = 1e-3     # mm: less is not worth a question
 _STEEP = 45.0        # degrees: curves that cross at less are uncertain
 _UNEVEN = 0.15       # of the length
@@ -179,7 +182,7 @@ class Network(loft_engine.Loft):
     """Builds the surface; issues holds what there is to say about it."""
 
     def __init__(self, grid, borders=(), meet=HALFWAY):
-        self.grid, self.issues = grid, []
+        self.grid, self.meet, self.issues = grid, meet, []
         self.scale = grid.found.scale
         along, across = grid.along, grid.across
         meeting = self._meeting_points(meet)
@@ -379,8 +382,7 @@ class Network(loft_engine.Loft):
         if gap > SMALL_GAP * mm:
             self._warn("network-gaps", "curves miss each other by up to "
                        f"{self.grid.found.text(gap)} ({one} with {two}); "
-                       "the surface runs between them, or as chosen under "
-                       "Where curves miss")
+                       f"the surface {_RUNS[self.meet]}")
         v = self.fit.nets[0].turns_over()
         if v is not None:
             near = int(np.abs(self.patch.vs - v).argmin())
@@ -403,7 +405,7 @@ class Network(loft_engine.Loft):
         out = [f"{n} along, {m} across, {n * m} crossings. Largest gap "
                f"{text(gap)}" + (f" ({one} with {two})." if gap > 1e-6
                                  else "."),
-               f"Surface to curves: at most {text(self.furthest[0])}.",
+               f"Surface to curves, at most: {text(self.furthest[0])}.",
                "Unevenness of the crossings: "
                f"{100 * self.unevenness():.0f} %."]
         closely = self.check.closely() if self.supports else {}

@@ -732,6 +732,49 @@ def line_where_clicked():
         raise RuntimeError(f"{seen}")
 
 
+def network_by_clicking():
+    """Network: curves are clicked one after the other in any order, named
+    in the 3D view, and a support that is picked is met tangent."""
+    from freecad.GenSurf.ui import commands
+    doc = App.ActiveDocument
+    ends = [((0, 0), (60, 0)), ((20, 0), (20, 40)), ((0, 40), (60, 40)),
+            ((60, 0), (60, 40)), ((0, 0), (0, 40))]
+    lines = []
+    for a, b in ends:
+        obj = doc.addObject("Part::Feature", "SmokeGrid")
+        obj.Shape = Part.makeLine((*a, 0), (*b, 0))
+        lines.append(obj)
+    flat = doc.addObject("Part::Feature", "SmokeFlat")
+    flat.Shape = Part.makePlane(60, 20, App.Vector(0, -20, 0))
+    doc.recompute()
+    Gui.Selection.clearSelection()
+    commands._COMMANDS["GenSurf_Network"].Activated()
+    QtWidgets.QApplication.processEvents()
+    panel = _active_panel()
+    obj = panel.obj
+    for made in lines:
+        Gui.Selection.addSelection(made, "Edge1")
+        QtWidgets.QApplication.processEvents()
+    area, told = obj.Shape.Area, panel.notes.text()
+    named = sorted(text for _point, text in obj.Proxy.marks().names)
+    drawn = panel.overlay.content.getNumChildren()
+    panel._arm("FirstAlongSupport")
+    Gui.Selection.addSelection(flat, "Face1")
+    QtWidgets.QApplication.processEvents()
+    chosen = obj.FirstAlongContinuity, "First along: 0.00°" in \
+        obj.Proxy.finding
+    panel.reject()
+    for made in (*lines, flat):
+        doc.removeObject(made.Name)
+    if abs(area - 2400) > 1e-3 or "2 along, 3 across" not in told:
+        raise RuntimeError(f"area {area}, {told!r}")
+    if named != ["Across 1", "Across 2", "Across 3", "Along 1", "Along 2"] \
+            or drawn < 6:
+        raise RuntimeError(f"{named}, {drawn} drawn")
+    if chosen != ("G1 Tangent", True):
+        raise RuntimeError(f"{chosen}")
+
+
 def keep_one_piece():
     """A result in two pieces offers Nearest Piece, which then opens with
     it filled in."""
@@ -1991,6 +2034,7 @@ def run():
         check("sweep ruled mode and length", sweep_ruled_mode_and_length)
         check("sweep that touches a surface", sweep_that_touches)
         check("line where the surface is clicked", line_where_clicked)
+        check("network by clicking", network_by_clicking)
         check("keep one piece", keep_one_piece)
         check("number fields", number_fields)
         check("sketches stay", sketches_stay)
