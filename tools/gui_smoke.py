@@ -23,7 +23,7 @@ import traceback
 import FreeCAD as App
 import FreeCADGui as Gui
 import Part
-from PySide import QtCore, QtWidgets
+from PySide import QtCore, QtGui, QtWidgets
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG = os.environ.get("GENSURF_SMOKE_LOG",
@@ -583,6 +583,120 @@ def selected_before_the_tool():
     if told:
         raise RuntimeError("; ".join(told))
     return "two edges, two corners, a face and an edge"
+
+
+def also_here():
+    """Edges and corners that lie on each other: the panel offers the others
+    that are there, and takes them in place of what was clicked."""
+    from freecad.GenSurf.ui import commands
+    doc = App.newDocument("SmokeAlsoHere")
+
+    def sheet(name, *corners):
+        out = doc.addObject("Part::Feature", name)
+        corners = [App.Vector(*each) for each in corners]
+        out.Shape = Part.Face(Part.makePolygon(corners + corners[:1]))
+        return out
+
+    def name(obj, kind, *place):
+        """The edge or corner of an object that is there."""
+        return next(f"{kind}{n}" for n, part in enumerate(
+            getattr(obj.Shape, {"Edge": "Edges", "Vertex": "Vertexes"}[kind]),
+            1) if part.BoundBox.Center.isEqual(App.Vector(*place), 1e-6))
+
+    def picks(obj, prop):
+        found = getattr(obj, prop) or []
+        return [(o.Name, *subs) for o, subs in (
+            found if isinstance(found, list) else [found])]
+
+    def expect(what, found, wanted):
+        if found != wanted:
+            raise RuntimeError(f"{what}: {found}, not {wanted}")
+
+    def opened(tool):
+        Gui.Selection.clearSelection()
+        commands._COMMANDS[tool].Activated()
+        _pump()
+        return _active_panel()
+
+    def click(obj, sub, *place):
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(doc.Name, obj.Name, sub, *place)
+        _pump()
+
+    try:
+        left = sheet("Left", (0, 0, 0), (40, 0, 0), (40, 30, 0), (0, 30, 0))
+        right = sheet("Right", (40, 0, 0), (80, 0, 15), (80, 30, 15),
+                      (40, 30, 0))
+        holder = doc.addObject("App::Part", "Holder")
+        inner = sheet("Inner", (40, 0, 0), (40, 0, -30), (40, 30, -30),
+                      (40, 30, 0))
+        holder.addObject(inner)
+        sheet("Below", (40, 0, -80), (60, 0, -80), (60, 30, -80),
+              (40, 30, -80))       # seen in the same place, but far behind
+        doc.recompute()
+        view = Gui.activeDocument().activeView()
+        view.viewTop()
+        view.fitAll()
+        _pump()
+        seam = {obj.Name: name(obj, "Edge", 40, 15, 0)
+                for obj in (left, right, inner)}
+
+        panel = opened("GenSurf_Extrude")
+        click(left, seam["Left"], 40, 15, 0)
+        button = panel.also.button
+        if button.isHidden() or "Right" not in button.text():
+            raise RuntimeError(f"offers {button.text()!r}")
+        for wanted in ("Right", "Inner", "Left"):
+            button.click()
+            _pump()
+            expect("taken instead", picks(panel.obj, "Profile"),
+                   [(wanted, seam[wanted])])
+            expect("waits for", panel.armed, "DirectionRef")
+        panel.also._light(True)
+        lit = Gui.Selection.getPreselection()
+        expect("lit up", (lit.ObjectName, *lit.SubElementNames),
+               ("Right", "Face1"))
+        panel.also._light(False)
+        panel.obj.Profile = (left, ["Edge1"])   # chosen in another way
+        if not button.isHidden():
+            raise RuntimeError("offers to take back what came later")
+        panel.reject()
+
+        # a list: the same place clicked again offers only what is missing
+        panel = opened("GenSurf_Translate")
+        for _ in range(2):
+            click(left, seam["Left"], 40, 15, 0)
+        panel.also.button.click()
+        _pump()
+        expect("both", picks(panel.obj, "Elements"),
+               [("Left", seam["Left"]), ("Right", seam["Right"])])
+        panel.reject()
+
+        # corners, and the keys in the 3D view
+        panel = opened("GenSurf_Spline")
+        corner = {obj.Name: name(obj, "Vertex", 40, 0, 0)
+                  for obj in (left, right, inner)}
+        click(right, corner["Right"], 40, 0, 0)
+        for key, wanted in ((QtCore.Qt.Key_Down, "Left"),
+                            (QtCore.Qt.Key_Down, "Inner"),
+                            (QtCore.Qt.Key_Up, "Left")):
+            panel.also.keys.place = QtGui.QCursor.pos()
+            for kind in (QtCore.QEvent.KeyPress, QtCore.QEvent.KeyRelease):
+                QtWidgets.QApplication.sendEvent(
+                    view.graphicsView(), QtGui.QKeyEvent(
+                        kind, key, QtCore.Qt.NoModifier))
+            _pump()
+            expect("by key", picks(panel.obj, "Points"),
+                   [(wanted, corner[wanted])])
+        panel.reject()
+        if panel.also is not None:
+            raise RuntimeError("it still listens after the panel has closed")
+    finally:
+        if Gui.Control.activeDialog():
+            _active_panel().reject()
+        App.closeDocument(doc.Name)
+        if App.listDocuments().get("Smoke"):
+            App.setActiveDocument("Smoke")
 
 
 def cut_by_clicking():
@@ -2479,6 +2593,7 @@ def run():
         check("sketches stay", sketches_stay)
         check("picks keep their place", picks_keep_their_place)
         check("extend several edges", extend_several_edges)
+        check("what else is where one clicks", also_here)
         check("cut by clicking", cut_by_clicking)
         check("zebra stripes", zebra_stripes)
         check("zebra on what is deleted", zebra_on_what_is_deleted)

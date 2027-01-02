@@ -10101,6 +10101,21 @@ Solution {} of 0 to {}.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../../ui/also_here.py"/>
+        <source>Also here: {}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/also_here.py"/>
+        <source>Also here: {} ({} of {})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../ui/also_here.py"/>
+        <source>Something else lies where you clicked. Take this one instead. The Up and Down keys do the same while the mouse is still there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../../ui/blend_panel.py"/>
         <source>{} end</source>
         <translation type="unfinished"></translation>

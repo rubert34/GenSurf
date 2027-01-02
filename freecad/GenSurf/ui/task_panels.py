@@ -24,9 +24,10 @@ from freecad.GenSurf.features.base import GSFeature
 from freecad.GenSurf.features.picks import meant, split_path
 from freecad.GenSurf.features.pieces import pieces
 from freecad.GenSurf.ui import look
+from freecad.GenSurf.ui.also_here import AlsoHere
 from freecad.GenSurf.ui.numbers import count_field, property_field, show
 from freecad.GenSurf.ui.picking import (
-    from_observer, kind_of, label_of, on_one_object, watch)
+    from_observer, kind_of, label_of, on_one_object)
 from freecad.GenSurf.ui.qt_compat import is_apply, standard_buttons  # noqa: F401
 from freecad.GenSurf.words import joined, mark, tr
 
@@ -344,17 +345,27 @@ class Panel:
     whoever opens the panel (``view_provider.open_feature_dialog``)."""
 
     shown = None   # the one that is open
+    also = None    # what else is where something was clicked
+
+    def holds(self, _picked, _sub):
+        """Has the input that waits for picks this one already?"""
+        return False
+
+    def waiting(self):
+        """The part of the panel that the next pick fills."""
+        return self.hint
 
     def start(self):
         """The panel is about to be shown: listen to picks."""
         Gui.Selection.clearSelection()
-        watch(self)
+        self.also = AlsoHere(self)   # it hands the picks on to this panel
         Panel.shown = self
 
     def _cleanup(self):
         """Undo start(), even if it only ran in part."""
-        Gui.Selection.removeObserver(self)
-        Panel.shown = None
+        if self.also is not None:
+            self.also.remove()
+        self.also = Panel.shown = None
 
     def _recompute(self):
         self.obj.Document.recompute()
@@ -669,6 +680,17 @@ class FeatureTaskPanel(Panel):
                 self._arm(p)
                 return
         self._arm_first_empty()  # nothing later: fall back to required
+
+    def waiting(self):
+        return self._boxes.get(self.armed, self.hint)
+
+    def holds(self, picked, sub):
+        if self.armed is None or not self._is_multi(self.armed):
+            return False
+        link = getattr(self.obj, self.armed) or []
+        return any(linked is picked and sub in (subs or ("",))
+                   for linked, subs in
+                   (link if isinstance(link, list) else [link]))
 
     # -- FreeCAD selection observer callback -------------------------------
 

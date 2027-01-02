@@ -173,6 +173,12 @@ class ExtractTaskPanel(Panel):
 
     # -- selection observer ------------------------------------------------
 
+    def waiting(self):
+        return self.table
+
+    def holds(self, picked, sub):
+        return (picked, sub) in self._rows()
+
     def addSelection(self, doc_name, obj_name, sub, _pos):
         if not self.adding or not sub:
             return

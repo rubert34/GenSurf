@@ -20,6 +20,9 @@ groups that bring related operators together:
   right-click menu of every set): new curves, sketches and surfaces land
   in the active set, marked with a check in the tree; with no active set
   they go to the top level of the document.
+- **Picking** — every input takes edges, corners and faces by a click in the
+  3D view or in the model tree. Where several lie on each other, the panel
+  says what else is there, and one click takes that instead.
 - **Curves** — Sketch GS (FreeCAD's sketches: click a plane or a flat face and
   draw), Point GS (eight definitions, by
   a click or by numbers, several points at once), Line GS (between points,

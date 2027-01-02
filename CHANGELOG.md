@@ -5,6 +5,15 @@ All notable changes to GenSurf. Versions follow the addon version in
 Entries before 0.29 are back-filled from the git history and use the
 current names of the operators.
 
+## [Unreleased]
+
+### Added
+- Where edges or corners of several surfaces lie on each other, every panel
+  says what else is there after a click, below the input that was filled:
+  "Also here: Right.Edge4". A click on that button takes it instead, and so
+  do the Up and Down keys while the mouse is still at the place. The surface
+  that it belongs to lights up while the mouse is on the button.
+
 ## [0.36.1] — 2027-01-02
 
 ### Fixed

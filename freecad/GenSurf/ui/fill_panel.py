@@ -126,6 +126,9 @@ class FillTaskPanel(FeatureTaskPanel):
         self._set({slot: [(o, [s]) for o, s, k in picks if k == n]
                    for n, slot in enumerate(SLOTS)})
 
+    def waiting(self):
+        return self.ring if self.armed in SLOTS else super().waiting()
+
     def addSelection(self, doc_name, obj_name, sub, pos):
         if self.armed not in SLOTS:
             super().addSelection(doc_name, obj_name, sub, pos)

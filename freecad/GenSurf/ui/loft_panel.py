@@ -409,6 +409,11 @@ class LoftTaskPanel(Panel):
 
     # -- selection observer ------------------------------------------------
 
+    def waiting(self):
+        return {"match": self.match_name, "spine": self.spine_name}.get(
+            self.mode, self.gui_table if self.mode in ("rail", "sup_rail")
+            else self.sec_table)
+
     def addSelection(self, doc_name, obj_name, sub, _pos):
         if self.mode is None:
             return

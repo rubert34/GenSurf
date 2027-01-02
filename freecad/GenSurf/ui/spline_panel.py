@@ -374,6 +374,9 @@ class SplineTaskPanel(Panel):
 
     # -- selection observer ------------------------------------------------
 
+    def waiting(self):
+        return self.support_label if self.mode == "support" else self.table
+
     def addSelection(self, doc_name, obj_name, sub, _pos):
         picked, sub = from_observer(doc_name, obj_name, sub)
         if picked is None or picked is self.obj:
