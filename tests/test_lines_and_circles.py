@@ -843,3 +843,21 @@ def test_old_circles_stay_as_they_were(doc):
     assert _near(start, (10 * math.cos(math.pi / 6), 5, 0))
     assert three.Shape.distToShape(c[0].Shape)[0] < 1e-9
     assert not hasattr(first, "Point1") and first.Extent == "Arc"
+
+
+def test_the_panel_can_open_when_a_pick_is_gone(doc):
+    """What was picked has disappeared: the build says so, and the panel can
+    still ask what it needs."""
+    box, ring = _obj(doc, Part.makeBox(9, 9, 9)), _circle(doc, 30, 0, 5)
+    far = (box, ["Vertex8"])
+    made = [_round(doc, "Around a center", Center=far),
+            _round(doc, "Through or touching", First=far, Second=ring,
+                   Radius=40),
+            _line(doc, "To a point or curve", From=far, To=ring),
+            _line(doc, "Axis", Element=ring)]
+    assert_recomputes(doc)
+    box.Shape = ring[0].Shape = Part.Vertex(V())
+    doc.recompute()
+    for obj in made:
+        assert _keys(obj) == ["input-gone"]
+        assert obj.Proxy.unused(obj) and obj.Proxy.required(obj)

@@ -65,10 +65,14 @@ class Pick:
 
 
 def is_point(link):
-    """Is a point picked, and not a curve?"""
+    """Is a point picked, and not a curve? The panel asks this also when
+    what was picked is gone, and then shows what a point needs."""
     if datum(link[0]):
         return datum(link[0]) == "Point"
-    shape = resolve_linksub(link)
+    try:
+        shape = resolve_linksub(link)
+    except GenSurfError:
+        return True
     return not shape.Edges and len(shape.Vertexes) == 1
 
 

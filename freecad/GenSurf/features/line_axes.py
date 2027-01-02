@@ -26,7 +26,10 @@ def has_long_axis(link):
     """Is it an ellipse or the like, with axes in its plane too?"""
     if not link or datum(link[0]):
         return False
-    shape = resolve_linksub(link)
+    try:
+        shape = resolve_linksub(link)
+    except GenSurfError:    # gone: the build says so
+        return False
     return not shape.Faces and bool(shape.Edges) and \
         isinstance(shape.Edges[0].Curve, _LONG)
 
