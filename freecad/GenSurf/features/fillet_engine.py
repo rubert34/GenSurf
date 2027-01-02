@@ -22,7 +22,7 @@ import Part
 
 from .base import GenSurfError, KERNEL_ERRORS
 from .continuation import Slopes
-from .fillet_corner import Corner, _Seen
+from .fillet_corner import Corner, _Seen, resting
 from .fillet_section import DEGREE, Outcome, Quintics, Sections
 from .kernel_fillets import inner_point, new_faces, rounded
 from .smooth import Cyclic, Cubic, Through, basis
@@ -33,6 +33,9 @@ _STEEP = math.radians(170)   # the largest turn of a conic
 _CLOSE = 1e-5        # of the ball: fit between the sections
 _MOST = 129          # sections of a strip
 _SAME = 1e-7
+_TIGHT = 1e-4       # of the ball: edges that fit, no need to look further
+_NEAR = 0.2          # of the ball: as far as a corner may be put right
+_STILL = 1e-6       # of the ball: a corner this close stays as it is
 
 
 def _v(vector):
@@ -41,6 +44,10 @@ def _v(vector):
 
 def _unit(vector):
     return vector / np.linalg.norm(vector)
+
+
+def _unit_rows(vectors):
+    return vectors / np.linalg.norm(vectors, axis=1)[:, None]
 
 
 def _between(a, b):
@@ -128,6 +135,7 @@ class Strip:
             high - low - getattr(self.surface, f"{name}Period")()) < _SAME
         self._sides(neighbours)
         self.reach = self._reach(mitred)
+        self.shifts = []
 
     # -- the round fillet ------------------------------------------------
 
@@ -172,6 +180,34 @@ class Strip:
         centre = a + (np.cross(normal, m - a) * ((b - a) @ (b - a)) + np.cross(
             b - a, normal) * ((m - a) @ (m - a))) / (2.0 * size)
         return a, b, centre, normal / math.sqrt(size)
+
+    def rest(self, at_end, centre, normal):
+        """Let the strip end in the circle with this centre and normal. The
+        kernel keeps its circles at a right angle to the edge, which beside
+        a curved face is not quite where a ball that rests on three faces
+        touches two of them. Returns whether this changes anything."""
+        low, high = self.reach
+        _a, _b, before, across = self._circle(high if at_end else low)
+        if normal @ across < 0:
+            normal = -normal
+        shift, turn = centre - before, normal - across
+        if np.linalg.norm(shift) < _STILL * self.ball and \
+                np.linalg.norm(turn) < _STILL:
+            return False
+        self.shifts.append((at_end, shift, turn))
+        return True
+
+    def _plane(self, along):
+        """(first point, last point, centre, normal) of the section at
+        along, which is that of the kernel but for the ends in corners."""
+        a, b, centre, normal = self._circle(along)
+        low, high = self.reach
+        for at_end, shift, turn in self.shifts:
+            x = (along - low) / (high - low)
+            x = min(max(1.0 - x if at_end else x, 0.0), 1.0)
+            share = (1.0 - x) ** 3 * (1.0 + 3.0 * x + 6.0 * x * x)
+            centre, normal = centre + share * shift, normal + share * turn
+        return a, b, centre, _unit(normal) if self.shifts else normal
 
     def _ball(self, centre):
         return self.ball if self.radius_at is None else self.radius_at(centre)
@@ -258,10 +294,11 @@ class Strip:
     def contact(self, along):
         """(radius of the ball, both its contacts) in the section at
         along."""
-        a, b, near, normal = self._circle(along)
+        a, b, near, normal = self._plane(along)
         x = np.array([*self.sides[0].surface.parameter(App.Vector(*a)),
                       *self.sides[1].surface.parameter(App.Vector(*b))])
-        within = np.stack((_unit(b - a), np.cross(normal, _unit(b - a))))
+        way = _unit(b - a - normal * ((b - a) @ normal))
+        within = np.stack((way, np.cross(normal, way)))
         if self.radius_at is None:
             ball = self.ball
         else:
@@ -281,7 +318,8 @@ class Strip:
         for params, side, old, other in ((x[:2], self.sides[0], a, b),
                                          (x[2:], self.sides[1], b, a)):
             point, inside, leaves = side.contact(*params, normal)
-            if np.linalg.norm(point - old) > 0.02 * ball:
+            if np.linalg.norm(point - old) > (
+                    _NEAR if self.shifts else 0.02) * ball:
                 raise GenSurfError(
                     "fillet-no-contact", "the fillet cannot be followed "
                     "along this edge", ("Edges",))
@@ -671,6 +709,37 @@ class RoundFillet:
                 if err.key != "fillet-odd-face":
                     raise
                 self.corners.append(i)
+        self._tell_corners()
+
+    def _tell_corners(self):
+        """A piece of a ball may pass for a strip, but beside it are strips,
+        and not two faces of the shape."""
+        for i, strip in list(self.strips.items()):
+            if any(self._index(side.face) in self.new for side in strip.sides):
+                del self.strips[i]
+                if self._around(i) is None:
+                    self.strips[i] = strip
+                else:
+                    self.corners.append(i)
+
+    def _around(self, index):
+        """The three edges of a corner, and the numbers of the strips there;
+        then any short edges between them, where two strips end a little
+        beside each other. None if there are not three strips."""
+        face = self.faces[index]
+        edges, around, short = [], [], []
+        for edge in face.Edges:
+            if edge.Degenerated or edge.isSeam(face):
+                continue
+            number = self._index(self._neighbour(edge, face))
+            if number in self.strips:
+                edges.append(edge)
+                around.append(number)
+            elif number in self.new or edge.Length > _NEAR * self.ball:
+                return None
+            else:
+                short.append(edge)
+        return (edges, around, short) if len(edges) == 3 else None
 
     def _index(self, face):
         return next((i for i, f in enumerate(self.faces)
@@ -709,6 +778,11 @@ class SmoothFillet(RoundFillet, Outcome):
                     ("Radius", "LeadIn"))
         super().__init__(shape, filleted, ball, radius_at)
         self.radius, self.wider = radius, ball / radius
+        self.balls, self.tips = {}, []      # of corners; (round, new) tips
+        self.gone = []      # edges that shrink to a point
+        if radius_at is None:
+            for index in self.corners:
+                self._rest(index)
         self.skins = {i: self._skin(strip)
                       for i, strip in self.strips.items()}
         self.mitres, self.moved = [], []    # (round, new) ones; corners
@@ -788,7 +862,7 @@ class SmoothFillet(RoundFillet, Outcome):
         """Make the strips long enough for the lines in which they meet.
         The round ones may meet a little earlier."""
         for _round in range(5):
-            self.mitres, self.moved, short = [], [], False
+            self.mitres, self.moved, short = [], list(self.tips), False
             self.used = {i: [skin.low, skin.high]
                          for i, skin in self.skins.items()}
             for i, strip in self.strips.items():
@@ -814,25 +888,30 @@ class SmoothFillet(RoundFillet, Outcome):
         are the same one by their distance in millimetres, whatever the
         size of the faces: so they are joined at the size where the ball
         has a radius of 1. Should a patch still be joined to the wrong
-        edge, which shows, another order does it. Where two strips are so
+        edge, or a loose one, which shows, another order does it. Where two strips are so
         flat that this cuts them once more, sewing does it after all, at a
         size where its own tolerance is as large."""
         small = [face.scaled(1.0 / self.ball) for face in faces]
         patches = [small[i] for i in self.corners]
         others = [f for i, f in enumerate(small) if i not in self.corners]
+        best, loosest = None, self.apart
         for join, first in ((_fused, small), (_fused, patches + others),
                             (_fused, others + patches), (_sewn, small)):
             try:
                 whole = join(first)
                 shell = Part.Shell(whole.Faces)
-                if len(whole.Faces) == len(faces) and max(
-                        e.Tolerance for e in shell.Edges) < self.apart and \
+                loose = max(e.Tolerance for e in shell.Edges)
+                if len(whole.Faces) == len(faces) and loose < loosest and \
                         self._is_whole(shell):
-                    shell = shell.scaled(self.ball)
-                    return Part.Solid(shell) if self.shape.Solids else shell
+                    best, loosest = shell, loose
             except KERNEL_ERRORS:
                 continue
-        raise self._unfit()
+            if loosest < _TIGHT:
+                break
+        if best is None:
+            raise self._unfit()
+        shell = best.scaled(self.ball)
+        return Part.Solid(shell) if self.shape.Solids else shell
 
     def _unfit(self):
         return GenSurfError("fillet-failed", "the new faces do not fit "
@@ -1000,11 +1079,12 @@ class SmoothFillet(RoundFillet, Outcome):
             if best is None or away < best[0]:
                 best = away, candidate
         curve = best[1].Curve.toBSpline(*best[1].ParameterRange)
-        for at, pole in ((curve.StartPoint, 1),
-                         (curve.EndPoint, curve.NbPoles)):
-            corner = min((self._place(v.Point) for v in edge.Vertexes),
-                         key=at.distanceToPoint)
-            curve.setPole(pole, corner)
+        start, end = curve.StartPoint, curve.EndPoint
+        ends = [self._place(v.Point) for v in edge.Vertexes]
+        ends = min((ends, ends[::-1]), key=lambda x: start.distanceToPoint(
+            x[0]) + end.distanceToPoint(x[-1]))
+        curve.setPole(1, ends[0])
+        curve.setPole(curve.NbPoles, ends[-1])
         return curve.toShape()
 
     def _swapped(self, face, pairs):
@@ -1014,6 +1094,8 @@ class SmoothFillet(RoundFillet, Outcome):
         for wire in face.Wires:
             edges, changed = [], False
             for edge in wire.OrderedEdges:
+                if any(edge.isSame(old) for old in self.gone):
+                    continue
                 new = next((n for old, n in pairs if old.isSame(edge)), None)
                 changed = changed or new is not None
                 edges.append(new or edge)
@@ -1046,7 +1128,8 @@ class SmoothFillet(RoundFillet, Outcome):
             out = Part.Wire(Part.__sortEdges__(edges))
         except KERNEL_ERRORS:
             out = None
-        if out is None or len(out.Edges) < len(edges):
+        if out is None or len(out.Edges) < len(edges) or \
+                before.isClosed() and not out.isClosed():
             gap = max(min(a.Point.distanceToPoint(b.Point)
                           for b in other.Vertexes for a in edge.Vertexes)
                       for edge, other in zip(edges, edges[1:] + edges[:1]))
@@ -1059,43 +1142,94 @@ class SmoothFillet(RoundFillet, Outcome):
             out = Part.Wire(edges)
         return out
 
+    def _rest(self, index):
+        """Put the ball of a corner where it really touches the three faces,
+        and let the strips end there. What the kernel has in this corner
+        need not be a piece of a ball, if only its three tips are near."""
+        face, found = self.faces[index], self._around(index)
+        if found is None:
+            return
+        edges, around, short = found
+        tips, sides = [], []
+        for number, edge in enumerate(edges):
+            tips.append(self._opposite(face, edge))
+            one, other = (self._touched(around[(number + k) % 3], tips[-1])
+                          for k in (1, 2))
+            if not one.face.isSame(other.face) or one.sign != other.sign:
+                return      # inner and outer edges meet
+            sides.append(one)
+        round_ = isinstance(face.Surface, Part.Sphere)
+        size = face.Surface.Radius if round_ else self.ball
+        found = resting(sides, size, [_v(p) for p in tips])
+        if found is None:
+            return
+        centre, places = found
+        if np.linalg.norm(places - [_v(p) for p in tips], axis=1).max() > \
+                _NEAR * self.ball:
+            return
+        normals, changed = _unit_rows(places - centre), not round_
+        for number, (edge, i) in enumerate(zip(edges, around)):
+            strip = self.strips[i]
+            at_end = self._ends_at(strip, edge)
+            a, b = normals[[k for k in range(3) if k != number]]
+            changed |= strip.rest(at_end, centre, _unit(np.cross(a, b)))
+            strip.slanted[next(k for k, e in enumerate(strip.ends)
+                               if e.isSame(edge))] = False
+        if changed:
+            self.balls[index] = centre, size, places
+            self.gone += short
+            places = [App.Vector(*place) for place in places]
+            self.tips += [(v.Point, min(places, key=v.Point.distanceToPoint))
+                          for v in face.Vertexes]
+
+    def _opposite(self, face, edge):
+        """The corner of a three-sided face that is not on edge."""
+        return max(face.Vertexes, key=lambda v: min(
+            v.Point.distanceToPoint(w.Point) for w in edge.Vertexes)).Point
+
+    def _touched(self, strip, tip):
+        """The side of a strip on whose face a point is."""
+        return min(self.strips[strip].sides, key=lambda x: x.face.distToShape(
+            Part.Vertex(tip))[0])
+
+    @staticmethod
+    def _ends_at(strip, edge):
+        """Whether edge is at the end of strip, not at its start."""
+        along = strip.place(edge.valueAt(
+            sum(edge.ParameterRange) / 2))[1 - strip.across]
+        low, high = strip.reach
+        return bool(abs(along - low) >= abs(along - high))
+
     def _corner(self, index):
         """The patch between three strips."""
-        face = self.faces[index]
-        edges = [e for e in face.Edges
-                 if not e.Degenerated and not e.isSeam(face)]
-        around = [self._index(self._neighbour(e, face)) for e in edges]
-        if not isinstance(face.Surface, Part.Sphere) or len(edges) != 3 or \
-                any(i not in self.strips for i in around):
+        face, found = self.faces[index], self._around(index)
+        if found is None or index not in self.balls and (
+                found[2] or not isinstance(face.Surface, Part.Sphere)):
             raise GenSurfError(
                 "fillet-corner", ("curvature-continuous sides are" if
                                   self.eased else "conics are") + " possible "
                 "where up to three of these edges meet, all of them outer "
                 "or all of them inner, with the same size there",
                 ("Edges",))
-        centre = _v(face.Surface.Center)
+        edges, around, _short = found
+        centre, size, places = self.balls.get(index) or (
+            _v(face.Surface.Center), face.Surface.Radius, None)
         tips, seen, bends = [], [], []
         for number, edge in enumerate(edges):
-            strip, skin = self.strips[around[number]], self.skins[
-                around[number]]
-            tip = next(v.Point for v in face.Vertexes if min(
-                v.Point.distanceToPoint(w.Point) for w in edge.Vertexes)
-                > 1e-3 * self.ball)
+            tip = self._opposite(face, edge) if places is None \
+                else App.Vector(*places[number])
             tips.append(_unit(_v(tip) - centre))
-            middle = edge.valueAt(sum(edge.ParameterRange) / 2)
-            along = strip.place(middle)[1 - strip.across]
-            seen.append(_Seen(skin, centre, abs(along - skin.low)
-                              < abs(along - skin.high)))
-            touching = self.strips[around[(number + 1) % 3]]
-            side = min(touching.sides, key=lambda x: x.face.distToShape(
-                Part.Vertex(tip))[0])
+            seen.append(_Seen(
+                self.skins[around[number]], centre,
+                not self._ends_at(self.strips[around[number]], edge)))
+            side = self._touched(around[(number + 1) % 3], tip)
             u, v = side.surface.parameter(tip)
             bends.append(lambda way, side=side, u=u, v=v, n=-tips[-1]:
                          side.bend(u, v, way, n))
         if np.linalg.det(np.array(tips)) < 0:
             tips[1:], seen[1:], bends[1:] = (
                 x[:0:-1] for x in (tips, seen, bends))
-        new = Corner(centre, face.Surface.Radius, np.array(tips), seen,
+        new = Corner(centre, size, np.array(tips), seen,
                      bends if self.eased else None).surface().toShape()
         middle = new.valueAt(0.5, 0.6)
         if new.normalAt(0.5, 0.6).dot(face.normalAt(
@@ -1146,15 +1280,10 @@ class ConicFillet(SmoothFillet):
         for index in self.corners:
             surface = faces[index].Surface
             own = Slopes(surface)
-            for edge in self.faces[index].Edges:
-                if edge.Degenerated:
-                    continue
-                strip = self._index(self._neighbour(edge, self.faces[index]))
+            for edge, strip in zip(*self._around(index)[:2]):
                 skin = self.skins[strip]
-                at = self.strips[strip].place(edge.valueAt(sum(
-                    edge.ParameterRange) / 2))[1 - self.strips[strip].across]
-                end = skin.low if abs(at - skin.low) < abs(
-                    at - skin.high) else skin.high
+                end = skin.high if self._ends_at(
+                    self.strips[strip], edge) else skin.low
                 u, w = np.linspace(0.04, 0.96, 13), np.full(13, end)
                 normals = np.cross(skin.points(u, w, 1, 0),
                                    skin.points(u, w, 0, 1))
